@@ -896,7 +896,12 @@ pub fn cinematic_system(
         }
     }
     let mut ev = Vec::new();
-    c.tick(if crate::loader::settling() { 0.0 } else { time.delta_secs_f64().min(CINE_MAX_DT) }, &mut ev);
+    // (Held while settling after a load, and while the scene's line waits for its recording to decode.)
+    let held = crate::loader::settling() || crate::consys::cut_scene_decode_hold();
+    if held && env_on!("DXVIEW_CINELOG") {
+        println!("CINEHOLD t {:.2} (settling {}, line decoding {})", time.elapsed_secs(), crate::loader::settling(), crate::consys::cut_scene_decode_hold());
+    }
+    c.tick(if held { 0.0 } else { time.delta_secs_f64().min(CINE_MAX_DT) }, &mut ev);
     events.0.extend(ev);
     // The Nameless Mod's sequence is over (CAMCMD_END, or no point left running): the player is back.
     if let Some((loc, eye, _)) = c.tnm {
