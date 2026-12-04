@@ -320,6 +320,163 @@ pub fn trace_mover_at(
     })
 }
 
+/// Whether an actor's collision cylinder (center, radius, half height) is inside the mover's brush at a pose by more
+/// than half a unit. A cylinder is the same under a turn about Z, so for a mover turned only in yaw it's tested as
+/// a box in the brush's own space; any other turn tests a cube round it.
+fn cylinder_in_mover(info: &MoverInfo, loc: DVec3, rot: [i32; 3], center: DVec3, radius: f64, height: f64) -> bool {
+    let reach = info.reach + radius + height;
+    if (center - loc).length_squared() > reach * reach {
+        return false;
+    }
+    let ext = if rot[0] % 65536 == 0 && rot[2] % 65536 == 0 {
+        DVec3::new(radius, radius, height)
+    } else {
+        DVec3::splat(radius.max(height))
+    };
+    info.collision.overlaps(mover_local(info, loc, rot, center), ext, 0.5)
+}
+
+/// An actor stands on the mover at a pose (Mover.EncroachingOn: actors based on the mover never stop it).
+fn rides(info: &MoverInfo, loc: DVec3, rot: [i32; 3], center: DVec3, radius: f64, height: f64) -> bool {
+    let ext = DVec3::new(radius, radius, height);
+    trace_mover_at(info, loc, rot, center, center - DVec3::new(0.0, 0.0, 6.0), ext).is_some_and(|h| h.normal.z > 0.7)
+}
+
+/// Mover.MakeGroupReturn: abort the move and go back the way it came (its like-tagged group with it).
+fn make_return(info: &MoverInfo, rt: &mut MoverRt) {
+    rt.interpolating = false;
+    rt.close_timer = None;
+    if rt.key_num < rt.prev_key_num {
+        do_open(info, rt);
+    } else {
+        do_close(info, rt);
+    }
+}
+
+/// What a mover ran into this frame, for Mover.EncroachingOn.
+enum Encroached {
+    Player,
+    Pawn(usize),
+    Deco(usize),
+}
+
+/// What tick_movers needs for encroachment.
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct EncroachCx<'w, 's> {
+    player: Option<Res<'w, crate::Player>>,
+    npcs: Query<'w, 's, &'static crate::ai::Npc>,
+    blockers: Res<'w, crate::actors::Blockers>,
+    deco_hits: ResMut<'w, crate::destruct::DecoHits>,
+    pawn_hits: ResMut<'w, crate::damage::PawnHits>,
+    health: ResMut<'w, crate::ai::PlayerHealth>,
+}
+
+/// Mover.EncroachingOn after a step of mover `i` (native: the move is tested against every actor it now overlaps).
+/// Decorations and carcasses in its way take 10000 'Crushed' and it carries on; a pawn stops it
+/// (ME_StopWhenEncroach), sends it back the way it came (ME_ReturnWhenEncroach, its like-tagged group too), is
+/// killed (ME_CrushWhenEncroach) or is passed through (ME_IgnoreWhenEncroach, nearly every door in Deus Ex's own
+/// maps; The Nameless Mod's set many to return). Something already inside it before the step, or standing on it
+/// (Base == Self), never counts.
+#[allow(clippy::too_many_arguments)]
+fn encroach(
+    level: &Level,
+    movers: &mut Movers,
+    i: usize,
+    player: &Option<Res<crate::Player>>,
+    npcs: &Query<&crate::ai::Npc>,
+    blockers: &crate::actors::Blockers,
+    deco_hits: &mut Vec<crate::destruct::DecoHit>,
+    pawn_hits: &mut Vec<crate::damage::PawnHit>,
+    health: &mut crate::ai::PlayerHealth,
+) {
+    let info = &level.movers[i];
+    let Some(&(ploc, prot)) = movers.prev.get(i) else { return };
+    let (loc, rot) = (movers.rt[i].location, movers.rt[i].rotation);
+    let newly = |c: DVec3, r: f64, h: f64| {
+        r > 0.0 && cylinder_in_mover(info, loc, rot, c, r, h) && !cylinder_in_mover(info, ploc, prot, c, r, h) && !rides(info, ploc, prot, c, r, h)
+    };
+    let mut hit: Vec<(Encroached, DVec3)> = Vec::new();
+    if let Some(p) = player.as_ref() {
+        if !p.noclip && newly(p.body.location, p.params.radius, p.params.height) {
+            hit.push((Encroached::Player, p.body.location));
+        }
+    }
+    for n in npcs.iter() {
+        if n.state == crate::ai::NpcState::Dead {
+            continue;
+        }
+        if let Some(c) = blockers.list.get(n.blocker) {
+            if newly(c.center, c.radius, c.height) {
+                hit.push((Encroached::Pawn(n.blocker), c.center));
+            }
+        }
+    }
+    for &b in blockers.deco.keys() {
+        if let Some(c) = blockers.list.get(b) {
+            if newly(c.center, c.radius, c.height) {
+                hit.push((Encroached::Deco(b), c.center));
+            }
+        }
+    }
+    for (what, at) in hit {
+        match what {
+            Encroached::Deco(b) => {
+                deco_hits.push(crate::destruct::DecoHit { blocker: b, damage: 10000.0, damage_type: "Crushed" });
+                continue;
+            }
+            Encroached::Player if info.encroach == 2 => {
+                health.damage(10000.0, "Crushed", DVec3::ZERO);
+                continue;
+            }
+            Encroached::Pawn(b) if info.encroach == 2 => {
+                pawn_hits.push(crate::damage::PawnHit {
+                    blocker: b,
+                    damage: 10000.0,
+                    damage_type: "Crushed",
+                    hit_loc: at,
+                    attacker: None,
+                    attacker_pos: loc,
+                    world: true,
+                });
+                continue;
+            }
+            _ => {}
+        }
+        if env_on!("DXVIEW_ENCROACHLOG") {
+            println!("ENCROACH {} type {} at {:.0},{:.0},{:.0}", info.name, info.encroach, at.x, at.y, at.z);
+        }
+        match info.encroach {
+            // MakeGroupStop: stays where it was before the step that hit.
+            0 => {
+                let rt = &mut movers.rt[i];
+                rt.location = ploc;
+                rt.rotation = prot;
+                rt.interpolating = false;
+                rt.close_timer = None;
+                return;
+            }
+            // MakeGroupReturn: back off this step and go back; the group (like-tagged movers) with it.
+            1 => {
+                {
+                    let rt = &mut movers.rt[i];
+                    rt.location = ploc;
+                    rt.rotation = prot;
+                    make_return(info, rt);
+                }
+                if !info.tag.is_empty() && info.tag != "DeusExMover" {
+                    for (j, other) in level.movers.iter().enumerate() {
+                        if j != i && other.tag == info.tag && movers.rt[j].interpolating {
+                            make_return(other, &mut movers.rt[j]);
+                        }
+                    }
+                }
+                return;
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Mover.InterpolateTo
 fn interpolate_to(info: &MoverInfo, rt: &mut MoverRt, new_key: u8, seconds: f64) {
     let new_key = new_key.min(7);
@@ -529,7 +686,9 @@ pub fn tick_movers(
     mut map_gen: Local<u64>,
     mut was: Local<Vec<(bool, bool)>>,
     mut attach: Local<Option<Attachments>>,
+    enc: EncroachCx,
 ) {
+    let EncroachCx { player, npcs, blockers, mut deco_hits, mut pawn_hits, mut health } = enc;
     // A new map (loader.rs): start this system's per-map state over.
     if crate::loader::new_map(&mut map_gen) {
         was.clear();
@@ -682,6 +841,9 @@ pub fn tick_movers(
             if changed {
                 rt.moved_since_lit = true;
             }
+        }
+        if changed && !movers.rt[i].destroyed {
+            encroach(level, &mut movers, i, &player, &npcs, &blockers, &mut deco_hits.0, &mut pawn_hits.0, &mut health);
         }
         mover_sounds(level, i, &movers.rt[i], &mut was);
         if changed {

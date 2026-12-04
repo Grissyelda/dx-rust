@@ -47,6 +47,8 @@ pub struct MoverInfo {
     pub one_way: bool,
     pub trigger_once: bool,
     pub is_door: bool,
+    /// Mover.MoverEncroachType: 0 stop, 1 return, 2 crush, 3 ignore (what happens when it runs into a pawn).
+    pub encroach: u8,
 }
 
 fn fv(p: &[unreal_pkg::props::Property], n: &str, d: f32) -> f32 {
@@ -309,6 +311,7 @@ pub fn build(pkg: &Package, actors: &[ActorInfo], tex: &mut dyn FnMut(i32, bool)
             one_way: bv(p, "bOneWay"),
             trigger_once: bv(p, "bTriggerOnceOnly"),
             is_door: bv(p, "bIsDoor"),
+            encroach: byv(p, "MoverEncroachType", 0),
         });
     }
     out
