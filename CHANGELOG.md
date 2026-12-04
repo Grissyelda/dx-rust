@@ -28,6 +28,25 @@ Gore (all in the Modern mix; Low Gore turns it off):
 - **Augmentique 1.0** (the stand-alone release, not the one inside GMDX): JC no longer appears as a floating head
   over a pair of trousers. That release lists its outfit groups in a shorter form, which was read with men and women
   swapped, so male JC was given the women's coat model dressed in his own textures (GitHub #71).
+The Nameless Mod (reported with a video, thank you):
+- **Doors closing on you now bounce back**: many of its doors (and lifts) are set to reverse when they run into
+  someone, and they went straight through the player, people and furniture instead. Every mover now does what the
+  original does when it runs into something: it stops, goes back, crushes or carries on, as the map asks, and
+  furniture in its way takes the hit. Deus Ex's own doors are nearly all "carry on", so they behave as before.
+- **Cars are painted again**: its cars carry their paint jobs inside the mod's own packages, which weren't looked in,
+  so they drew as plain white shapes.
+- **In-game main menu**: with older releases of the mod (2.0) the menu in a game came up as a bare title bar with
+  no buttons. It now falls back to the title-screen menu (and then Deus Ex's own) when a menu has no buttons.
+- **Intro**: a line waiting for its recording to finish decoding now holds the cut-scene cameras too, so on slower
+  devices the cameras no longer run ahead of the conversation.
+Posable Bodies (Modern):
+- **No more flying bodies**: a body you'd posed or dropped could thrash about for ever, and one held just off the
+  floor jerked and flew. Ragdolls were treated as if every person nearby, their own body included, were a solid
+  pillar; bodies now only collide with the level and furniture. The hand also holds a limb on a firm spring (it
+  can't fight the floor with unlimited force), moves with the physics instead of once a frame, and a held body is
+  damped and kept from flying apart.
+- **Use a moved body again**: Use now aims at where a ragdoll lies, not where the person first fell, so a body you
+  posed somewhere else can still be searched, picked up or posed again.
 Android (and The Nameless Mod on phones):
 - **Too bright with Lean Rendering** (on by default on phones): rooms lit by many lamps that switch on and off (The
   Nameless Mod's light switches) went almost white, which also hid the translucent menus and the object belt
