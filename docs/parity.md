@@ -25,8 +25,29 @@ Rust, and writes:
 - `classes.tsv`: per C++ class, its exec natives and its internals by area (physics, AI, collision, render ...)
 - `summary.md`: the counts
 
-Sizes are rough (up to the next exported function). Operators (`+`, `*` ...) don't map by name; they are matched
-by native index in step 2.
+Sizes are rough (up to the next exported function) unless step 2 has run. Operators (`+`, `*` ...) don't map by
+name; step 2 matches them by native number.
+
+## Step 2: every function and the native number table
+
+    tools/parity/ghidra/run.sh <Ghidra 11.x folder> "<Deus Ex>/System" parity_private/ghidra
+    for d in Engine Core DeusEx Extension Render Fire ConSys; do
+        python3 tools/parity/guards.py "<Deus Ex>/System/$d.dll" parity_private/ghidra/$d.functions.tsv
+    done
+    python3 tools/parity/inventory.py "<Deus Ex>/System" dx_src parity_private --ghidra parity_private/ghidra
+
+- `ghidra/run.sh` runs Ghidra headless with `ghidra/ExportFunctions.java`: every function Ghidra finds, with its
+  exact size and how often it's called, exported or not.
+- `guards.py` names the functions a DLL doesn't export. UE1 release builds wrap functions in
+  `guard(Class::Function)`; the name sits in the catch handler, which the MSVC exception tables link back to the
+  function (prologue -> `__ehhandler` stub -> FuncInfo -> try blocks -> catch handlers).
+- `inventory.py` recovers the native number table from the registration code (`GRegisterNative(n, ptr)` calls, and
+  Core's inlined `GNatives[n] = ptr` stores), so natives named only by number (operators, intrinsics) find their
+  `exec` function; with `--ghidra` it also uses exact sizes and writes `all_functions.tsv` (every function, named by
+  its export, its guard, or not at all).
+
+Most functions still unnamed after this are tiny (compiler helpers, thunks, destructors). DeusEx.dll and ConSys.dll
+hardly use guard(), so their internal functions stay unnamed; they get names as step 3 reads them.
 
 ## Markers
 
@@ -36,6 +57,5 @@ by native index in step 2.
 
 ## Next steps
 
-2. Exact function boundaries and the native index table from the binaries (Ghidra, headless); operators matched.
 3. A behaviour spec per native and per engine internal the game uses, in our own words; markers on the ports.
 4. Trace diffing against the running original (a logging mod for the original, the same fields from our build).

@@ -4,9 +4,11 @@
 Reads the player's own install and our source; writes a private report (never commit its output: it lists the
 original's functions with their addresses). See docs/parity.md.
 
-    python3 tools/parity/inventory.py <Deus Ex System dir> <extracted .uc dir> <out dir> [rust src dir ...]
+    python3 tools/parity/inventory.py <Deus Ex System dir> <extracted .uc dir> <out dir> [--ghidra <dir>] [rust src dir ...]
 
 <extracted .uc dir> comes from `dxtool extract-src <System dir> <dir>`. Rust dirs default to crates/*/src.
+--ghidra: the folder of <dll>.functions.tsv files from tools/parity/ghidra/run.sh (exact function sizes and the
+functions the DLLs don't export).
 
 Writes into <out dir>:
     functions.tsv   every exported function of the engine DLLs: dll, rva, est_size, class, method, kind, signature
@@ -20,6 +22,7 @@ Needs `pefile` (pip) and `llvm-undname` (LLVM) for the MSVC names.
 
 import collections
 import os
+import struct
 import re
 import subprocess
 import sys
@@ -102,6 +105,91 @@ def exports(system_dir):
     return rows
 
 
+def native_numbers(system_dir):
+    """The native number each exec function is registered under (GNatives[number]): IMPLEMENT_FUNCTION exports a
+    pointer `int<Class><execFunc>` and registers it at start-up, either through GRegisterNative(number, ptr)
+    (push ptr; push number; call GRegisterNative / call [IAT]) or, inside Core where GRegisterNative lives, inlined
+    as mov eax,[ptr] ... mov [GNatives + 4 * number], eax. Returns {(dll, 'U'|'A'... class, execFunc): number}
+    (number -1 = registered by name only)."""
+    import pefile
+    out = {}
+    for dll in DLLS:
+        path = os.path.join(system_dir, dll + ".dll")
+        if not os.path.isfile(path):
+            continue
+        pe = pefile.PE(path)
+        base = pe.OPTIONAL_HEADER.ImageBase
+        exp = {}
+        if hasattr(pe, "DIRECTORY_ENTRY_EXPORT"):
+            exp = {s.address + base: s.name.decode("latin-1") for s in pe.DIRECTORY_ENTRY_EXPORT.symbols if s.name}
+        gnatives = next((a for a, n in exp.items() if n.startswith("?GNatives@@")), None)
+        iat = set()
+        for d in getattr(pe, "DIRECTORY_ENTRY_IMPORT", []):
+            for imp in d.imports:
+                if imp.name and b"GRegisterNative" in imp.name:
+                    iat.add(imp.address)
+        text = next((s for s in pe.sections if s.Name.rstrip(b"\0") == b".text"), None)
+        if not text:
+            continue
+        code = text.get_data()
+        va = base + text.VirtualAddress
+        u32 = lambda o: struct.unpack_from("<I", code, o)[0]
+        found = {}
+        for i in range(len(code) - 24):
+            op = code[i]
+            if op not in (0x68, 0xA1):
+                continue
+            name = exp.get(u32(i + 1))
+            if not name or not name.startswith("int"):
+                continue
+            j = i + 5
+            if op == 0x68:
+                # push ptr; push number; call
+                if code[j] == 0x6A:
+                    num = struct.unpack_from("<b", code, j + 1)[0]
+                    j += 2
+                elif code[j] == 0x68:
+                    num = struct.unpack_from("<i", code, j + 1)[0]
+                    j += 5
+                else:
+                    continue
+                if code[j] == 0xE8 or (code[j] == 0xFF and code[j + 1] == 0x15 and u32(j + 2) in iat):
+                    found[name] = num
+            elif gnatives is not None:
+                # mov eax,[ptr]; (anything short); mov [GNatives + 4n], eax
+                k = code.find(b"\xA3", j, j + 24)
+                while k != -1 and k < j + 24:
+                    dest = u32(k + 1)
+                    if gnatives <= dest < gnatives + 4 * 4096 and (dest - gnatives) % 4 == 0:
+                        found[name] = (dest - gnatives) // 4
+                        break
+                    k = code.find(b"\xA3", k + 1, j + 24)
+        for name, num in found.items():
+            # int<Class><execFunc>: the class is the C++ one (UObject, AActor ...); exec starts the function.
+            m = re.match(r"int([AUXD][A-Za-z0-9_]*?)(exec[A-Za-z0-9_]+)$", name)
+            if m:
+                out[(dll, m.group(1), m.group(2))] = num
+    return out
+
+
+def ghidra_functions(ghidra_dir):
+    """Ghidra's function lists (tools/parity/ghidra/ExportFunctions.java, guard column from guards.py):
+    {dll: [(rva, size, thunk, callers, name, guard)]}."""
+    res = {}
+    if not ghidra_dir or not os.path.isdir(ghidra_dir):
+        return res
+    for f in os.listdir(ghidra_dir):
+        if not f.endswith(".functions.tsv"):
+            continue
+        rows = []
+        for line in open(os.path.join(ghidra_dir, f), encoding="utf-8", errors="replace").read().splitlines()[1:]:
+            p = line.split("\t")
+            if len(p) >= 5:
+                rows.append((int(p[0], 16), int(p[1]), p[2] == "1", int(p[3]), p[4], p[5] if len(p) > 5 else ""))
+        res[f.split(".")[0]] = rows
+    return res
+
+
 NATIVE = re.compile(
     r"^\s*((?:(?:static|final|simulated|latent|iterator|singular|private|protected|const|exec|intrinsic|"
     r"native(?:\(\d+\))?|event|function|operator\(\d+\)|preoperator|postoperator|operator)\s+)+)"
@@ -151,12 +239,28 @@ def main():
         print(__doc__)
         sys.exit(2)
     system_dir, uc_dir, out = sys.argv[1], sys.argv[2], sys.argv[3]
-    rust_dirs = sys.argv[4:] or sorted(os.path.join("crates", c, "src") for c in os.listdir("crates") if os.path.isdir(os.path.join("crates", c, "src")))
+    rest = sys.argv[4:]
+    ghidra_dir = None
+    if "--ghidra" in rest:
+        i = rest.index("--ghidra")
+        ghidra_dir = rest[i + 1]
+        rest = rest[:i] + rest[i + 2:]
+    rust_dirs = rest or sorted(os.path.join("crates", c, "src") for c in os.listdir("crates") if os.path.isdir(os.path.join("crates", c, "src")))
     os.makedirs(out, exist_ok=True)
 
     funcs = exports(system_dir)
     natives = script_natives(uc_dir)
     marked = rust_markers(rust_dirs)
+    numbers = native_numbers(system_dir)
+    ghidra = ghidra_functions(ghidra_dir)
+
+    # Exact sizes from Ghidra where it ran (by entry address).
+    for dll, rows in ghidra.items():
+        size = {x[0]: x[1] for x in rows}
+        for r in funcs:
+            if r["dll"] == dll and r["kind"] == "code" and r["rva"] in size:
+                r["size"] = size[r["rva"]]
+                r["exact"] = True
 
     # exec<Func> on the C++ class (A<Class> for actors, U<Class> for objects).
     execs = collections.defaultdict(list)
@@ -169,16 +273,43 @@ def main():
         for r in sorted(funcs, key=lambda r: (r["dll"], r["rva"])):
             fo.write(f"{r['dll']}\t0x{r['rva']:08x}\t{r['size']}\t{r['class']}\t{r['method']}\t{r['kind']}\t{r['sig']}\n")
 
+    # Every function Ghidra found, named by its export, else by its guard() string, else left unnamed.
+    if ghidra:
+        names = {(r["dll"], r["rva"]): f"{r['class']}::{r['method']}" if r["class"] else r["method"] for r in funcs if r["kind"] == "code"}
+        with open(os.path.join(out, "all_functions.tsv"), "w") as fo:
+            fo.write("dll\trva\tsize\tcallers\tname\tnamed_by\n")
+            for dll, rows in sorted(ghidra.items()):
+                for rva, sz, thunk, callers, gname, guard in rows:
+                    if thunk:
+                        continue
+                    if (dll, rva) in names:
+                        nm, by = names[(dll, rva)], "export"
+                    elif guard:
+                        nm, by = guard, "guard"
+                    else:
+                        nm, by = gname, ""
+                    fo.write(f"{dll}\t0x{rva:08x}\t{sz}\t{callers}\t{nm}\t{by}\n")
+
+    # By native number: GNatives[number] -> the exec function registered there (any DLL).
+    by_number = {}
+    by_exec = {(r["dll"], r["class"], r["method"]): r for r in funcs if r["kind"] == "code"}
+    for (dll, cls, ex), num in numbers.items():
+        if num >= 0 and (dll, cls, ex) in by_exec:
+            by_number[num] = by_exec[(dll, cls, ex)]
+
     nat_rows = []
     for n in natives:
-        hit = execs.get((n["class"].lower(), n["func"].lower()), [])
+        hit = list(execs.get((n["class"].lower(), n["func"].lower()), []))
+        if not hit and n["index"] and int(n["index"]) in by_number:
+            hit = [by_number[int(n["index"])]]
         port = marked.get((n["class"].lower(), n["func"].lower()), [])
         nat_rows.append({**n, "exec": ";".join(f"{h['dll']}@0x{h['rva']:08x}" for h in hit), "size": max((h["size"] for h in hit), default=0),
+                         "exec_name": ";".join(f"{h['class']}::{h['method']}" for h in hit),
                          "ported": ";".join(port[:3])})
     with open(os.path.join(out, "natives.tsv"), "w") as fo:
-        fo.write("package\tclass\tfunction\tindex\tflags\texec\test_size\tported_at\n")
+        fo.write("package\tclass\tfunction\tindex\tflags\texec\texec_name\tsize\tported_at\n")
         for r in sorted(nat_rows, key=lambda r: (r["pkg"], r["class"], r["func"])):
-            fo.write(f"{r['pkg']}\t{r['class']}\t{r['func']}\t{r['index']}\t{r['flags']}\t{r['exec']}\t{r['size']}\t{r['ported']}\n")
+            fo.write(f"{r['pkg']}\t{r['class']}\t{r['func']}\t{r['index']}\t{r['flags']}\t{r['exec']}\t{r['exec_name']}\t{r['size']}\t{r['ported']}\n")
 
     # Per C++ class: what it exports, sorted into exec natives and internal areas.
     per = collections.defaultdict(lambda: collections.Counter())
@@ -222,9 +353,18 @@ def main():
         fo.write("## Script natives by package\n\n| Package | Natives | Operators | exec found in a DLL | Marked ported in Rust |\n|---|---|---|---|---|\n")
         for pkg, b in sorted(by_pkg.items(), key=lambda x: -x[1]["natives"]):
             fo.write(f"| {pkg} | {b['natives']} | {b['operators']} | {b['found']} | {b['ported']} |\n")
-        fo.write("\n## Binaries\n\n| DLL | Exports | Functions | exec natives | Code bytes (exported, est.) |\n|---|---|---|---|---|\n")
+        fo.write(f"\nNative numbers recovered from the binaries: {sum(1 for v in numbers.values() if v >= 0)} fixed, "
+                 f"{sum(1 for v in numbers.values() if v < 0)} by name only.\n")
+        fo.write("\n## Binaries\n\n| DLL | Exports | Exported functions | exec natives | All functions (Ghidra) | Not exported | Named by guard | Still unnamed | Code bytes (all, Ghidra) |\n|---|---|---|---|---|---|---|---|---|\n")
         for dll, b in sorted(by_dll.items(), key=lambda x: -x[1]["bytes"]):
-            fo.write(f"| {dll} | {b['exports']} | {b['code']} | {b['exec']} | {b['bytes']} |\n")
+            g = ghidra.get(dll)
+            exported = {r["rva"] for r in funcs if r["dll"] == dll and r["kind"] == "code"}
+            allf = len([x for x in g if not x[2]]) if g else "-"
+            hidden = len([x for x in g if not x[2] and x[0] not in exported]) if g else "-"
+            gbytes = sum(x[1] for x in g if not x[2]) if g else "-"
+            guarded = len([x for x in g if not x[2] and x[0] not in exported and x[5]]) if g else "-"
+            unnamed = hidden - guarded if g else "-"
+            fo.write(f"| {dll} | {b['exports']} | {b['code']} | {b['exec']} | {allf} | {hidden} | {guarded} | {unnamed} | {gbytes} |\n")
         fo.write("\n## Engine internals the scripts never name (non-exec methods by area)\n\n| Area | Methods |\n|---|---|\n")
         tot = collections.Counter()
         for c in per.values():
