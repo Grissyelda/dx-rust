@@ -83,7 +83,7 @@ impl Plugin for RagdollPlugin {
             .insert_resource(Gravity(Vec3::NEG_Y * GRAVITY))
             // More solver substeps: an eleven-body chain with limits and muscles settles without the jitter six gave.
             .insert_resource(SubstepCount(10))
-            .add_systems(FixedUpdate, muscle_system)
+            .add_systems(FixedUpdate, (muscle_system, hand_system))
             .init_resource::<RagWorld>()
             .add_systems(Update, (player_body_system.before(start_system), start_system.after(crate::skeletal::pose_system)))
             .add_systems(PostUpdate, drive_system.before(bevy::transform::TransformSystems::Propagate))
@@ -227,6 +227,9 @@ pub struct Ragdoll {
     muscles: Vec<Muscle>,
     /// Woken to be posed (Posable Bodies): no new blood pool when it settles again.
     woken: bool,
+    /// Seconds the body still counts as held by the hand (Posable Bodies; grab_system renews it each frame):
+    /// firmer joint damping and a speed limit while it lasts.
+    held: f32,
 }
 
 /// Static colliders for the level, a cell at a time.
@@ -333,9 +336,11 @@ pub fn start_system(
     mesh_assets: Res<Assets<Mesh>>,
     active: Query<(), With<Ragdoll>>,
     player: Option<Res<crate::Player>>,
+    pawn_ents: Query<(), With<crate::ai::Npc>>,
 ) {
     if crate::loader::new_map(&mut map_gen) {
         *world = RagWorld::default();
+        reset_spots();
     }
     let mut deaths: Vec<(Death, bool)> = DEATHS.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default().into_iter().map(|d| (d, false)).collect();
     // Posable Bodies: a body at rest woken for posing - the pose it lies in, no push.
@@ -422,7 +427,14 @@ pub fn start_system(
         // their pieces' meshes, following them as they move).
         let c0 = segs[0].0;
         for (bi, c) in blockers.list.iter().enumerate() {
-            if c.radius <= 2.0 || !blockers.deco.contains_key(&bi) || world.extra.contains(&(0, bi as u64)) {
+            if c.radius <= 2.0 || world.extra.contains(&(0, bi as u64)) {
+                continue;
+            }
+            // Decorations only: pawns (they move) and their bodies (a carcass doesn't block) are no walls. A body
+            // woken to be posed was built inside a fixed cylinder of its own carcass and thrashed for ever after it
+            // was let go - and could not be taken hold of again.
+            let Some(&de) = blockers.deco.get(&bi) else { continue };
+            if pawn_ents.contains(de) {
                 continue;
             }
             let at = Vec3::from(dx_level::ue_to_bevy([c.center.x as f32, c.center.y as f32, c.center.z as f32]));
@@ -647,7 +659,7 @@ pub fn start_system(
                 })
                 .collect()
         };
-        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken });
+        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0 });
     }
 }
 
@@ -658,16 +670,19 @@ pub fn start_system(
 /// string of loose capsules. A damping of the joint's relative spin stays on, growing as the body comes to rest, so
 /// limbs never whirl, shake or buzz against the floor. The correction is shared between the two bodies by their
 /// inertia (what one gains the other loses): it never moves the body as a whole.
-fn muscle_system(time: Res<Time>, q: Query<&Ragdoll>, mut bodies: Query<(&Rotation, &mut AngularVelocity)>) {
+fn muscle_system(time: Res<Time>, mut q: Query<&mut Ragdoll>, mut bodies: Query<(&Rotation, &mut AngularVelocity)>) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
-    for r in &q {
-        // Damping of each joint's relative spin (1/s): calm while falling, firm as it settles, stiff at rest.
+    for mut r in &mut q {
+        r.held = (r.held - dt).max(0.0);
+        // Damping of each joint's relative spin (1/s): calm while falling, firm as it settles, stiff at rest - and
+        // firm while a hand holds it (a limb lifted by its end swung and whirled with the falling body's damping).
         let settle = ((r.life - 0.8) / 1.7).clamp(0.0, 1.0);
         let rest = if r.still > 0.15 { 4.0 } else { 0.0 };
-        let base_d = 1.2 + 5.0 * settle * settle * (3.0 - 2.0 * settle) + rest;
+        let held = if r.held > 0.0 { HELD_DAMPING } else { 0.0 };
+        let base_d = 1.2 + 5.0 * settle * settle * (3.0 - 2.0 * settle) + rest + held;
         for m in &r.muscles {
             let (Some(&bp), Some(&bc)) = (r.bodies.get(m.parent), r.bodies.get(m.child)) else { continue };
             let Ok([(rp, wp), (rc, wc)]) = bodies.get_many([bp, bc]).map(|[a, b]| [(a.0.0, a.1.0), (b.0.0, b.1.0)]) else { continue };
@@ -697,13 +712,13 @@ fn muscle_system(time: Res<Time>, q: Query<&Ragdoll>, mut bodies: Query<(&Rotati
 pub fn drive_system(
     mut commands: Commands,
     time: Res<Time>,
-    mut q: Query<(Entity, &SkelBody, &mut Ragdoll)>,
+    mut q: Query<(Entity, &SkelBody, &mut Ragdoll, Option<&crate::actors::Deco>)>,
     bodies: Query<(&Transform, &LinearVelocity)>,
     gts: Query<&GlobalTransform>,
     mut tfs: Query<&mut Transform, (Without<LinearVelocity>, Without<SkelBody>)>,
 ) {
     let dt = time.delta_secs();
-    for (e, s, mut r) in &mut q {
+    for (e, s, mut r, deco) in &mut q {
         let Ok(root_g) = gts.get(s.root) else { continue };
         let root = root_g.to_matrix();
         let mut w: Vec<Mat4> = Vec::with_capacity(r.bodies.len());
@@ -736,8 +751,23 @@ pub fn drive_system(
                 None => parent * tfs.get(s.nodes[i]).map_or(Mat4::IDENTITY, |t| t.to_matrix()),
             };
         }
+        // DXVIEW_RAGPARTS=1: every part moving faster than 3 m/s, with its height (Bevy y) and speed.
+        if env_on!("DXVIEW_RAGPARTS") && fastest > 3.0 && (r.life * 8.0).floor() != ((r.life + dt) * 8.0).floor() {
+            let line: Vec<String> = r
+                .bodies
+                .iter()
+                .enumerate()
+                .filter_map(|(i, b)| bodies.get(*b).ok().filter(|(_, v)| v.0.length() > 3.0).map(|(t, v)| format!("{}:{:.2}@y{:.2}", PARTS[i].bone, v.0.length(), t.translation.y)))
+                .collect();
+            println!("RAGPARTS t {:.2} held {:.2} {}", r.life, r.held, line.join(" "));
+        }
         r.life += dt;
         r.still = if fastest < STILL_SPEED { r.still + dt } else { 0.0 };
+        // Where the body lies now (the hips), for Use: its carcass stays where the pawn fell.
+        if let (Some(h), Some(d)) = (w.first(), deco) {
+            let p = dx_level::bevy_to_ue(h.w_axis.truncate().to_array());
+            note_spot(r.blocker, DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64), d.body.location);
+        }
         if env_on!("DXVIEW_RAGLOG") && (r.life * 4.0).floor() != ((r.life - dt) * 4.0).floor() {
             let sep = r
                 .anchors
@@ -893,8 +923,17 @@ pub fn posable_on() -> bool {
 const GRAB_REACH: f64 = 112.0;
 const HOLD_NEAR: f32 = 0.7;
 const HOLD_FAR: f32 = 1.4;
-const PULL: f32 = 14.0;
 const PULL_MAX: f32 = 7.0;
+/// The hand holds the part on a damped spring, not a rigid pin: stiffness (N/m) and damping. A rigid pin on a
+/// kinematic hand (infinite mass) fought the floor and the joint limits with unlimited force when a limb was held a
+/// little off the ground, and the body jumped and jittered. Stiff enough to lift a whole 75 kg body by one limb with
+/// about 12 cm of give.
+const GRAB_STIFFNESS: f32 = 12000.0;
+const GRAB_DAMPING: f32 = 6.0;
+/// While held: extra joint spin damping (1/s) and the fastest any of its parts moves (m/s) and spins (rad/s).
+const HELD_DAMPING: f32 = 5.0;
+const HELD_SPEED: f32 = 5.0;
+const HELD_SPIN: f32 = 14.0;
 /// Let go when the part has been this far (m) from the hand this long (s): caught on something.
 const STUCK_DIST: f32 = 0.6;
 const STUCK_SECS: f32 = 0.8;
@@ -910,6 +949,9 @@ struct Grab {
     stuck: f32,
     /// The kinematic hand and the joint pinning the part to it (made once the body's physics is up).
     hand: Option<(Entity, Entity)>,
+    /// Where the hand should be (Bevy metres), set each frame from the view; hand_system moves it there in the
+    /// physics step.
+    target: Option<Vec3>,
 }
 
 /// Posable Bodies: the hand holding a limb.
@@ -1016,25 +1058,29 @@ fn grab_system(
         let Ok(tf) = parts.get(b) else { return };
         let local = Vec3::Y * ((g.along - 0.5) * g.len);
         let anchor = tf.translation + tf.rotation * local;
-        // The hand: a kinematic body pinned to the part where it was taken, starting there (no jump).
+        // The hand: a kinematic body holding the part where it was taken on a damped spring, starting there (no
+        // jump).
         let Some((hand, _)) = g.hand else {
             let hand = commands.spawn((RigidBody::Kinematic, GrabHand, LinearVelocity::ZERO, Transform::from_translation(anchor))).id();
             let joint = commands
-                .spawn((SphericalJoint::new(hand, b).with_local_anchor1(Vec3::ZERO).with_local_anchor2(local), JointCollisionDisabled))
+                .spawn((
+                    SphericalJoint::new(hand, b).with_local_anchor1(Vec3::ZERO).with_local_anchor2(local).with_point_compliance(1.0 / GRAB_STIFFNESS),
+                    JointDamping { linear: GRAB_DAMPING, angular: 0.0 },
+                    JointCollisionDisabled,
+                ))
                 .id();
             g.hand = Some((hand, joint));
             return;
         };
-        let Ok((htf, mut hv)) = hands.get_mut(hand) else { return };
-        // The hold point, short of a wall in between; the hand goes there at up to PULL_MAX.
+        let Ok((htf, _)) = hands.get_mut(hand) else { return };
+        // The hold point, short of a wall in between (hand_system moves the hand there in the physics step).
         let want = eye + fw * (g.dist / dx_level::METERS_PER_UNIT) as f64;
         let h = level.0.collision.trace(eye, want, DVec3::splat(4.0));
         let target = eye_b + dir_b * g.dist * h.fraction.clamp(0.0, 1.0) as f32;
-        // (At most the whole way in one frame: at a low frame rate PULL alone overshoots and the hand swings.)
-        let v = (target - htf.translation) * PULL.min(0.8 / time.delta_secs().max(1e-3));
-        hv.0 = if v.length() > PULL_MAX { v.normalize() * PULL_MAX } else { v };
+        g.target = Some(target);
         r.life = 0.0;
         r.still = 0.0;
+        r.held = 0.25;
         // The body caught on something: the part left behind the hand.
         let lag = htf.translation.distance(anchor);
         g.stuck = if lag > STUCK_DIST { g.stuck + time.delta_secs() } else { 0.0 };
@@ -1083,7 +1129,67 @@ fn grab_system(
         }
     }
     consume();
-    *grab = Some(Grab { body: ent, part, along, len: len.max(0.02), dist: t.clamp(HOLD_NEAR, HOLD_FAR), stuck: 0.0, hand: None });
+    *grab = Some(Grab { body: ent, part, along, len: len.max(0.02), dist: t.clamp(HOLD_NEAR, HOLD_FAR), stuck: 0.0, hand: None, target: None });
+}
+
+/// Posable Bodies: the hand goes to the hold point in the physics step itself (at most PULL_MAX), and the held body's
+/// parts are kept from flying off. Moved by a velocity set once a frame, the kinematic hand went twice as far on
+/// frames with two physics steps and not at all on frames with none - a jerk every few frames.
+fn hand_system(
+    time: Res<Time>,
+    mut hands: Query<(&Position, &mut LinearVelocity), With<GrabHand>>,
+    rags: Query<&Ragdoll>,
+    mut parts: Query<(&mut LinearVelocity, &mut AngularVelocity), (With<RigidBody>, Without<GrabHand>)>,
+) {
+    let dt = time.delta_secs();
+    if dt <= 0.0 {
+        return;
+    }
+    let Ok(grab) = GRAB.lock() else { return };
+    let Some(g) = grab.as_ref() else { return };
+    if let (Some((hand, _)), Some(target)) = (g.hand, g.target) {
+        if let Ok((pos, mut v)) = hands.get_mut(hand) {
+            let want = (target - pos.0) / dt;
+            v.0 = want.clamp_length_max(PULL_MAX);
+        }
+    }
+    if let Ok(r) = rags.get(g.body) {
+        for b in &r.bodies {
+            if let Ok((mut lv, mut av)) = parts.get_mut(*b) {
+                if lv.0.length() > HELD_SPEED {
+                    lv.0 = lv.0.clamp_length_max(HELD_SPEED);
+                }
+                if av.0.length() > HELD_SPIN {
+                    av.0 = av.0.clamp_length_max(HELD_SPIN);
+                }
+            }
+        }
+    }
+}
+
+/// Where each ragdolled body's hips lie now (Unreal units), by pawn blocker, and where its carcass was then: Use on
+/// a body aims at the body as drawn (pickups.rs). Its carcass (what the AI and the save know) stays where the pawn
+/// fell; a body moved since (carried off and dropped) is back at its carcass.
+static SPOTS: Mutex<Option<HashMap<usize, (DVec3, DVec3)>>> = Mutex::new(None);
+
+fn note_spot(blocker: usize, hips: DVec3, carcass: DVec3) {
+    if let Ok(mut m) = SPOTS.lock() {
+        m.get_or_insert_with(HashMap::new).insert(blocker, (hips, carcass));
+    }
+}
+
+/// pickups.rs: where to aim for the body of this pawn, if a ragdoll laid it somewhere other than its carcass.
+pub fn body_spot(blocker: usize, carcass: DVec3) -> Option<DVec3> {
+    let m = SPOTS.lock().ok()?;
+    let (hips, at) = *m.as_ref()?.get(&blocker)?;
+    ((at - carcass).length_squared() < 1.0).then_some(hips)
+}
+
+/// A new map: no spots.
+pub fn reset_spots() {
+    if let Ok(mut m) = SPOTS.lock() {
+        *m = None;
+    }
 }
 
 /// Developer aid: `DXVIEW_GRABTEST="part;hold_secs;dir[;aim]"` tests Posable Bodies without a hand at the mouse. 3 s in,
@@ -1165,7 +1271,7 @@ fn grab_test_system(
             if s.ragdoll && rag.is_none() || now - st.1 > 15.0 {
                 let Some(h) = hips(s) else { return };
                 let away = (player.body.location - h).truncate().normalize_or(glam::DVec2::X);
-                player.body.location = DVec3::new(h.x + away.x * 70.0, h.y + away.y * 70.0, h.z + 30.0);
+                player.body.location = DVec3::new(h.x + away.x * 50.0, h.y + away.y * 50.0, h.z + 30.0);
                 player.body.velocity = DVec3::ZERO;
                 println!("GRABTEST body at rest at {h:?}, player to {:?}", player.body.location);
                 *st = (2, now, st.2, 0.0);
@@ -1188,7 +1294,7 @@ fn grab_test_system(
                 *st = (7, now, st.2, h.z as f32);
             } else if now - st.1 > 1.5 {
                 if let Ok(mut g) = GRAB.lock() {
-                    *g = Some(Grab { body: st.2.unwrap(), part, along: 0.7, len: a.distance(b).max(0.02), dist: 0.9, stuck: 0.0, hand: None });
+                    *g = Some(Grab { body: st.2.unwrap(), part, along: 0.7, len: a.distance(b).max(0.02), dist: 0.9, stuck: 0.0, hand: None, target: None });
                 }
                 if let Ok(mut w) = WAKES.lock() {
                     w.push(skels.get(st.2.unwrap()).map(|x| x.2.blocker).unwrap_or(0));
@@ -1232,6 +1338,23 @@ fn grab_test_system(
                 println!("GRABTEST rest hips {h:?}");
             }
             *st = (5, now, st.2, 0.0);
+        }
+        // Use on it again once it has settled in its new pose (it has to answer where it now lies).
+        5 if now - st.1 > 3.0 => {
+            let Some((_, s, _, _)) = st.2.and_then(|e| skels.get(e).ok()) else { return };
+            let Some(segs) = part_segments(s, &gts) else { return };
+            let (a, b) = segs[part];
+            look(&mut flycam, eye, ue(a.lerp(b, 0.6)), 0.0);
+            if now - st.1 > 4.5 {
+                frob.0 = true;
+                println!("GRABTEST pressed Use again aiming at part {part}");
+                *st = (8, now, st.2, 0.0);
+            }
+        }
+        8 => {
+            let took = GRAB.lock().ok().and_then(|g| g.as_ref().map(|g| g.part));
+            println!("GRABTEST second Use took hold of {took:?}");
+            *st = (9, now, st.2, 0.0);
         }
         _ => {}
     }
