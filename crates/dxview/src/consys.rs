@@ -423,6 +423,18 @@ pub fn third_person() -> bool {
         .is_some_and(|s| s.play.as_ref().is_some_and(|p| !p.first_person))
 }
 
+/// consys_system's frames, and the one a cut scene's line last waited for its recording in (Wait::Decode).
+static CON_FRAME: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static DECODE_HOLD_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
+
+/// A cut scene's line is waiting for its recording this frame or the last: its cameras hold too (cinematic.rs).
+/// Held lines only ever waited for the speech, so on a phone (slow to decode The Nameless Mod's speech packages)
+/// the camera paths ran on ahead of the conversation they belong to - the intro drifted out of step.
+pub fn cut_scene_decode_hold() -> bool {
+    let at = DECODE_HOLD_AT.load(std::sync::atomic::Ordering::Relaxed);
+    at != u64::MAX && CON_FRAME.load(std::sync::atomic::Ordering::Relaxed) <= at + 1
+}
+
 /// An infolink (DataLinkPlay) is on screen (the DualSense mic LED pulses).
 pub fn datalink_playing() -> bool {
     lock().as_ref().is_some_and(|s| s.link.is_some())
@@ -2168,6 +2180,9 @@ impl ConState {
                             p.wait = Wait::Decode;
                             return;
                         }
+                        if env_on!("DXVIEW_CINELOG") {
+                            println!("CONLINE sound {sound_id} at {:.2} waited {:.2} ready {ready}", self.time, p.decode_held);
+                        }
                         p.decode_held = 0.0;
                     }
                 }
@@ -2989,6 +3004,7 @@ pub fn consys_system(
     }
     let mut g = lock();
     let Some(st) = g.as_mut() else { return };
+    CON_FRAME.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dt = time.delta_secs();
     st.time += dt;
     st.player_dead = ph.dead;
@@ -3318,6 +3334,10 @@ pub fn consys_system(
                 Wait::Decode => {
                     p.decode_held += dt;
                     p.wait = Wait::Process;
+                    // A cut scene's cameras wait with the line (cinematic.rs).
+                    if p.forced {
+                        DECODE_HOLD_AT.store(CON_FRAME.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
+                    }
                 }
                 Wait::Process => {}
             }

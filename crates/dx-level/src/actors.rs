@@ -585,11 +585,22 @@ pub fn mesh_parts(
                 let mp = classes.package(mesh_pkg)?;
                 Some(if r > 0 { format!("{mesh_pkg}.{}", mp.object_path(r)) } else { mp.object_path(r) })
             });
+            // Last, as UMesh::GetTexture does, the actor's own Texture: The Nameless Mod's cars (TNMDeco
+            // WheeledCar1-3, hover cars) carry no textures in their meshes and set Texture instead - they drew white.
+            // (Not the editor icon every actor inherits, Engine.S_Actor.)
             let tex_path = path(p, "MultiSkins", ti)
                 .or_else(|| if ti == 0 { path(p, "Skin", 0) } else { None })
                 .or(mesh_tex)
-                .or_else(|| path(p, "Skin", 0));
-            let tex = tex_path.and_then(|tp| resolve(&tp));
+                .or_else(|| path(p, "Skin", 0))
+                .or_else(|| path(p, "Texture", 0).filter(|t| !t.to_ascii_lowercase().starts_with("engine.s_")));
+            let tex = tex_path.clone().and_then(|tp| resolve(&tp));
+            // DXL_TEXLOG=<text in the mesh's name>: each mesh slot's texture and whether it loaded.
+            if let Ok(w) = std::env::var("DXL_TEXLOG") {
+                let mesh = path(p, "Mesh", 0).unwrap_or_default();
+                if mesh.to_ascii_lowercase().contains(&w.to_ascii_lowercase()) {
+                    println!("TEX {mesh} slot {ti} {tex_path:?} -> {:?}", tex.map(|t| t.0));
+                }
+            }
             let (tidx, masked) = match tex {
                 Some((i, m)) => (Some(i), m),
                 None => (None, false),

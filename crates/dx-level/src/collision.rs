@@ -186,6 +186,23 @@ impl BspCollision {
         self.nodes.is_empty()
     }
 
+    /// Whether a box with half-size `extent` at `center` sits inside any solid hull by more than `skin` units
+    /// (a zero-length `trace` finds nothing). Used for a mover's encroachment test (Mover.EncroachingOn): a hull
+    /// is convex, so the box is in it when its nearest corner is behind every one of the hull's planes.
+    pub fn overlaps(&self, center: DVec3, extent: DVec3, skin: f64) -> bool {
+        let lo = center - extent;
+        let hi = center + extent;
+        self.hulls.iter().any(|h| {
+            if h.bmax.cmplt(lo).any() || h.bmin.cmpgt(hi).any() || h.count == 0 {
+                return false;
+            }
+            self.planes[h.first as usize..(h.first + h.count) as usize].iter().all(|p| {
+                let push = (p.x * extent.x).abs() + (p.y * extent.y).abs() + (p.z * extent.z).abs();
+                p.truncate().dot(center) - p.w - push < -skin
+            })
+        })
+    }
+
     /// Sweep a box with half-size `extent` from `start` to `end`. Returns the first blocking hit.
     ///
     /// The walk carries, for each node, the part of the sweep (fractions `t0..t1` of it) along which the box can

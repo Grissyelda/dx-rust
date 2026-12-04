@@ -192,7 +192,26 @@ impl ClassDb {
                 return Some(pkg.object_path(-(i as i32) - 1));
             }
         }
+        // An object of the class's own package (a mod's code package carrying its own skins: The Nameless Mod's
+        // TNMDeco cars name Texture'WheeledCarRed', which is TNMDeco.Skins.WheeledCarRed - the cars drew white).
+        // A Texture reference also takes the procedural texture classes (FireTexture, WetTexture ...).
+        let kind_ok = |c: &str| c.eq_ignore_ascii_case(kind) || (kind.eq_ignore_ascii_case("Texture") && c.to_ascii_lowercase().ends_with("texture"));
+        // (An export's path is relative to its own package: "Skins.WheeledCarRed" in TNMDeco.)
+        let own = self.declared_package_name(class)?;
+        for (i, e) in pkg.exports.iter().enumerate() {
+            if e.class_index != 0 && e.name.eq_ignore_ascii_case(name) && kind_ok(pkg.class_name(e.class_index)) {
+                return Some(format!("{own}.{}", pkg.object_path(i as i32 + 1)));
+            }
+        }
         None
+    }
+
+    /// The package defining `class`, spelt as its file is (CODE_PACKAGES, MOD_PACKAGES or the extra packages), else
+    /// the lower-case key it's loaded under.
+    pub fn declared_package_name(&self, class: &str) -> Option<String> {
+        let k = self.package_of(class)?;
+        let known = CODE_PACKAGES.iter().chain(MOD_PACKAGES).map(|s| s.to_string()).chain(extra_packages());
+        Some(known.into_iter().find(|p| p.eq_ignore_ascii_case(&k)).unwrap_or(k))
     }
 
     /// Find which loaded package defines class `class` (search order: CODE_PACKAGES).

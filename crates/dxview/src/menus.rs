@@ -296,7 +296,27 @@ fn main_menu_class(class: &str) -> &str {
 
 /// The main menu's strings (message boxes): from The Nameless Mod's menu while it plays.
 fn main_defaults(assets: &mut RuntimeAssets) -> std::sync::Arc<[Property]> {
-    assets.classes.defaults(main_menu_class("MenuMain"))
+    let c = main_menu_source(assets);
+    assets.classes.defaults(c)
+}
+
+/// The class the main menu is really built from: main_menu_class, else the next one up that has buttons. Older
+/// releases of The Nameless Mod (2.0) gave nothing for TNMMenuMainInGame here - the in-game menu came up as a bare
+/// title bar with no buttons or art - so a class without ButtonNames hands over to tnmMenuMain, then MenuMain.
+fn main_menu_source(assets: &mut RuntimeAssets) -> &'static str {
+    let first = main_menu_class("MenuMain");
+    let chain: &[&'static str] = match first {
+        "TNMMenuMainInGame" => &["TNMMenuMainInGame", "tnmMenuMain", "MenuMain"],
+        "tnmMenuMain" => &["tnmMenuMain", "MenuMain"],
+        _ => &["MenuMain"],
+    };
+    for c in chain {
+        let d = assets.classes.defaults(c);
+        if indexed(&d, "ButtonNames").iter().any(|(_, v)| matches!(v, Value::Str(s) if !s.is_empty())) {
+            return c;
+        }
+    }
+    "MenuMain"
 }
 
 fn menu_buttons(assets: &mut RuntimeAssets, class: &str) -> (Vec<MenuBtn>, i32, i32) {
@@ -1871,7 +1891,7 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
     // choices, buttons).
     let own = class;
     let class = tnm_role(own);
-    let src = if class == "MenuMain" { main_menu_class(class) } else { own };
+    let src = if class == "MenuMain" { main_menu_source(assets) } else { own };
     let mut f = frame(assets, src);
     f.class = class.to_string();
     let body = match class {
