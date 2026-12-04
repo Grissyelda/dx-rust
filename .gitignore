@@ -32,3 +32,5 @@ builder.txt
 
 # Local developer tools (map surveys); not part of the public tree.
 crates/dx-level/examples/
+# Parity pass output (tools/parity): it lists the original's functions and addresses. Private, never committed.
+/parity_private/
