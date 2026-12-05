@@ -1,0 +1,161 @@
+//=============================================================================
+// TracePlayer (DX RUST parity tracer): JC, driven by a scripted scenario instead of the keyboard.
+// Start the original with ?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=<name>.
+// The steps below are generated from tools/parity/trace/scenarios.txt by gen_mod.py: don't edit them here.
+// Our own code; part of DX RUST (GPL-3.0-or-later).
+//=============================================================================
+class TracePlayer extends JCDentonMale;
+
+struct TraceStep
+{
+	var string Scenario;
+	var float T;
+	var string Cmd;
+	var float A;
+	var float B;
+	var float C;
+};
+
+var TraceStep Steps[1024];
+var float BeginDelay;
+
+var TraceLog Tracer;
+var string ScenarioName;
+var float StartTime;
+var int NextStep;
+var float InForward;
+var float InStrafe;
+var bool bInWalk;
+var bool bInDuck;
+var bool bInJump;
+var bool bSetView;
+var int InYaw;
+var int InPitch;
+var bool bEnded;
+
+function string UrlOption(string URL, string Key)
+{
+	local int i;
+	local string S;
+
+	i = InStr(Caps(URL), "?" $ Caps(Key) $ "=");
+	if (i < 0)
+		return "";
+	S = Mid(URL, i + Len(Key) + 2);
+	i = InStr(S, "?");
+	if (i >= 0)
+		S = Left(S, i);
+	return S;
+}
+
+event PostBeginPlay()
+{
+	Super.PostBeginPlay();
+	ScenarioName = UrlOption(Level.GetLocalURL(), "Scenario");
+	StartTime = -1;
+	if (ScenarioName != "")
+		Tracer = Spawn(class'TraceLog', self);
+}
+
+function DoStep(int i)
+{
+	local vector L;
+
+	if (Steps[i].Cmd == "fwd")
+		InForward = Steps[i].A;
+	else if (Steps[i].Cmd == "strafe")
+		InStrafe = Steps[i].A;
+	else if (Steps[i].Cmd == "walk")
+		bInWalk = Steps[i].A != 0;
+	else if (Steps[i].Cmd == "duck")
+		bInDuck = Steps[i].A != 0;
+	else if (Steps[i].Cmd == "jump")
+		bInJump = true;
+	else if (Steps[i].Cmd == "view")
+	{
+		bSetView = true;
+		InYaw = int(Steps[i].A);
+		InPitch = int(Steps[i].B);
+	}
+	else if (Steps[i].Cmd == "tp")
+	{
+		L.X = Steps[i].A;
+		L.Y = Steps[i].B;
+		L.Z = Steps[i].C;
+		SetLocation(L);
+		Velocity = vect(0,0,0);
+	}
+	else if (Steps[i].Cmd == "end")
+	{
+		bEnded = true;
+		if (Tracer != None)
+			Tracer.Finish();
+		ConsoleCommand("exit");
+	}
+}
+
+function RunScenario()
+{
+	local float T;
+
+	if (bEnded || Tracer == None)
+		return;
+	if (StartTime < 0)
+	{
+		if (Level.TimeSeconds < BeginDelay)
+			return;
+		StartTime = Level.TimeSeconds;
+		Tracer.Begin(ScenarioName, StartTime);
+	}
+	T = Level.TimeSeconds - StartTime;
+	while (NextStep < 1024 && Steps[NextStep].Cmd != "")
+	{
+		if (Steps[NextStep].Scenario == ScenarioName)
+		{
+			if (Steps[NextStep].T > T)
+				break;
+			DoStep(NextStep);
+		}
+		NextStep++;
+	}
+}
+
+event PlayerInput(float DeltaTime)
+{
+	Super.PlayerInput(DeltaTime);
+	if (ScenarioName == "")
+		return;
+	RunScenario();
+	if (StartTime < 0 || bEnded)
+		return;
+	// Saturated like a held key: PlayerMove scales by 0.4 and the engine holds the result to AccelRate.
+	aForward = InForward * 10000;
+	aStrafe = InStrafe * 10000;
+	aTurn = 0;
+	aLookUp = 0;
+	// DeusExPlayer: bIsWalking = (bRun != 0) with Always Run, else (bRun == 0); crouching walks too.
+	if (bInWalk == bAlwaysRun)
+		bRun = 1;
+	else
+		bRun = 0;
+	if (bInDuck)
+		bDuck = 1;
+	else
+		bDuck = 0;
+	if (bInJump)
+	{
+		bPressedJump = true;
+		bInJump = false;
+	}
+	if (bSetView)
+	{
+		ViewRotation.Yaw = InYaw;
+		ViewRotation.Pitch = InPitch;
+	}
+}
+
+defaultproperties
+{
+	BeginDelay=1.0
+// STEPS
+}

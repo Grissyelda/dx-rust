@@ -18,6 +18,7 @@ use bevy::{
 };
 #[macro_use]
 mod env;
+mod trace;
 mod modscreen;
 mod runlog;
 mod rlach;
@@ -790,6 +791,8 @@ fn startup_map(args: &[String]) -> String {
     // `--load <save>`: the saved game's map, put back once it's built (save.rs).
     let loaded_map = save::startup(args);
     loaded_map.or_else(|| args.get(2).filter(|a| !a.starts_with("--")).cloned())
+        // A parity trace run (DXVIEW_TRACE) starts on its scenario's map.
+        .or_else(|| trace::start_map().map(|m| format!("{m}.dx")))
         .unwrap_or_else(|| {
             // No map named: boot to the logo map and its main menu, like the original (DXVIEW_SKIP_MENU=1 goes
             // straight to Liberty Island as before).
@@ -1206,8 +1209,12 @@ fn add_input_systems(app: &mut App) {
         )
         .add_systems(
             PreUpdate,
-            (touch::touch_system, gamepad::poll_system, keybinds::remap_system).chain().after(bevy::input::InputSystems),
+            (touch::touch_system, gamepad::poll_system, keybinds::remap_system, trace::trace_input_system)
+                .chain()
+                .after(bevy::input::InputSystems),
         )
+        .init_resource::<trace::TraceState>()
+        .add_systems(Last, trace::trace_sample_system)
         .add_systems(Update, keybinds::bind_menu_system.before(cursor_grab))
         .add_plugins(PlatformPlugin)
         .add_systems(Last, drop_texture_pixels.run_if(texture_pixels_due))
@@ -3608,7 +3615,7 @@ fn move_params(cx: &FlyCx, w: &Walk, player: &Player, carried_mass: f64, leg_spe
         let sprint = crate::stamina::tick(time.delta_secs(), keys.pressed(KeyCode::ShiftLeft), can);
         // A light push of the pad's stick walks.
         if player.crouched || stick_walk == Some(true) {
-            params.ground_speed *= 0.3;
+            params.walking = true;
         } else if sprint {
             params.ground_speed *= crate::stamina::SPRINT_MULT;
         }
@@ -3616,14 +3623,16 @@ fn move_params(cx: &FlyCx, w: &Walk, player: &Player, carried_mass: f64, leg_spe
         // A stick push decides. Otherwise Always Run: Shift walks; off, you walk unless Shift is held.
         let walk_key = stick_walk.unwrap_or_else(|| keys.pressed(KeyCode::ShiftLeft) != !crate::settings::always_run());
         if walk_key || player.crouched {
-            params.ground_speed *= 0.3;
+            // bIsWalking: calcVelocity holds speed and acceleration to 30% (and eases down to it).
+            params.walking = true;
         }
     }
     // WaterSpeed = Default.WaterSpeed x SkillSwimming (untrained 1.0), at the walking pace: PlayerSwimming's
-    // PlayerTick sets bIsWalking = True every frame ("don't let the player run if swimming"), and walking is
-    // 0.3 of the speed as on land - at the full 300 JC swam about three times faster than in the original (#39).
-    params.water_speed =
-        player.params.water_speed * crate::abilities::skill("SkillSwimming") as f64 * 0.3;
+    // PlayerTick sets bIsWalking = True every frame, and calcVelocity holds a walking player to 30% (#39).
+    params.water_speed = player.params.water_speed * crate::abilities::skill("SkillSwimming") as f64;
+    if player.swimming {
+        params.walking = true;
+    }
     params
 }
 

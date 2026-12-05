@@ -1,0 +1,48 @@
+# Parity ledger: whole original classes whose natives are replaced by a different design in our Rust, or not needed.
+# A native with its own // native: marker overrides this. Columns: Package.Class, status (replaced / not needed),
+# where (our module), why (our words).
+Extension.Window	replaced	uicanvas.rs, menuui.rs, classic_hud.rs	The window toolkit (sizes, positions, focus, child lists) is laid out by our screens directly; each screen draws the original's art through the canvas.
+Extension.ListWindow	replaced	menuui.rs, persona.rs	Lists are our own rows and scroll bars on the original art.
+Extension.GC	replaced	uicanvas.rs	The graphics context: a software port of its drawing (textures, patterns, borders, bitmap text) with our own API.
+Extension.ScaleWindow	replaced	menuui.rs	Sliders are our own widget.
+Extension.ScaleManagerWindow	replaced	menuui.rs	Sliders are our own widget.
+Extension.ComputerWindow	replaced	computers.rs	Terminal screens and their text are drawn by computers.rs.
+Extension.EditWindow	replaced	menuui.rs, persona.rs	Text editing (fields, notes) is our own.
+Extension.TextWindow	replaced	uicanvas.rs	Text layout and wrapping are uicanvas text functions.
+Extension.LargeTextWindow	replaced	uicanvas.rs	Text layout and wrapping are uicanvas text functions.
+Extension.TextLogWindow	replaced	classic_hud.rs	The message log is a classic_hud window.
+Extension.RootWindow	replaced	menus.rs, keybinds.rs	The root window's stack and input routing are the menu stack and our input remap.
+Extension.ViewportWindow	replaced	security.rs, computers.rs	Camera feeds are render-to-texture cameras.
+Extension.ClipWindow	replaced	uicanvas.rs	Clipping is the canvas's.
+Extension.TileWindow	replaced	menuui.rs	Layout is done by each screen.
+Extension.ButtonWindow	replaced	menuui.rs	Buttons are our own widget on the original art.
+Extension.CheckboxWindow	replaced	menuui.rs	Our own widget.
+Extension.ToggleWindow	replaced	menuui.rs	Our own widget.
+Extension.RadioBoxWindow	replaced	menuui.rs	Our own widget.
+Extension.BorderWindow	replaced	uicanvas.rs	Nine-slice borders are a canvas function.
+Extension.ScrollAreaWindow	replaced	menuui.rs, persona.rs	Scroll areas are our own.
+Extension.ModalWindow	replaced	menus.rs	Modal boxes are menu-stack entries.
+Extension.ExtString	replaced	Rust std	String helpers Rust has built in.
+Extension.PlayerPawnExt	replaced	keybinds.rs, menus.rs	Its natives route input to the window system, which our input remap does.
+Extension.ExtensionObject	replaced	Rust std	Object helpers.
+Engine.Canvas	replaced	uicanvas.rs, hud.rs	HUD drawing goes through our canvas and Bevy UI.
+Engine.ScriptedTexture	replaced	scripted_tv.rs, anim_tex.rs	Scripted textures are drawn by our own code.
+Engine.Console	replaced	keybinds.rs, menus.rs	The console's input handling; we have no in-game console.
+Engine.HUD	replaced	classic_hud.rs	The HUD is drawn by classic_hud.
+Engine.StatLog	not needed		Online stats logging.
+Engine.StatLogFile	not needed		Online stats logging.
+Engine.GameInfo	replaced	netplay.rs, deathmatch.rs	Its natives are network bookkeeping (kill messages, network numbers).
+Engine.Decal	replaced	impacts.rs, gore.rs	Decals are our own meshes.
+DeusEx.DumpLocation	not needed		The developers' bug-report location dumps.
+DeusEx.GameDirectory	replaced	save.rs	Save listing and file names are save.rs's own.
+DeusEx.DeusExSaveInfo	replaced	save.rs	Save headers are save.rs's own.
+DeusEx.ParticleIterator	replaced	particles.rs	Particle generators are particles.rs.
+DeusExText.DeusExTextParser	replaced	info.rs	Datacube / book markup is parsed by info.rs.
+Editor.BrushBuilder	not needed		UnrealEd brush builders.
+IpDrv.TcpLink	replaced	imsim-net	The original's network classes; our multiplayer is its own protocol.
+IpDrv.UdpLink	replaced	imsim-net	As above.
+IpDrv.InternetLink	replaced	imsim-net	As above.
+Core.DebugInfo	not needed		Script debugger hooks.
+Core.Locale	not needed		Locale formatting; the game ships one language.
+Core.Commandlet	not needed		Command-line tools (UCC).
+otpUIfix.otpFixer	not needed		A UI patch in the GOG release, not part of the game.

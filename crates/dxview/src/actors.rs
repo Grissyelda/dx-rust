@@ -49,6 +49,7 @@ impl World<'_> {
         })
     }
 
+    // native: Actor.FastTrace
     pub fn sight(&self, start: DVec3, end: DVec3, extent: DVec3) -> Hit {
         let mut from = start;
         for _ in 0..4 {
@@ -70,6 +71,9 @@ impl World<'_> {
 }
 
 impl CollisionWorld for World<'_> {
+    // native: Actor.Trace
+    // native: Actor.Move
+    // native: Actor.SetLocation
     fn trace(&self, start: DVec3, end: DVec3, extent: DVec3) -> Hit {
         let h = self.level.collision.trace(start, end, extent);
         let mut best = Hit {

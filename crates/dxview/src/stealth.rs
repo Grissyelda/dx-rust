@@ -60,6 +60,7 @@ pub struct PlayerLight {
 /// with a clear line to them, each brightness x (1 - distance / radius). The engine's AIVisibility is native
 /// and undocumented; this is calibrated by play-testing (env DXVIEW_VIS_GAIN scales it, default 1).
 /// uc: ScriptedPawn.ComputeActorVisibility
+// native: Actor.AIGetLightLevel
 pub fn light_at(level: &Level, pos: DVec3) -> f32 {
     let gain = vis_gain();
     crate::dynlight::with_current_copy(|dynamic| light_sum(level, pos, gain, dynamic))

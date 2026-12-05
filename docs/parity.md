@@ -53,9 +53,49 @@ hardly use guard(), so their internal functions stay unnamed; they get names as 
 
 - `// uc: Class.Function` (or `Class.State:Label`) on the Rust that ports a script function.
 - `// native: Class.Function` on the Rust that implements a native or an engine internal, with a short spec of what
-  it does in our own words above it.
+  it does in our own words above it. A port that differs on purpose says so:
+  `// native: Class.Function (deviation: what differs and why)`.
+
+## Step 3: specs, markers and the ledger
+
+Each subsystem is read against the original (exports and guard names from step 2; private decompiled C from
+`tools/parity/ghidra/Decompile.java`, which writes under `parity_private/decomp/`), and the Rust gets a spec in our
+words and a marker. Differences found are fixed or marked as deviations.
+
+    tools/parity/ghidra/run.sh-style:  analyzeHeadless <proj> dx -import Engine.dll -scriptPath tools/parity/ghidra \
+        -postScript Decompile.java parity_private/decomp/physics APawn::physWalking ... -deleteProject
+
+`inventory.py` writes `ledger.tsv`: every script native and every engine physics internal with a status:
+
+- **ported**: a marker on our Rust (with its place);
+- **deviation**: a marker that says how we differ;
+- **referenced**: our comments name it but there's no marker yet (likely ported, not yet checked);
+- **language**: Core maths, string and operator natives Rust has built in;
+- **replaced / not needed**: whole classes listed in `tools/parity/classes.tsv` with the module that stands in for
+  them (the UI window toolkit, network classes, editor-only classes ...) or why they don't matter;
+- **missing**: none of the above.
+
+Physics (subsystem 1) is done: `calcVelocity`, `physWalking` (floor gap), `physFalling`, `physSwimming` are ported
+from their specs in `crates/imsim-core/src/movement.rs`.
+
+## Step 4: trace diffing
+
+The original and our build run the same scripted scenario and log the same fields; a tool compares them.
+
+- `tools/parity/trace/scenarios.txt`: the scenarios (held keys, view direction, teleports, end), read by both sides.
+- The original: the DXTrace mod (`tools/parity/trace/mod`, our own UnrealScript). `gen_mod.py` writes the scenario
+  steps into it. `BUILD_TRACEMOD.bat` builds `DXTrace.u` with the Deus Ex SDK's UCC.exe (install SDK v1112fm into the
+  game folder first); `TRACE_ORIGINAL.bat <scenario|all>` runs the game with
+  `?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=<name>` and keeps the lines in
+  `parity_private/trace/orig_<scenario>.log`.
+- Ours: `DXVIEW_TRACE=<scenario>` starts on the scenario's map, plays it and writes
+  `<data dir>/trace/ours_<scenario>.log` (or `DXVIEW_TRACE_OUT`). `TRACE_OURS.bat <scenario|all>` runs them.
+- `tools/parity/tracediff.py <orig> <ours> [--pos 8 --vel 40 --report out.md]`: per player / pawn / mover the
+  largest gaps and the first moment over tolerance, plus flags set in one run and not the other.
 
 ## Next steps
 
-3. A behaviour spec per native and per engine internal the game uses, in our own words; markers on the ports.
-4. Trace diffing against the running original (a logging mod for the original, the same fields from our build).
+- Step 3 for the remaining subsystems, in the roadmap's order (weapons and damage, AI, conversations and scripts,
+  inventory and skills, HUD and menus, rendering, audio, save / load), turning `referenced` and `missing` into
+  `ported` or `deviation`.
+- More trace scenarios per subsystem (the roadmap asks for at least 40).

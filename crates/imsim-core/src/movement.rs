@@ -80,12 +80,16 @@ pub struct MoveParams {
     pub buoyancy: f64,
     /// AI walkers (bAvoidLedges / bCanWalkOffLedges false): stop at a drop instead of walking off it.
     pub stop_at_ledges: bool,
+    /// A player at walking pace (bIsWalking: Walk held, crouched, swimming). Speed and acceleration caps are 30%
+    /// of the full ones, and dropping to a walk eases the speed down instead of cutting it (see calc_velocity).
+    pub walking: bool,
 }
 
 impl Default for MoveParams {
     fn default() -> Self {
         MoveParams {
             stop_at_ledges: false,
+            walking: false,
             radius: 20.0,
             height: 47.5,
             ground_speed: 320.0,
@@ -117,10 +121,9 @@ pub struct Character {
     pub intended_velocity: DVec3,
 }
 
-/// Floors steeper than this (normal Z below it) are treated as walls.
-// (Unreal's own literal, not sqrt(1/2): the engine compares against exactly this.)
-#[allow(clippy::approx_constant)]
-const WALKABLE_Z: f64 = 0.7071;
+/// Floors steeper than this (normal Z below it) are treated as walls. The engine's physics compares hit normals
+/// against 0.7 everywhere (walking floors, landing, step-ups); there is no 0.7071 in it.
+const WALKABLE_Z: f64 = 0.7;
 
 fn flat_z(v: DVec3) -> DVec3 {
     DVec3::new(v.x, v.y, 0.0)
@@ -208,7 +211,7 @@ impl Character {
     fn tick_climbing(&mut self, w: &dyn CollisionWorld, p: &MoveParams, wish: DVec3, dt: f64) {
         let speed = p.ground_speed * 0.5;
         let accel = if wish.length_squared() > 1e-6 { wish.normalize() * p.accel_rate * wish.length().min(1.0) } else { DVec3::ZERO };
-        self.apply_accel(dt, accel, p.accel_rate, 8.0, speed);
+        self.calc_velocity(dt, accel, p.accel_rate, speed, 8.0, false, true, None, false);
         self.intended_velocity = self.velocity;
         let start = self.location;
         let mut time_left = dt;
@@ -242,27 +245,76 @@ impl Character {
         }
     }
 
-    fn apply_accel(&mut self, dt: f64, accel: DVec3, accel_rate: f64, friction: f64, max_speed: f64) {
-        let mut accel = accel;
-        if accel.length_squared() > 1e-4 {
-            let a = accel.length();
-            let dir = accel / a;
-            if a > accel_rate {
-                accel = dir * accel_rate;
+    // native: Pawn.calcVelocity
+    // Spec (our words): the velocity update shared by walking, swimming and flying pawns.
+    // - Friction is `friction`, but never under 1 in a fluid.
+    // - With input (or when not braking): the acceleration is held to AccelRate (a walking player: 30% of it), and
+    //   friction turns the velocity toward the input direction while keeping its speed: v -= (v - dir*|v|) * dt * f.
+    // - With no input while braking (on the ground): the velocity decays in 0.03 s slices, v -= 2 v * f * slice, and
+    //   the frame uses the average velocity over those slices; it stops dead if that points backwards or is under
+    //   10 units/s.
+    // - Then a fluid damps it, v *= 1 - dt * friction (the raw friction), and the acceleration is added, v += a * dt.
+    // - Buoyant movers (swimming) add zone gravity * dt * (1 - Buoyancy / Mass).
+    // - Speed cap: a walking player over 30% of max speed eases down to it, |v| = max((1 - 2 f dt) |v|, 0.3 max);
+    //   everyone else is cut to `max_speed` at once.
+    // The 30% figures are the standalone values; network games use 60%. (NPCs scale max speed by DesiredSpeed before
+    // calling; our AI passes its speed already scaled.)
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn calc_velocity(
+        &mut self,
+        dt: f64,
+        accel: DVec3,
+        accel_rate: f64,
+        max_speed: f64,
+        friction: f64,
+        fluid: bool,
+        brake: bool,
+        buoyancy: Option<DVec3>,
+        walking: bool,
+    ) {
+        const WALK: f64 = 0.3;
+        const SLICE: f64 = 0.03;
+        let fric = if fluid { friction.max(1.0) } else { friction };
+        let mut a = accel;
+        if !brake || a.length_squared() > 0.0 {
+            let dir = a.normalize_or_zero();
+            let cap = if walking { accel_rate * WALK } else { accel_rate };
+            if a.length_squared() > cap * cap {
+                a = dir * cap;
             }
             let speed = self.velocity.length();
-            self.velocity -= (self.velocity - dir * speed) * (friction * dt).min(1.0);
+            self.velocity -= (self.velocity - dir * speed) * dt * fric;
         } else {
-            let speed = self.velocity.length();
-            if speed > 0.0 {
-                let ns = (speed - speed * friction * 2.0 * dt).max(0.0);
-                self.velocity *= ns / speed;
+            let start = self.velocity;
+            let mut v = start;
+            let mut sum = DVec3::ZERO;
+            let mut left = dt;
+            while left > SLICE {
+                v -= v * 2.0 * SLICE * fric;
+                if start.dot(v) > 0.0 {
+                    sum += v * (SLICE / dt);
+                }
+                left -= SLICE;
             }
+            v -= v * 2.0 * left * fric;
+            if start.dot(v) > 0.0 {
+                sum += v * (left / dt);
+            }
+            self.velocity = if start.dot(sum) < 0.0 || sum.length_squared() < 100.0 { DVec3::ZERO } else { sum };
         }
-        self.velocity += accel * dt;
-        let speed = self.velocity.length();
-        if speed > max_speed {
-            self.velocity *= max_speed / speed;
+        let damp = if fluid { 1.0 - dt * friction } else { 1.0 };
+        self.velocity = self.velocity * damp + a * dt;
+        if let Some(g) = buoyancy {
+            self.velocity += g * dt;
+        }
+        let speed2 = self.velocity.length_squared();
+        let walk_max = max_speed * WALK;
+        if walking && speed2 > walk_max * walk_max {
+            let speed = speed2.sqrt();
+            let eased = ((1.0 - 2.0 * fric * dt) * speed).max(walk_max);
+            self.velocity *= eased / speed;
+        } else if speed2 > max_speed * max_speed {
+            self.velocity *= max_speed / speed2.sqrt();
         }
     }
 
@@ -277,14 +329,59 @@ impl Character {
         true
     }
 
-    /// Step down onto ground within `down`; false if there is no walkable floor there.
+    // native: Pawn.physWalking (floor distance)
+    // Spec (our words): after a walking move the pawn looks down MaxStepHeight + 2 units for a walkable floor
+    // (normal Z of 0.7 or more). A walking pawn never touches it: a gap of 1.9 to 2.4 units is left alone, any other
+    // gap is set to 2.1 (moving up or down). No floor in reach means falling.
+    /// Step down onto ground within `down` (+ 2 units); false if there is no walkable floor there.
     fn step_to_ground(&mut self, w: &dyn CollisionWorld, p: &MoveParams, down: DVec3) -> bool {
-        let h = w.trace(self.location, self.location + down, Self::extent(p));
+        const MIN_GAP: f64 = 1.9;
+        const MAX_GAP: f64 = 2.4;
+        const GAP: f64 = 2.1;
+        let len = down.length() + 2.0;
+        let reach = -DVec3::Z * len;
+        let h = w.trace(self.location, self.location + reach, Self::extent(p));
         if h.fraction >= 1.0 || h.normal.z < WALKABLE_Z {
             return false;
         }
-        self.location += down * h.fraction;
+        let gap = len * h.fraction;
+        if gap > MAX_GAP {
+            self.location.z -= gap - GAP;
+        } else if gap < MIN_GAP {
+            self.try_move(w, p, DVec3::Z * (GAP - gap));
+        }
         true
+    }
+
+    // native: Pawn.stepUp
+    // Spec (our words): rise MaxStepHeight, then try the move again from up there. Blocked again by something nearly
+    // upright (normal Z under 0.2) with more than 12 units of move still to go: step up again from there (stairs climb
+    // several steps in one frame). Otherwise slide along what was hit for the rest of the move. Then come back down
+    // MaxStepHeight; landing on something steeper than normal Z 0.5 slides off it for the rest of the drop.
+    // (The original nudges off a second wall too, TwoWallAdjust; corners just stop here.)
+    fn step_up(&mut self, w: &dyn CollisionWorld, p: &MoveParams, delta: DVec3, depth: u32) {
+        let up = DVec3::Z * p.max_step_height;
+        self.try_move(w, p, up);
+        let hit = self.try_move(w, p, delta);
+        if hit.fraction < 1.0 {
+            let rest = delta * (1.0 - hit.fraction);
+            if hit.normal.z.abs() >= 0.2 || delta.length_squared() * hit.fraction <= 144.0 || depth >= 4 {
+                let slide = rest - hit.normal * rest.dot(hit.normal);
+                if slide.dot(delta) >= 0.0 {
+                    self.try_move(w, p, slide);
+                }
+            } else {
+                self.step_up(w, p, rest, depth + 1);
+            }
+        }
+        let down = self.try_move(w, p, -up);
+        if down.fraction < 1.0 && down.normal.z < 0.5 {
+            let rest = -up * (1.0 - down.fraction);
+            let slide = rest - down.normal * rest.dot(down.normal);
+            if slide.dot(rest) >= 0.0 {
+                self.try_move(w, p, slide);
+            }
+        }
     }
 
     fn tick_walking(&mut self, w: &dyn CollisionWorld, p: &MoveParams, wish: DVec3, dt: f64) {
@@ -292,11 +389,10 @@ impl Character {
         let flat = DVec3::new(wish.x, wish.y, 0.0);
         let accel = if flat.length_squared() > 1e-6 { flat.normalize() * p.accel_rate * flat.length().min(1.0) } else { DVec3::ZERO };
         self.velocity.z = 0.0;
-        self.apply_accel(dt, accel, p.accel_rate, p.ground_friction, p.ground_speed);
+        self.calc_velocity(dt, accel, p.accel_rate, p.ground_speed, p.ground_friction, false, true, None, p.walking);
         self.velocity.z = 0.0;
         self.intended_velocity = self.velocity;
 
-        let up = DVec3::Z * p.max_step_height;
         let down = -DVec3::Z * p.max_step_height;
         // The current carries the walker without becoming its own speed.
         let zv = flat_z(w.zone_velocity(self.location)) * ZONE_VELOCITY_SCALE;
@@ -310,7 +406,7 @@ impl Character {
                     break;
                 }
                 let mut delta = vel * time_left;
-                let mut hit = self.try_move(w, p, delta);
+                let hit = self.try_move(w, p, delta);
                 time_left -= time_left * hit.fraction;
                 delta = vel * time_left;
 
@@ -326,21 +422,9 @@ impl Character {
                 }
 
                 if hit.fraction < 1.0 {
-                    // Blocked: step up, try again, then step back down.
-                    self.try_move(w, p, up);
-                    hit = self.try_move(w, p, delta);
-                    time_left -= time_left * hit.fraction;
-                    self.try_move(w, p, down);
-                }
-                if hit.fraction < 1.0 && hit.normal.z.abs() < WALKABLE_Z {
-                    // Wall: slide along it.
-                    let slide = (delta - hit.normal * delta.dot(hit.normal)) * (1.0 - hit.fraction);
-                    if delta.dot(slide) >= 0.0 {
-                        let h2 = self.try_move(w, p, slide);
-                        time_left -= time_left * h2.fraction;
-                    } else {
-                        time_left = 0.0;
-                    }
+                    // Blocked: stepUp climbs it, slides along it or does both; it uses up the rest of the move.
+                    self.step_up(w, p, delta, 0);
+                    time_left = 0.0;
                 }
                 if !self.step_to_ground(w, p, down) {
                     if p.stop_at_ledges {
@@ -372,74 +456,107 @@ impl Character {
         self.velocity.z = 0.0;
     }
 
+    // native: Actor.physFalling
+    // Spec (our words), for a pawn in a dry zone:
+    // - Air control: the input acceleration is flat (Z = 0) and held to AirControl x AccelRate. Below 10 units/s of
+    //   horizontal speed the cap grows by (10 - speed) / dt, so you can always start moving. At or above GroundSpeed
+    //   the cap drops to 1 (AirControl 0.05 or less), or the horizontal speed may not grow past what it is (more air
+    //   control). Pawns with AirControl over 0.15 that would hit something within one step get 0.05 instead.
+    // - Time is cut into slices of at most 0.1 s (half the remainder while over 0.1), at most 8.
+    // - Each slice moves with the midpoint velocity v0 + 0.5 (a + g) dt plus the zone's velocity, so a jump arc is
+    //   exact; a slice that went unhindered leaves with v0 + (a + g) dt, worked out from the distance covered.
+    // - Hitting a floor with normal Z over 0.7 lands; anything else slides. Speed is held to the zone's terminal
+    //   velocity.
     fn tick_falling(&mut self, w: &dyn CollisionWorld, p: &MoveParams, wish: DVec3, dt: f64) {
         let flat = DVec3::new(wish.x, wish.y, 0.0);
-        let max_accel = p.air_control * p.accel_rate;
-        let accel = if flat.length_squared() > 1e-6 { flat.normalize() * max_accel * flat.length().min(1.0) } else { DVec3::ZERO };
-        let old_xy = self.velocity.truncate();
-        let mut v = self.velocity + (accel * 1.5 + p.gravity * 2.0) * 0.5 * dt;
-        // Air control can steer but not exceed ground speed.
-        let cur2 = old_xy.length_squared();
-        let new_xy = v.truncate();
-        if cur2 >= p.ground_speed * p.ground_speed && new_xy.length_squared() > cur2 {
-            let s = cur2.sqrt();
-            let n = new_xy.normalize() * s;
-            v.x = n.x;
-            v.y = n.y;
+        let dir = flat.normalize_or_zero();
+        let speed = self.velocity.truncate().length();
+        let mut max_accel = p.air_control * p.accel_rate;
+        let mut keep_speed = None;
+        if speed < 10.0 {
+            max_accel += (10.0 - speed) / dt;
+        } else if speed >= p.ground_speed {
+            if p.air_control > 0.05 {
+                keep_speed = Some(speed);
+            } else {
+                max_accel = 1.0;
+            }
         }
-        if v.length() > p.terminal_velocity {
-            v = v.normalize() * p.terminal_velocity;
-        }
-        self.velocity = v;
-        self.intended_velocity = v;
+        let accel = dir * (p.accel_rate * flat.length().min(1.0)).min(max_accel);
+        let zv = w.zone_velocity(self.location) * ZONE_VELOCITY_SCALE;
 
-        let start = self.location;
-        let mut time_left = dt;
-        for _ in 0..5 {
-            if time_left <= 0.0 {
+        let mut left = dt;
+        for _ in 0..8 {
+            if left <= 0.0 {
                 break;
             }
-            let delta = self.velocity * time_left;
+            let tick = if left > 0.1 { (left * 0.5).min(0.1) } else { left };
+            left -= tick;
+            let v0 = self.velocity;
+            let mut v = v0 + (accel + p.gravity) * 0.5 * tick;
+            if let Some(s) = keep_speed {
+                let xy = v.truncate();
+                if xy.length() > s {
+                    let n = xy.normalize() * s;
+                    v.x = n.x;
+                    v.y = n.y;
+                }
+            }
+            self.intended_velocity = v;
+            let start = self.location;
+            let delta = (v + zv) * tick;
             let hit = self.try_move(w, p, delta);
-            time_left -= time_left * hit.fraction;
-            if hit.fraction < 1.0 {
-                if hit.normal.z >= WALKABLE_Z {
+            if hit.fraction >= 1.0 {
+                // The midpoint carried us the whole way: leave with the end-of-slice velocity.
+                let mut out = v * 2.0 - v0;
+                if out.length() > p.terminal_velocity {
+                    out = out.normalize() * p.terminal_velocity;
+                }
+                self.velocity = out;
+                continue;
+            }
+            if hit.normal.z > WALKABLE_Z {
+                self.velocity = v;
+                self.land();
+                return;
+            }
+            // Slide along slopes and walls for the rest of the slice.
+            let slide = (delta - hit.normal * delta.dot(hit.normal)) * (1.0 - hit.fraction);
+            if delta.dot(slide) >= 0.0 {
+                let h2 = self.try_move(w, p, slide);
+                if h2.fraction < 1.0 && h2.normal.z > WALKABLE_Z {
+                    self.velocity = v;
                     self.land();
                     return;
                 }
-                // Slide along slopes and walls.
-                let slide = (delta - hit.normal * delta.dot(hit.normal)) * (1.0 - hit.fraction);
-                if delta.dot(slide) >= 0.0 {
-                    let h2 = self.try_move(w, p, slide);
-                    if h2.fraction < 1.0 && h2.normal.z >= WALKABLE_Z {
-                        self.land();
-                        return;
-                    }
-                }
-                let vz = self.velocity.z;
-                self.velocity = (self.location - start) / dt;
-                // Keep falling speed when sliding down a wall instead of floating.
-                self.velocity.z = self.velocity.z.min(vz.max(self.velocity.z));
-                time_left = 0.0;
             }
+            let mut out = (self.location - start) / tick - zv;
+            // Keep falling speed when sliding down a wall instead of floating.
+            out.z = out.z.min(v.z.max(out.z));
+            if out.length() > p.terminal_velocity {
+                out = out.normalize() * p.terminal_velocity;
+            }
+            self.velocity = out;
         }
     }
 
-    /// PHYS_Swimming (SurrealEngine's UActor::TickSwimming, written fresh): accelerate at AccelRate x 0.3 toward
-    /// `wish` (3D, length 0..1) up to WaterSpeed against the zone's fluid friction, gravity scaled by
-    /// (1 - Buoyancy / Mass) (JC floats up slowly), slide along walls, and step up out of the water at the edge.
+    // native: Pawn.physSwimming
+    // Spec (our words): calcVelocity in fluid mode (the zone's fluid friction, buoyancy, WaterSpeed; a player is
+    // walking while swimming, so 30% of it), plus the zone's current. Running into a near-vertical wall (normal Z
+    // under 0.2) tries a step up, which is how a swimmer climbs out at an edge; other hits slide. Leaving the water
+    // turns to falling, and a swimmer rising slowly (0 to 160 units/s) gets an upward speed of 40 + 0.4 x the
+    // horizontal speed: the little hop out of the water.
     fn tick_swimming(&mut self, w: &dyn CollisionWorld, p: &MoveParams, wish: DVec3, dt: f64) {
         let Some(friction) = w.water_at(self.location) else {
             self.physics = Physics::Falling;
             self.tick_falling(w, p, wish, dt);
             return;
         };
-        let rate = p.accel_rate * 0.3;
-        let accel = if wish.length_squared() > 1e-6 { wish.normalize() * rate * wish.length().min(1.0) } else { DVec3::ZERO };
-        self.apply_accel(dt, accel, rate, friction, p.water_speed);
+        let accel = if wish.length_squared() > 1e-6 { wish.normalize() * p.accel_rate * wish.length().min(1.0) } else { DVec3::ZERO };
+        let lift = 1.0 - p.buoyancy / p.mass;
+        self.calc_velocity(dt, accel, p.accel_rate, p.water_speed, friction, true, false, Some(p.gravity * lift), p.walking);
         let zv = w.zone_velocity(self.location) * ZONE_VELOCITY_SCALE;
-        let mut vel = self.velocity + zv;
-        vel.z += p.gravity.z * (1.0 - p.buoyancy / p.mass) * dt;
+        let vel = self.velocity + zv;
         self.intended_velocity = vel;
         let start = self.location;
         let step_up = DVec3::Z * p.max_step_height;
@@ -462,6 +579,17 @@ impl Character {
                         return;
                     }
                 }
+                // A sloped or overhanging hit only slides.
+                if hit.normal.z.abs() >= 0.2 {
+                    let slide = delta - hit.normal * delta.dot(hit.normal);
+                    if delta.dot(slide) >= 0.0 {
+                        let h2 = self.try_move(w, p, slide);
+                        time_left -= time_left * h2.fraction;
+                    } else {
+                        time_left = 0.0;
+                    }
+                    continue;
+                }
                 // A wall: try it a step higher; if that lifts us out of the water, climb out onto the edge.
                 let before_step = self.location;
                 self.try_move(w, p, step_up);
@@ -472,6 +600,7 @@ impl Character {
                     self.try_move(w, p, delta);
                     self.physics = Physics::Falling;
                     self.velocity = DVec3::new(vel.x, vel.y, vel.z.max(0.0));
+                    self.leave_water_hop();
                     return;
                 }
                 // Back down only as far as the step went up (under a dock or a ceiling it went nowhere, and a full
@@ -489,6 +618,14 @@ impl Character {
         self.velocity = (self.location - start) / dt - zv;
         if w.water_at(self.location).is_none() {
             self.physics = Physics::Falling;
+            self.leave_water_hop();
+        }
+    }
+
+    /// Out of the water while rising slowly: the upward speed becomes 40 + 0.4 x the horizontal speed.
+    fn leave_water_hop(&mut self) {
+        if self.velocity.z > 0.0 && self.velocity.z < 160.0 {
+            self.velocity.z = self.velocity.truncate().length() * 0.4 + 40.0;
         }
     }
 
@@ -576,8 +713,8 @@ mod tests {
             landed |= c.landed_speed.is_some();
         }
         assert!(landed);
-        // v^2 / 2g = 300^2 / 1900 ≈ 47 units of rise.
-        assert!((peak - 47.5 - 47.0).abs() < 6.0, "peak {}", peak);
+        // v^2 / 2g = 300^2 / 1900 = 47.37 units of rise: the midpoint step makes the arc exact (sampled at 60 Hz).
+        assert!((peak - 47.5 - 300.0 * 300.0 / 1900.0).abs() < 0.2, "peak {}", peak);
     }
 
     /// The step world flooded below z = 150.
@@ -637,5 +774,50 @@ mod tests {
         }
         assert!(max_vz < 400.0, "launched at {max_vz}");
         assert!(c.location.x > 100.0, "x = {}", c.location.x);
+    }
+
+    #[test]
+    fn calc_velocity_brakes_in_slices_and_stops() {
+        let mut c = Character::new(DVec3::ZERO);
+        c.velocity = DVec3::new(320.0, 0.0, 0.0);
+        // 0.1 s with no input, friction 8: slices of 0.03 decay by 0.52 each; the frame keeps the average.
+        c.calc_velocity(0.1, DVec3::ZERO, 1000.0, 320.0, 8.0, false, true, None, false);
+        let v1 = 320.0 * 0.52;
+        let v2 = v1 * 0.52;
+        let v3 = v2 * 0.52;
+        let v4 = v3 * (1.0 - 2.0 * 0.01 * 8.0);
+        let avg = (v1 + v2 + v3) * 0.03 / 0.1 + v4 * 0.01 / 0.1;
+        assert!((c.velocity.x - avg).abs() < 1e-6, "{} vs {}", c.velocity.x, avg);
+        // Under 10 units/s: a dead stop.
+        c.velocity = DVec3::new(12.0, 0.0, 0.0);
+        c.calc_velocity(0.1, DVec3::ZERO, 1000.0, 320.0, 8.0, false, true, None, false);
+        assert_eq!(c.velocity, DVec3::ZERO);
+    }
+
+    #[test]
+    fn calc_velocity_walking_eases_down() {
+        let mut c = Character::new(DVec3::ZERO);
+        c.velocity = DVec3::new(320.0, 0.0, 0.0);
+        let a = DVec3::new(1000.0, 0.0, 0.0);
+        c.calc_velocity(0.01, a, 1000.0, 320.0, 8.0, false, true, None, true);
+        // (320 + 300 * 0.01) eased by (1 - 2 * 8 * 0.01) = 0.84, not cut to 96.
+        assert!((c.velocity.x - 323.0 * 0.84).abs() < 1e-6);
+        for _ in 0..100 {
+            c.calc_velocity(0.01, a, 1000.0, 320.0, 8.0, false, true, None, true);
+        }
+        assert!((c.velocity.x - 96.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn walking_keeps_a_floor_gap() {
+        let p = MoveParams::default();
+        let mut c = Character::new(DVec3::new(0.0, 0.0, 47.6));
+        c.settle(&Steps, &p);
+        for _ in 0..3 {
+            c.tick(&Steps, &p, DVec3::ZERO, false, 1.0 / 60.0);
+        }
+        assert_eq!(c.physics, Physics::Walking);
+        let gap = c.location.z - p.height;
+        assert!((1.9..=2.4).contains(&gap), "gap {}", gap);
     }
 }

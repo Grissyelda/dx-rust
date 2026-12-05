@@ -1,0 +1,64 @@
+# Parity trace scenarios (step 4). Both tracers read this file: the original's mod (via gen_mod.py) and our build
+# (DXVIEW_TRACE=<name>). Times are seconds of game time after the scenario starts (1 s after the map loads).
+#   scenario <name> <map>
+#   at <t> fwd <-1|0|1>      move forward / back (held)
+#   at <t> strafe <-1|0|1>   strafe left / right (held; + is right)
+#   at <t> walk <0|1>        walk instead of run (held)
+#   at <t> duck <0|1>        crouch (held)
+#   at <t> jump              one jump press
+#   at <t> view <yaw> <pitch>  view rotation in Unreal units (65536 = full turn)
+#   at <t> tp <x> <y> <z>    teleport the player (Unreal coordinates)
+#   at <t> end               write the last sample and quit
+# Unreal yaw: 0 = +X, 16384 = +Y.
+
+# Physics (subsystem 1).
+scenario idle 01_NYC_UNATCOIsland
+at 10 end
+
+scenario run_forward 01_NYC_UNATCOIsland
+at 0 view 16384 0
+at 0.5 fwd 1
+at 3.5 fwd 0
+at 5 end
+
+scenario walk_forward 01_NYC_UNATCOIsland
+at 0 view 16384 0
+at 0.5 walk 1
+at 0.5 fwd 1
+at 4.5 fwd 0
+at 6 end
+
+scenario crouch_forward 01_NYC_UNATCOIsland
+at 0 view 16384 0
+at 0.5 duck 1
+at 1.0 fwd 1
+at 5.0 fwd 0
+at 5.5 duck 0
+at 7 end
+
+scenario brake 01_NYC_UNATCOIsland
+at 0 view 16384 0
+at 0.2 fwd 1
+at 1.7 fwd 0
+at 3 end
+
+scenario jump_still 01_NYC_UNATCOIsland
+at 0.5 jump
+at 2.5 jump
+at 4.5 end
+
+scenario jump_running 01_NYC_UNATCOIsland
+at 0 view 16384 0
+at 0.2 fwd 1
+at 1.0 jump
+at 2.5 fwd 0
+at 4 end
+
+scenario strafe_turns 01_NYC_UNATCOIsland
+at 0 view 0 0
+at 0.2 strafe 1
+at 1.2 view 16384 0
+at 2.2 strafe -1
+at 3.2 view 32768 0
+at 4.2 strafe 0
+at 5 end

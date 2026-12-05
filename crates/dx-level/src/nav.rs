@@ -123,6 +123,8 @@ impl NavGraph {
     }
 
     /// Shortest path of point indices from `from` to `to` (both included) for a pawn of the given size.
+    // native: Pawn.FindPathTo
+    // native: Pawn.FindPathToward
     pub fn find_path(&self, from: usize, to: usize, radius: f64, height: f64) -> Option<Vec<usize>> {
         if from == to {
             return Some(vec![to]);

@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+Classic parity, physics (read against the original engine's own code; see docs/parity.md):
+- **Walking floors are 0.7, not 0.7071**: the engine calls a slope walkable from a normal Z of 0.7 everywhere. A few
+  steep ramps that stopped you now let you walk up them, as in the original.
+- **Hovering over the floor**: a walking pawn keeps a gap of about 2 units over the floor (1.9 to 2.4, set to 2.1
+  when outside it), so eye height and everything standing sits where the original puts it.
+- **Velocity**: acceleration and friction follow the original's rule. Letting go of the keys slows you in small
+  slices and stops you dead under 10 units/s, and dropping from a run to a walk eases the speed down instead of
+  cutting it. Walking holds acceleration to 30% too, so you get up to walking speed more gently.
+- **Jump arcs**: falling moves on the midpoint velocity like the original, so jumps reach their full height (about
+  1.3 units higher than before) at any frame rate. Air control follows the original's rule at and under 10 units/s.
+- **Stairs**: stepping up climbs several steps in one frame when needed, slides along what it can't climb, and slides
+  off something too steep to stand on.
+- **Swimming**: leaving the water while rising slowly gives the original's little hop out (40 + 0.4 x your speed
+  upward), and only near-vertical walls are climbed out of.
+- Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
+  mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
+
 Lighting and water, without ray tracing (all in the Modern mix; each its own switch in Settings > Enhancements):
 - **Bounce Light** (Off / On / Strong): light now bounces once off walls and floors and carries their colour, so a
   red-lit wall tints the floor in front of it and a lit floor brightens the room around it. People and objects get

@@ -116,6 +116,7 @@ fn push(mut r: Req) {
 }
 
 /// PlaySound at a place, slot None.
+// native: Actor.PlaySound
 pub fn play(sound: &str, pos: DVec3, volume: f32, radius: f32, pitch: f32) {
     push(Req {
         sound: sound.into(),
@@ -139,6 +140,7 @@ fn music_gain() -> f32 {
 }
 
 /// PlaySound by an owner in a slot.
+// native: Actor.PlayOwnedSound
 pub fn play_owned(
     owner: u64,
     slot: u8,

@@ -763,6 +763,8 @@ pub fn camera_delay(delay: f32) -> f32 {
 static NOISES: Mutex<Vec<Noise>> = Mutex::new(Vec::new());
 
 /// A noise made outside the systems that hold the Noises resource (heard by the NPCs next frame).
+// native: Actor.MakeNoise
+// native: Actor.AISendEvent
 pub fn push_noise(n: Noise) {
     if let Ok(mut q) = NOISES.lock() {
         q.push(n);

@@ -220,6 +220,7 @@ static ORDERS: Mutex<Vec<PawnOrder>> = Mutex::new(Vec::new());
 static COLLIDE: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
 
 /// foreach AllActors(class'Trigger', trig, tag) trig.SetCollision(on).
+// native: Actor.SetCollision
 pub fn set_collision(tag: &str, on: bool) {
     if let Ok(mut q) = COLLIDE.lock() {
         q.push((tag.to_string(), on));

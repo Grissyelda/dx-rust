@@ -15,6 +15,8 @@ Writes into <out dir>:
     natives.tsv     every `native` UnrealScript function: package, class, function, index, flags, exec found in
                     which DLL (rva), and whether our Rust marks it ported (// uc: / // native:)
     classes.tsv     per C++ class: exported methods, of them exec natives, physics / AI / render internals
+    ledger.tsv      the parity ledger: every script native and every engine physics internal with its status
+                    (ported / deviation / language / missing) and where our Rust carries its marker
     summary.md      the counts, per package and per DLL, and the biggest unmarked areas
 
 Needs `pefile` (pip) and `llvm-undname` (LLVM) for the MSVC names.
@@ -217,7 +219,31 @@ def script_natives(uc_dir):
     return rows
 
 
-MARKER = re.compile(r"//\s*(uc|native):\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)")
+MARKER = re.compile(r"//\s*(uc|native):\s*([A-Za-z_]\w*)\.([A-Za-z_]\w*)(?:\s*\(deviation:\s*([^)]*)\))?")
+
+# Core.Object natives that Rust has built in (maths, strings, vectors, rotators): nothing to port.
+LANGUAGE = set(n.lower() for n in """Abs Sin Cos Tan Atan Exp Loge Sqrt Square FRand FMin FMax FClamp Lerp Smerp Min Max
+Clamp Rand VSize Normal Invert VRand MirrorVectorByNormal Len InStr Mid Left Right Caps Chr Asc RotRand GetAxes GetUnAxes
+OrthoRotation Normalize ClockwiseFrom""".split())
+
+
+DEVIATIONS = {}
+MENTION = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def rust_mentions(dirs):
+    """Every Class.Function our Rust names in a comment: likely ported, not yet checked (no marker)."""
+    seen = set()
+    for d in dirs:
+        for root, _, files in os.walk(d):
+            for f in files:
+                if f.endswith(".rs"):
+                    for line in open(os.path.join(root, f), encoding="utf-8", errors="replace"):
+                        i = line.find("//")
+                        if i >= 0:
+                            for m in MENTION.finditer(line[i:]):
+                                seen.add((m.group(1).lower(), m.group(2).lower()))
+    return seen
 
 
 def rust_markers(dirs):
@@ -230,7 +256,10 @@ def rust_markers(dirs):
                 p = os.path.join(root, f)
                 for n, line in enumerate(open(p, encoding="utf-8", errors="replace"), 1):
                     for m in MARKER.finditer(line):
-                        marked[(m.group(2).lower(), m.group(3).lower())].append(f"{os.path.relpath(p)}:{n}")
+                        key = (m.group(2).lower(), m.group(3).lower())
+                        marked[key].append(f"{os.path.relpath(p)}:{n}")
+                        if m.group(4):
+                            DEVIATIONS[key] = m.group(4).strip()
     return marked
 
 
@@ -251,6 +280,7 @@ def main():
     funcs = exports(system_dir)
     natives = script_natives(uc_dir)
     marked = rust_markers(rust_dirs)
+    mentions = rust_mentions(rust_dirs)
     numbers = native_numbers(system_dir)
     ghidra = ghidra_functions(ghidra_dir)
 
@@ -311,6 +341,45 @@ def main():
         for r in sorted(nat_rows, key=lambda r: (r["pkg"], r["class"], r["func"])):
             fo.write(f"{r['pkg']}\t{r['class']}\t{r['func']}\t{r['index']}\t{r['flags']}\t{r['exec']}\t{r['exec_name']}\t{r['size']}\t{r['ported']}\n")
 
+    # The parity ledger: one status per original item.
+    cls_status = {}
+    cls_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "classes.tsv")
+    for line in open(cls_file, encoding="utf-8"):
+        if line.startswith("#") or not line.strip():
+            continue
+        c = line.rstrip("\n").split("\t")
+        cls_status[c[0].lower()] = (c[1], c[2] if len(c) > 2 else "")
+
+    def status(key, operator, pkg, func, cls=""):
+        if key in marked:
+            return ("deviation: " + DEVIATIONS[key]) if key in DEVIATIONS else "ported"
+        if pkg == "Core" and (operator or func.lower() in LANGUAGE):
+            return "language"
+        if key in mentions:
+            return "referenced"
+        cs = cls_status.get(f"{pkg}.{cls}".lower())
+        if cs:
+            return cs[0] + (f" ({cs[1]})" if cs[1] else "")
+        return "missing"
+    ledger = []
+    for r in nat_rows:
+        key = (r["class"].lower(), r["func"].lower())
+        ledger.append(("native", r["pkg"], r["class"], r["func"], status(key, r["operator"], r["pkg"], r["func"], r["class"]),
+                       ";".join(marked.get(key, [])[:3])))
+    phys = INTERNAL_KINDS[0][1]
+    for r in funcs:
+        if r["kind"] != "code" or not r["class"] or r["dll"] != "Engine":
+            continue
+        key = (r["class"][1:].lower(), r["method"].lower())
+        if phys.search(r["method"]) or key in marked:
+            ledger.append(("internal", r["dll"], r["class"][1:], r["method"], status(key, False, "", r["method"]),
+                           ";".join(marked.get(key, [])[:3])))
+    with open(os.path.join(out, "ledger.tsv"), "w") as fo:
+        fo.write("kind\tpackage\tclass\tfunction\tstatus\tported_at\n")
+        for row in sorted(ledger):
+            fo.write("\t".join(row) + "\n")
+    ledger_count = collections.Counter((k, st.split(":")[0].split(" (")[0]) for k, _, _, _, st, _ in ledger)
+
     # Per C++ class: what it exports, sorted into exec natives and internal areas.
     per = collections.defaultdict(lambda: collections.Counter())
     for r in funcs:
@@ -353,6 +422,16 @@ def main():
         fo.write("## Script natives by package\n\n| Package | Natives | Operators | exec found in a DLL | Marked ported in Rust |\n|---|---|---|---|---|\n")
         for pkg, b in sorted(by_pkg.items(), key=lambda x: -x[1]["natives"]):
             fo.write(f"| {pkg} | {b['natives']} | {b['operators']} | {b['found']} | {b['ported']} |\n")
+        fo.write("\n## Parity ledger\n\nPorted = a marker on our Rust; referenced = our comments name it (likely ported, "
+                 "not yet checked); language = Rust has it built in.\n\n"
+                 "Replaced / not needed come from tools/parity/classes.tsv.\n\n"
+                 "| Kind | Ported | Deviation | Referenced | Language | Replaced | Not needed | Missing |\n"
+                 "|---|---|---|---|---|---|---|---|\n")
+        for k in ("native", "internal"):
+            fo.write(f"| {k} | {ledger_count[(k, 'ported')]} | {ledger_count[(k, 'deviation')]} | "
+                     f"{ledger_count[(k, 'referenced')]} | {ledger_count[(k, 'language')]} | "
+                     f"{ledger_count[(k, 'replaced')]} | {ledger_count[(k, 'not needed')]} | "
+                     f"{ledger_count[(k, 'missing')]} |\n")
         fo.write(f"\nNative numbers recovered from the binaries: {sum(1 for v in numbers.values() if v >= 0)} fixed, "
                  f"{sum(1 for v in numbers.values() if v < 0)} by name only.\n")
         fo.write("\n## Binaries\n\n| DLL | Exports | Exported functions | exec natives | All functions (Ghidra) | Not exported | Named by guard | Still unnamed | Code bytes (all, Ghidra) |\n|---|---|---|---|---|---|---|---|---|\n")

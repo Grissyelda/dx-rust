@@ -2323,6 +2323,8 @@ fn eye_of(c: &Cylinder) -> DVec3 {
     c.center + DVec3::new(0.0, 0.0, c.height * 0.8)
 }
 
+// native: Pawn.TurnTo
+// native: Pawn.TurnToward
 fn turn_toward(yaw: f64, want: f64, max_step: f64) -> f64 {
     let mut d = (want - yaw) % std::f64::consts::TAU;
     if d > std::f64::consts::PI {
@@ -2370,6 +2372,8 @@ fn flat_dist(a: DVec3, b: DVec3) -> f64 {
 }
 
 /// Clear walking line between two points for a pawn of this size (world geometry only).
+// native: Pawn.pointReachable
+// native: Pawn.actorReachable
 fn clear_line(level: &dx_level::Level, from: DVec3, to: DVec3, radius: f64) -> bool {
     let e = DVec3::new(radius * 0.6, radius * 0.6, 8.0);
     let up = DVec3::new(0.0, 0.0, 12.0);
@@ -2410,6 +2414,8 @@ fn segment_hits_cylinder(a: DVec3, b: DVec3, c: DVec3, r: f64, h: f64) -> bool {
 
 /// Plan a route to `goal`: straight there if the way is clear, else over the path network
 /// (nearest visible nav point at each end, A* in between).
+// native: Pawn.MoveTo
+// native: Pawn.MoveToward
 fn plan_route(
     level: &dx_level::Level,
     from: DVec3,
@@ -3106,6 +3112,7 @@ fn do_seek(
 /// Pawn.AIDirectionReachable(Location, Yaw, 0, minDist, maxDist, bestDest) for CleanerBot's ECleanDirection
 /// (North = yaw 0 = +X, South, East = +Y, West): how far the pawn can walk that way, up to `max` - stopped by
 /// walls and by ledges (no floor within MaxStepHeight below its feet); reachable if at least `min`.
+// native: ScriptedPawn.AIDirectionReachable
 fn direction_reachable(
     level: &dx_level::Level,
     me: DVec3,
@@ -4737,6 +4744,7 @@ fn react_alarms(npc: &mut Npc, cx: &ReactCx, alarms: &crate::alarms::Alarms, dt:
 
 /// CheckCarcassPresence (and the Bodies Raise Alarms enhancement).
 /// uc: ScriptedPawn.CheckCarcassPresence, ScriptedPawn.GetCarcassData, ScriptedPawn.AddCarcass
+// native: ScriptedPawn.HaveSeenCarcass
 fn check_carcass(
     npc: &mut Npc,
     cx: &ReactCx,
@@ -6032,6 +6040,8 @@ fn net_body_vis(npc: &Npc, id: u8, dist: f64) -> Option<f32> {
 
 /// Hearing (ScriptedPawn's HearNoise / HandleLoudNoise): what this pawn makes of the noises heard since last frame.
 /// uc: ScriptedPawn.HandleShot, ScriptedPawn.HandleLoudNoise, ScriptedPawn.HandleDistress, ScriptedPawn.LoudNoiseScore, ScriptedPawn.DistressScore
+// native: Pawn.AICanHear
+// native: Actor.AISetEventCallback
 fn hear_noises(npc: &mut Npc, cx: &HearCx) {
     let HearCx { senses, lvl, blockers, heard, lf, me, my_eye, now, npc_class, player_center, stunned_now } = *cx;
     let sees = |center: DVec3, height: f64, check_dir: bool, other: Option<usize>| senses.sees(center, height, check_dir, other);
@@ -7940,6 +7950,9 @@ impl Senses<'_> {
     /// With the direction checked (a first sighting: bCheckDir + bCheckCylinder) the view is a cone AIHorizontalFov
     /// wide and AIHorizontalFov / AspectRatio high, looking level - a pawn doesn't see someone on a ledge high above
     /// it or right below - and the target has to look at least AngularResolution across (MinAngularSize).
+    // native: Pawn.LineOfSightTo
+    // native: Pawn.CanSee
+    // native: ScriptedPawn.AICanSee
     fn sees(&self, center: DVec3, height: f64, check_dir: bool, other: Option<usize>) -> Option<f64> {
         let my_eye = self.my_eye;
         let dist = (center - my_eye).length();
@@ -7974,6 +7987,7 @@ impl Senses<'_> {
     }
 
     /// A living enemy: the player (not dead, hated) or another living pawn of a hostile alliance.
+    // native: ScriptedPawn.IsValidEnemy
     fn valid_enemy(&self, npc: &Npc, t: Target) -> bool {
         match t {
             Target::Player => !self.player_dead && npc.hates("Player"),
@@ -7986,6 +8000,7 @@ impl Senses<'_> {
         }
     }
 
+    // native: ScriptedPawn.GetPawnAllianceType
     fn alliance_of(&self, t: Target) -> String {
         match t {
             Target::Player => "Player".to_string(),
