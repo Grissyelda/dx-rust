@@ -7590,7 +7590,12 @@ fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::WeaponStats
 /// uc: ScriptedPawn.Attacking.FireIfClearShot, ScriptedPawn.HandToHandAttack
 fn begin_shot(npc: &mut Npc, an: &Animated, w: &crate::weapons::WeaponStats, cx: &ActCx, moving: bool) -> bool {
     let lvl = cx.lvl;
-    npc.shot_timer = if npc.nightmare { (w.shot_time / 2.0).max(0.05) } else { w.shot_time.max(0.1) };
+    // uc: DeusExWeapon.GetShotTime
+    // Spec (our words): a pawn's time between shots is the weapon's ShotTime x (2 x the pawn's BaseAccuracy + 1), so a
+    // poor shot also fires more slowly (the same factor GetReloadTime puts on reloads); the player's is the plain
+    // ShotTime, divided by Combat Strength for melee (WeaponStats::player_shot_time).
+    let shot_time = w.shot_time * (npc.base_accuracy * 2.0 + 1.0);
+    npc.shot_timer = if npc.nightmare { (shot_time / 2.0).max(0.05) } else { shot_time.max(0.1) };
     // The Nameless Mod: a pawn's combat augmentation swings hand-to-hand weapons faster.
     if w.hand_to_hand {
         if let Some(t) = npc.hp_body.tnm.as_ref() {
@@ -7644,7 +7649,7 @@ fn use_shot_ammo(npc: &mut Npc, w: &crate::weapons::WeaponStats, at: DVec3) {
         // Out of ammo: switch to something else (a knife) straight away.
         npc.switch_check = 0.0;
     } else if npc.loaded == 0 {
-        // Reload.GetReloadTime for pawns: ReloadTime * (BaseAccuracy * 2 + 1).
+        // uc: DeusExWeapon.Reload.GetReloadTime (pawns): ReloadTime x (BaseAccuracy x 2 + 1).
         npc.reload_timer = w.reload_time * (npc.base_accuracy * 2.0 + 1.0);
         if let Some(snd) = &w.snd.reload_begin {
             crate::sound::play(snd, at, 1.0, 1024.0, 1.0);

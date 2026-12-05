@@ -2991,6 +2991,8 @@ fn draw_ammo(
     }
 }
 
+// uc: DeusExWeapon.AmmoLeftInClip
+// uc: DeusExWeapon.NumClips
 /// DeusExWeapon.AmmoLeftInClip and NumClips.
 fn ammo_counts(reload: i32, has_ammo_type: bool, amount: i32, loaded: i32) -> (i32, i32) {
     let in_clip = if reload == 0 {

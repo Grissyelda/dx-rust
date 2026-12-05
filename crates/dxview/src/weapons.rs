@@ -168,6 +168,14 @@ impl WeaponStats {
     }
 }
 
+// uc: WeaponModAccuracy.ApplyMod
+// uc: WeaponModClip.ApplyMod
+// uc: WeaponModRange.ApplyMod
+// uc: WeaponModRecoil.ApplyMod
+// uc: WeaponModReload.ApplyMod
+// Spec (our words): each mod moves a value by its modifier times the weapon's default: accuracy down (by the bare
+// modifier when the default is 0), accurate range up, recoil and reload time down (never below 0); a clip mod adds
+// 10% of the default clip (at least one round). Installed mods add up; ModState keeps the totals.
 pub fn apply_mods(w: &mut WeaponStats, m: &ModState) {
     let base_acc = w.base_accuracy;
     if m.accuracy > 0.0 {
@@ -254,6 +262,7 @@ impl WeaponStats {
         (combat - 2.0 * self.skill) * crate::tnmpower::damage_mult()
     }
 
+    // uc: DeusExWeapon.GetShotTime (player)
     /// GetShotTime for the player: Combat Strength makes melee swings faster.
     pub fn player_shot_time(&self) -> f32 {
         match (self.hand_to_hand, crate::abilities::aug("AugCombat")) {
@@ -1672,6 +1681,7 @@ impl Drop for LogOnDrop {
 /// at a rate that makes it last the reload time plus the vanilla begin + end (1.14 s pistol, 1.5 s rifle), and the
 /// reload is done when it ends - looping it for the reload time cut it off half way.
 fn begin_reload_clip(h: &mut Held) {
+    // uc: DeusExWeapon.Reload.GetReloadTime (player): ReloadTime + skill value x ReloadTime (skill values are negative).
     h.timer = h.stats.reload_time + h.stats.skill * h.stats.reload_time;
     let has = |n: &str| h.mesh.seqs.iter().any(|s| s.name.eq_ignore_ascii_case(n));
     if !has("ReloadBegin") && !has("ReloadEnd") {
@@ -3662,6 +3672,9 @@ fn item_or_scope(
             }
         }
     } else if h.stats.has_scope {
+        // uc: DeusExWeapon.ScopeToggle
+        // uc: DeusExWeapon.ScopeOn
+        // uc: DeusExWeapon.ScopeOff
         // ScopeToggle ('[' in the default keys): only from Idle; reloading or switching takes the scope off.
         if (keys.just_pressed(KeyCode::BracketLeft) || keys.just_pressed(KeyCode::KeyZ))
             && h.state == WState::Idle
@@ -3708,6 +3721,7 @@ fn weapon_keys(
     }
     // ToggleLaser (']'): only with a laser mod fitted.
     if keys.just_pressed(KeyCode::BracketRight) && h.stats.has_laser {
+        // uc: DeusExWeapon.LaserToggle (LaserOn / LaserOff: only with bHasLaser)
         h.lasing = !h.lasing;
         cx.hud.text = if h.lasing {
             "Laser sight on".into()
@@ -3827,6 +3841,11 @@ fn reload_or_fire(
     tr: TriggerPull,
 ) {
     let TriggerPull { loaded, pool, locked, pulled } = tr;
+    // uc: DeusExWeapon.CanReload
+    // uc: DeusExWeapon.MustReload
+    // uc: DeusExWeapon.ReloadAmmo
+    // Spec (our words): a reloadable weapon may reload when it has fired from its clip and reserve ammo remains
+    // (our `pool` is the reserve, the original's AmmoAmount minus what's loaded); an empty clip with reserve reloads.
     // Reload on R, or automatically when the clip is empty and ammo remains.
     let can_reload =
         h.stats.reload_count > 0 && (loaded < h.stats.reload_count || crate::tnmmode::option("bParanoidReload")) && pool.unwrap_or(0) > 0;

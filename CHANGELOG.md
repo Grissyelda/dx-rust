@@ -19,6 +19,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Falling objects** (crates, barrels, bodies dropped by scripts) fall on the same exact arc as people now, land on
   0.7 slopes, and stop speeding up at the original's terminal velocity.
 - **Projectiles underwater** slow down like the original's (darts lose speed in the water).
+- **Enemy rate of fire**: an enemy's time between shots grows with how poor a shot it is (the weapon's shot time x
+  (2 x the enemy's accuracy rating + 1)), as in the original. Most enemies now fire a little more slowly than before;
+  sharpshooters are unchanged.
 - **Long shots**: past a gun's accurate range the original lowers the hit point a little (its stand-in for bullet
   drop), which changes which body part a long shot hits. Your shots now do the same.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
