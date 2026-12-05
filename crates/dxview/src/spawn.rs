@@ -320,6 +320,9 @@ struct GroundGen {
     orders: String,
     alliance: String,
     pos: DVec3,
+    /// The generator's own heading (Rotation.Yaw, Unreal units) and Focus: 0 = spawns face anywhere, 1 = mostly its way.
+    yaw: i32,
+    focus: f64,
     active_area: f64,
     radius: f64,
     max: usize,
@@ -427,6 +430,11 @@ pub fn generator_system(
                 orders: if board_guest.is_some() { nm("Orders") } else { String::new() },
                 alliance: if board_guest.is_some() { nm("Alliance") } else { String::new() },
                 pos,
+                yaw: match find(&a.props, "Rotation") {
+                    Some(Value::Rotator(r)) => r[1],
+                    _ => 0,
+                },
+                focus: fv(&a.props, "Focus", 0.0) as f64,
                 active_area: fv(&a.props, "ActiveArea", 2000.0),
                 radius: fv(&a.props, "Radius", 600.0),
                 max: if max == 0 { pool } else { max.min(pool.max(1)) },
@@ -533,7 +541,9 @@ pub fn generator_system(
         let class = st.gens[gi].classes[pick].clone();
         let class = class.as_str();
         let h = fv(&assets.classes.defaults(class), "CollisionHeight", 4.0);
-        let yaw = (st.rand() * 65536.0) as i32;
+        // GeneratePawn: RandomBiasedRotation round the generator's heading at its Focus (pitch dropped).
+        let off = imsim_core::rotation::biased_offset(st.gens[gi].focus, st.rand());
+        let yaw = st.gens[gi].yaw + (off / std::f64::consts::TAU * 65536.0) as i32;
         let mut props = Vec::new();
         if let Some(wander) = guest {
             // uc: BoardGuestGenerator.SetPawnHome

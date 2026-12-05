@@ -167,3 +167,6 @@ Engine.Actor.moveSmooth	replaced	lib.rs noclip	As the MoveSmooth native.
 Engine.Actor.TwoWallAdjust	replaced	movement.rs	Corners stop the move instead of nudging along a second wall (see Pawn.stepUp).
 Engine.Actor.processHitWall	replaced	movement.rs, body.rs, projectiles.rs	Hitting a wall slides or stops in each mover's own step; script HitWall events are our impact code.
 Engine.Pawn.findWaterLine	replaced	swim.rs	Where the water surface is, for leaving the water.
+Engine.Pawn.PickTarget	not needed		The player's auto-aim: with the shipped setting (full manual aim) a shot always goes where the view points; its only other use is a warning to the aimed-at pawn that nothing in the game listens to.
+Engine.Pawn.PickAnyTarget	not needed		The second half of the player's auto-aim, never reached with the shipped setting.
+Engine.Pawn.FindStairRotation	not needed		Tilts a keyboard player's view on stairs; the shipped setting has it off.

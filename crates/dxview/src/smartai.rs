@@ -445,7 +445,8 @@ pub fn best_firing_position(
         // Sprint on long-range weapons only: off to one side of the enemy.
         let to_enemy = (-to_me).y.atan2(-to_me.x);
         let side = if rand() < 0.5 { PI * 0.5 } else { -PI * 0.5 };
-        let yaw = to_enemy + side + (rand() as f64 - 0.5) * PI * 0.5;
+        // A quarter turn either way from the enemy, then RandomBiasedRotation at focus 0.5 round that (flat).
+        let yaw = to_enemy + side + imsim_core::rotation::biased_offset(0.5, rand() as f64);
         sprint = Some(yaw_dir(yaw) * i.ground_speed * (rand() as f64 + 0.5));
     }
     if across == 0.0 && away == dist && sprint.is_none() {

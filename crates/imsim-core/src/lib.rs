@@ -13,5 +13,6 @@ pub mod inventory;
 pub mod loadout;
 pub mod movement;
 pub mod reactions;
+pub mod rotation;
 pub mod skills;
 pub mod view;
