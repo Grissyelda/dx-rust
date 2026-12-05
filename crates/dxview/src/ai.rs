@@ -816,6 +816,8 @@ pub struct Npc {
     pub base_accuracy: f32,
     pub surprise: f32,
     pub enemy_timeout: f32,
+    /// Seconds with the same enemy (EnemyTimer): past 5 the pawn weighs up who to fight again.
+    pub enemy_timer: f32,
     pub yaw_rate: f64,
     pub anim: &'static str,
     pub think: f32,
@@ -934,6 +936,8 @@ pub struct Npc {
     /// Bodies already reacted to (Carcasses[4], by blocker), and CarcassCheckTimer.
     pub carcasses_seen: Vec<usize>,
     pub carcass_check: f32,
+    /// Seconds to the next look for the player's flashlight beams (CheckBeamPresence's 1 s timer).
+    pub beam_check: f32,
     /// PotentialEnemyAlliance / PotentialEnemyTimer (bHateCarcass): the killers' alliance, hated on sight.
     pub potential_enemy: Option<(String, f32)>,
     /// For our body: KillerAlliance, and bEmitCarcass (killed, not knocked out, not a robot).
@@ -1273,6 +1277,7 @@ impl Npc {
             base_accuracy: fv(p, "BaseAccuracy", 0.2),
             surprise: fv(p, "SurprisePeriod", 2.0),
             enemy_timeout: fv(p, "EnemyTimeout", 5.0),
+            enemy_timer: 0.0,
             yaw_rate: rot_rate / 65536.0 * std::f64::consts::TAU,
             anim: "",
             think: (actor as f32 * 0.13) % 0.25,
@@ -1366,6 +1371,7 @@ impl Npc {
             alert: None,
             carcasses_seen: Vec::new(),
             carcass_check: 0.0,
+            beam_check: 0.0,
             potential_enemy: None,
             killer_alliance: String::new(),
             killer_bind: String::new(),
@@ -1615,12 +1621,22 @@ impl Npc {
     }
 
     /// uc: ScriptedPawn.SetEnemy, ScriptedPawn.Attacking:Surprise, ScriptedPawn.Attacking:BeginAttack
+    /// SetEnemy while already fighting: a new target, just seen; the enemy timer starts again.
+    fn set_enemy(&mut self, t: Target, pos: DVec3, now: f32) {
+        self.target = Some(t);
+        self.last_pos = pos;
+        self.last_seen = now;
+        self.enemy_timer = 0.0;
+        self.route = None;
+    }
+
     fn begin_attack(&mut self, t: Target, pos: DVec3, seen_at: f32) {
         self.target = Some(t);
         self.fear_flee = false;
         self.last_pos = pos;
         self.last_seen = seen_at;
         self.readiness = 1.0;
+        self.enemy_timer = 0.0;
         if matches!(self.state, NpcState::Idle | NpcState::Seeking) {
             if matches!(t, Target::Player) {
                 crate::missions::player_detected(self.actor);
@@ -3359,6 +3375,10 @@ struct Snap {
     stunned: bool,
     on_fire: bool,
     wrange: Option<(f32, f32)>,
+    /// What it's doing, for another pawn weighing it as a threat (FindBestEnemy): 0 calm and unarmed, fleeing or
+    /// burning; 1 armed; 2 attacking (whom: `target`); 3 sounding an alarm.
+    combat: u8,
+    robot: bool,
 }
 
 /// npc_system's working buffers, kept between frames so a frame allocates nothing once they're warm.
@@ -4339,6 +4359,13 @@ fn fill_snaps<'a>(snaps: &mut Vec<Snap>, pawns: impl Iterator<Item = (&'a Npc, &
             let (a, b, _) = w.ranges();
             (a, b)
         });
+        s.robot = n.hp_body.robot;
+        s.combat = match n.state {
+            NpcState::Attacking | NpcState::Surprised(_) => 2,
+            NpcState::Alerting => 3,
+            NpcState::Fleeing | NpcState::Burning => 0,
+            _ => u8::from(n.weapon.is_some() && n.weapon_drawn),
+        };
     }
     snaps.truncate(count);
 }
@@ -4673,6 +4700,7 @@ fn reaction_steps(
     );
     react_stimuli(npc, cx, ins.stim, dt);
     let looking = react_alarms(npc, cx, alarms, dt);
+    check_beam(npc, cx, dt);
     check_carcass(npc, cx, looking, alarms, new_noises, dt);
     react_projectiles(npc, cx, ins.danger);
     animal_tick(npc, cx, cx.player.body.velocity, dt);
@@ -4833,6 +4861,46 @@ fn react_alarms(npc: &mut Npc, cx: &ReactCx, alarms: &crate::alarms::Alarms, dt:
         }
     }
     looking
+}
+
+/// A guard that would like to find the player notices his flashlight. Once a second, while it reacts to presence,
+/// looks for enemies and has been on screen in the last 5 s, and the player is someone it may fight: if either of
+/// the flashlight's lights (the beam where the view lands, the glow at his shoulders) is within 1200 and the guard is
+/// inside that light's reach, or faces it with a clear line from its eyes, it reacts as to seeing the player himself
+/// (goes looking where the player is, not where the light is).
+/// uc: ScriptedPawn.CheckBeamPresence
+fn check_beam(npc: &mut Npc, cx: &ReactCx, dt: f32) {
+    npc.beam_check -= dt;
+    if !npc.react_presence
+        || !cx.lf.enemy
+        || npc.beam_check > 0.0
+        || cx.now - npc.last_rendered >= 5.0
+        || !matches!(npc.state, NpcState::Idle | NpcState::Seeking)
+    {
+        return;
+    }
+    npc.beam_check = 1.0;
+    if cx.player_dead || !cx.senses.valid_enemy(npc, Target::Player) {
+        return;
+    }
+    let me = cx.me.center;
+    let lit = crate::dynlight::beams().into_iter().any(|(at, reach)| {
+        let d = (at - me).length();
+        d <= 1200.0 && (d < reach || cx.senses.sees(at, 0.0, true, None).is_some())
+    });
+    if !lit {
+        return;
+    }
+    if env_on!("DXVIEW_BEAMLOG") {
+        println!("BEAM {} notices the flashlight", cx.lvl.actors[npc.actor].name);
+    }
+    // HandleSighting(player)
+    if npc.state == NpcState::Idle {
+        npc.set_seek_location(cx.player_center, SeekKind::Sight, false);
+        npc.enter_seeking();
+    } else {
+        npc.reseek(cx.player_center, SeekKind::Sight);
+    }
 }
 
 /// CheckCarcassPresence (and the Bodies Raise Alarms enhancement).
@@ -6339,18 +6407,101 @@ fn attack_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -> (DVec3, boo
     {
         attack_disarmed(npc, cx);
     } else if now - npc.last_seen > npc.enemy_timeout {
-        // HasEnemyTimedOut: search where they are now (SEEKTYPE_Guess, post-combat).
-        let at = target_pos(
-            npc.target.unwrap_or(Target::Player),
-            player_center,
-            &blockers.list,
-        );
+        // HasEnemyTimedOut: someone else to fight within sight, else search where they are now (SEEKTYPE_Guess,
+        // post-combat).
+        let old = npc.target.unwrap_or(Target::Player);
+        if let Some((t, pos)) = find_best_enemy(npc, cx, true) {
+            npc.set_enemy(t, pos, now);
+            return attack_engage(npc, an, cx);
+        }
+        let at = target_pos(old, player_center, &blockers.list);
         npc.set_seek_location(at, SeekKind::Guess, true);
         npc.enter_seeking();
     } else {
+        // CheckAttack: after 5 s with one enemy, weigh up who to fight again.
+        npc.enemy_timer += cx.dt;
+        if npc.enemy_timer > 5.0 {
+            if let Some((t, pos)) = find_best_enemy(npc, cx, false) {
+                if Some(t) != npc.target {
+                    npc.set_enemy(t, pos, now);
+                }
+            }
+            npc.enemy_timer = 0.0;
+        }
         return attack_engage(npc, an, cx);
     }
     (DVec3::ZERO, false, false)
+}
+
+/// Who to fight (FindBestEnemy / CheckEnemyParams): every enemy within 2000 (and the current one unless `ignore_current`)
+/// is weighed by threat - the player 2 with a weapon in hand else 1; a pawn 3 sounding an alarm, 2 attacking this pawn,
+/// 1 attacking someone else or armed, else 0 - then by distance (robots count as half as far, the current enemy as
+/// three quarters). A candidate takes the place of the best so far when there is none yet, when it's a bigger
+/// threat, or when it's nearer (the original's order: a nearer lesser threat still wins); a new one must be in plain
+/// view (cylinder and line of sight, any direction), and one hidden by camo doesn't count unless it's the current
+/// enemy. None when nobody qualifies.
+/// uc: ScriptedPawn.FindBestEnemy, ScriptedPawn.CheckEnemyParams, ScriptedPawn.ReadyForNewEnemy
+fn find_best_enemy(npc: &Npc, cx: &ActCx, ignore_current: bool) -> Option<(Target, DVec3)> {
+    let senses = cx.senses;
+    let me = cx.me.center;
+    let cur = npc.target;
+    let mut best: Option<(Target, DVec3, u8, f64)> = None;
+    let mut weigh = |t: Target, pos: DVec3, height: f64, robot: bool, threat: u8, hidden: bool| {
+        if !senses.valid_enemy(npc, t) || (hidden && cur != Some(t)) {
+            return;
+        }
+        let mut dist = (pos - me).length();
+        if robot {
+            dist *= 0.5;
+        }
+        if cur == Some(t) {
+            dist *= 0.75;
+        }
+        let replace = match best {
+            None => true,
+            Some((_, _, bt, bd)) => bt < threat || bd > dist,
+        };
+        let other = match t {
+            Target::Pawn(b) => Some(b),
+            Target::Player => None,
+        };
+        if replace && (cur == Some(t) || senses.sees(pos, height, false, other).is_some()) {
+            best = Some((t, pos, threat, dist));
+        }
+    };
+    let player_hidden = crate::abilities::invisible_to(npc.hp_body.robot, cx.ph.camo);
+    let player_threat = if crate::perks::in_hand().is_some() { 2 } else { 1 };
+    let consider = |t: Target, weigh: &mut dyn FnMut(Target, DVec3, f64, bool, u8, bool)| match t {
+        Target::Player => {
+            if (cx.player_center - me).length() <= 2000.0 || cur == Some(t) {
+                weigh(t, cx.player_center, cx.player.params.height, false, player_threat, player_hidden);
+            }
+        }
+        Target::Pawn(b) => {
+            let Some(p) = senses.snap_of(b) else { return };
+            if p.dead || ((p.pos - me).length() > 2000.0 && cur != Some(t)) {
+                return;
+            }
+            let threat = match p.combat {
+                2 if p.target == Some(Target::Pawn(npc.blocker)) => 2,
+                2 => 1,
+                c => c,
+            };
+            weigh(t, p.pos, p.height, p.robot, threat, false);
+        }
+    };
+    if !ignore_current {
+        if let Some(t) = cur {
+            consider(t, &mut weigh);
+        }
+    }
+    consider(Target::Player, &mut weigh);
+    for p in senses.pawns {
+        if p.blocker != npc.blocker {
+            consider(Target::Pawn(p.blocker), &mut weigh);
+        }
+    }
+    best.map(|(t, pos, _, _)| (t, pos))
 }
 
 /// RAISEALARM: the nearest alarm this pawn can reach and wants to sound becomes its errand (state Alerting).

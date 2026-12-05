@@ -31,6 +31,11 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Placed orders**: people a map starts out Attacking, Running To, Going To, Waiting For, Following, Alerting or
   Seeking now carry those orders out from the start (they used to stand until something set their orders again).
 - **Enemies take fall damage**: a hard landing hurts an enemy's legs and body by the same rule as yours.
+- **Guards notice your flashlight**: a guard looking for you that is inside the flashlight's light, or faces it with
+  a clear line, goes to look where you are (checked once a second), as in the original.
+- **Choosing who to fight**: in a fight, enemies weigh up their targets every 5 seconds and when they lose sight of
+  one: whoever is sounding an alarm, attacking them or armed comes first, then whoever is nearest. An enemy that
+  loses you now turns on another foe in plain view before going to search.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 
