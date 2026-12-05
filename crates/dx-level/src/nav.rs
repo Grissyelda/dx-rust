@@ -179,6 +179,60 @@ impl NavGraph {
         v.into_iter().map(|x| x.1).collect()
     }
 
+    /// Path points a pawn at `pos` (cylinder `radius` x `height`) could head for next, nearest first, at most `max`:
+    /// - standing on a path point (the cylinders touch; a point is 12 x 15), the far ends of that point's routes the
+    ///   pawn fits through (and, with `incoming`, the points with routes into it), with the route lengths, unchecked;
+    /// - else the path points within 1000 units (the nearest `max` of them) that `reachable` passes, by distance.
+    /// native: Pawn.ReachablePathnodes
+    pub fn reachable_pathnodes(
+        &self,
+        pos: [f64; 3],
+        radius: f64,
+        height: f64,
+        max: usize,
+        incoming: bool,
+        mut reachable: impl FnMut(usize) -> bool,
+    ) -> Vec<(usize, f64)> {
+        const POINT_RADIUS: f64 = 12.0;
+        const POINT_HEIGHT: f64 = 15.0;
+        let touching = |p: &NavPoint| {
+            let (dx, dy, dz) = (p.pos[0] - pos[0], p.pos[1] - pos[1], p.pos[2] - pos[2]);
+            (dx * dx + dy * dy).sqrt() < radius + POINT_RADIUS && dz.abs() < height + POINT_HEIGHT
+        };
+        let fits = |e: &NavEdge| radius <= e.radius as f64 && height <= e.height as f64;
+        let mut out: Vec<(usize, f64)> = Vec::new();
+        if let Some(on) = self.points.iter().position(touching) {
+            for e in self.edges.get(on).into_iter().flatten().filter(|e| fits(e)).take(16) {
+                if out.len() < max {
+                    out.push((e.to, e.dist as f64));
+                }
+            }
+            if incoming {
+                let into = self.edges.iter().enumerate().filter_map(|(from, es)| es.iter().find(|e| e.to == on).map(|e| (from, e)));
+                for (from, e) in into.filter(|(_, e)| fits(e)).take(16) {
+                    if out.len() < max {
+                        out.push((from, e.dist as f64));
+                    }
+                }
+            }
+        } else {
+            for (i, p) in self.points.iter().enumerate() {
+                let d = ((p.pos[0] - pos[0]).powi(2) + (p.pos[1] - pos[1]).powi(2) + (p.pos[2] - pos[2]).powi(2)).sqrt();
+                if d >= 1000.0 {
+                    continue;
+                }
+                if out.len() < max {
+                    out.push((i, d));
+                } else if let Some(far) = (0..out.len()).filter(|&k| out[k].1 > d).max_by(|&a, &b| out[a].1.total_cmp(&out[b].1)) {
+                    out[far] = (i, d);
+                }
+            }
+            out.retain(|&(i, _)| reachable(i));
+        }
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    }
+
     /// The patrol chain a pawn with `order_tag` follows: the closest point of the chain (PickStartPoint).
     pub fn patrol_start(&self, order_tag: &str, pos: [f64; 3]) -> Option<usize> {
         let mut best: Option<(f64, usize)> = None;
@@ -202,5 +256,27 @@ impl NavGraph {
             }
         }
         best.map(|b| b.1)
+    }
+}
+
+#[cfg(test)]
+mod reachable_tests {
+    use super::*;
+
+    fn point(x: f64) -> NavPoint {
+        NavPoint { name: String::new(), class: "PathNode".into(), tag: String::new(), pos: [x, 0.0, 0.0], yaw: 0, pause_time: 0.0, next_patrol: None }
+    }
+
+    #[test]
+    fn on_a_point_lists_its_routes_else_nearby_reachable_points() {
+        let edge = |to, dist| NavEdge { to, dist, radius: 40.0, height: 50.0, flags: 0 };
+        let g = NavGraph {
+            points: vec![point(0.0), point(300.0), point(600.0), point(5000.0)],
+            edges: vec![vec![edge(1, 300.0), edge(2, 600.0)], vec![edge(0, 300.0)], vec![], vec![]],
+        };
+        let on = g.reachable_pathnodes([5.0, 0.0, 0.0], 20.0, 40.0, 32, false, |_| false);
+        assert_eq!(on, vec![(1, 300.0), (2, 600.0)]);
+        let off = g.reachable_pathnodes([150.0, 0.0, 0.0], 20.0, 40.0, 32, false, |i| i != 2);
+        assert_eq!(off.iter().map(|x| x.0).collect::<Vec<_>>(), vec![0, 1]);
     }
 }
