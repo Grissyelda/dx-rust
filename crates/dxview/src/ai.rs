@@ -524,6 +524,9 @@ impl PlayerHealth {
     }
 
     /// With `best_arm` (GMDX Ambidextrous perk, pistols) only the healthier arm counts.
+    // uc: DeusExWeapon.CalculateAccuracy (wounds)
+    // Each arm adds 0.5 when gone, 0.2 under a third of its health, 0.1 under two thirds; the head adds 0.1 under
+    // two thirds. (Parts are kept out of 100, the player's defaults.)
     pub fn accuracy_penalty_with(&self, best_arm: bool) -> f32 {
         let p = &self.parts;
         let mut a = 0.0;

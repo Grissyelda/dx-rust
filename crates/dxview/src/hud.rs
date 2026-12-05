@@ -152,6 +152,9 @@ pub fn aim_system(
     let skill = h.stats.skill;
     // Wounded arms and head make aiming worse.
     let ambidextrous = skill_of("SkillWeaponPistol") && crate::perks::has("PerkAmbidextrous");
+    // uc: DeusExWeapon.CalculateAccuracy
+    // Spec (our words): weapon BaseAccuracy + the skill's value (lower is better) + wound penalties, then standing
+    // still takes off standingTimer / (15 + 29 x skill), at most 0.6, never below 0.1 if it started above it.
     let mut acc = h.stats.base_accuracy + skill + ph.accuracy_penalty_with(ambidextrous);
     acc += crate::tnmweapon::accuracy_add(&h.stats.class, zoom.0.is_some() || h.lasing);
     let before = acc;

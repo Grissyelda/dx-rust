@@ -16,6 +16,11 @@ Classic parity, physics (read against the original engine's own code; see docs/p
   off something too steep to stand on.
 - **Swimming**: leaving the water while rising slowly gives the original's little hop out (40 + 0.4 x your speed
   upward), and only near-vertical walls are climbed out of.
+- **Falling objects** (crates, barrels, bodies dropped by scripts) fall on the same exact arc as people now, land on
+  0.7 slopes, and stop speeding up at the original's terminal velocity.
+- **Projectiles underwater** slow down like the original's (darts lose speed in the water).
+- **Long shots**: past a gun's accurate range the original lowers the hit point a little (its stand-in for bullet
+  drop), which changes which body part a long shot hits. Your shots now do the same.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 

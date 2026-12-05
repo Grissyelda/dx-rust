@@ -738,6 +738,7 @@ fn bash_step(h: &mut Held, cx: &mut WeaponCx) {
             blockers: &cx.blockers.list,
             movers: &cx.mv.rt,
             player_at: cx.player.body.location,
+            player_height: cx.player.params.height,
             pawn_hits: &mut cx.pawn_hits.0,
             deco_hits: &mut cx.deco_hits.0,
             blood: &mut cx.blood.0,
@@ -2287,6 +2288,9 @@ pub fn penetrate(level: &dx_level::Level, rts: &[crate::movers::MoverRt], at: DV
 }
 
 /// Distance-scaled spread like DeusExWeapon.TraceFire: the end point is jittered by accuracy * 1000 units.
+// Spec (our words, TraceFire): the end point is the aim direction at max(1024, MaxRange) plus a random offset of up
+// to +-500 x accuracy units along the view's right and up axes, so the same accuracy is a tighter angle for a
+// longer-ranged gun.
 pub fn spread_dir(
     forward: DVec3,
     right: DVec3,
@@ -2693,6 +2697,8 @@ struct ShotCx<'a> {
     blockers: &'a [dx_level::collision::Cylinder],
     movers: &'a [crate::movers::MoverRt],
     player_at: DVec3,
+    /// The shooter's collision half-height (TraceFire's range drop uses his feet).
+    player_height: f64,
     pawn_hits: &'a mut Vec<crate::damage::PawnHit>,
     deco_hits: &'a mut Vec<crate::destruct::DecoHit>,
     blood: &'a mut Vec<(DVec3, DVec3)>,
@@ -2710,6 +2716,8 @@ struct Aim3 {
 /// DeusExWeapon.TraceFire for a firearm: each slug traced from the eye within the accuracy cone (aimmode::shot_dir),
 /// birds first, then ProcessTraceHit on what it meets (level / mover / decoration / pawn), ricochets, tracers, and the
 /// GMDX Stopping Power bonus on a blast that put every slug into one pawn.
+// uc: DeusExWeapon.TraceFire
+// uc: DeusExWeapon.ProcessTraceHit
 fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f64, scoped: bool, seed: &mut u64) {
     let Aim3 { eye, fw, rt, up } = aim;
     let range = stats.max_range as f64;
@@ -2774,6 +2782,18 @@ fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f64, scoped:
         if !pawn {
             cx.deco_hits.push(crate::destruct::DecoHit { blocker: b, damage: base_dmg, damage_type: dmg_type });
             continue;
+        }
+        // uc: DeusExWeapon.TraceFire (range drop)
+        // Spec (our words): past AccurateRange (up to MaxRange) the hit point is lowered by 0.5 x alpha^2 x the
+        // shooter's foot height in world Z, alpha going 0..1 across that band. It's the original's stand-in for
+        // bullet drop, and it does depend on where in the map you stand (as in the original); it decides which body
+        // part a long shot hits.
+        let mut at = at;
+        let dist = (at - cx.player_at).length();
+        let (near, far) = (stats.accurate_range as f64, stats.max_range as f64);
+        if dist > near && dist <= far && far > near {
+            let alpha = (dist - near) / (far - near);
+            at.z += 0.5 * alpha * alpha * (cx.player_at.z - cx.player_height);
         }
         if stats.penetrating && !robot {
             cx.blood.push((at - dir, dir));
@@ -3388,6 +3408,7 @@ fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
             blockers: &cx.blockers.list,
             movers: &cx.mv.rt,
             player_at: cx.player.body.location,
+            player_height: cx.player.params.height,
             pawn_hits: &mut cx.pawn_hits.0,
             deco_hits: &mut cx.deco_hits.0,
             blood: &mut cx.blood.0,
@@ -4129,6 +4150,7 @@ fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim) {
             blockers: &cx.blockers.list,
             movers: &cx.mv.rt,
             player_at: cx.player.body.location,
+            player_height: cx.player.params.height,
             pawn_hits: &mut cx.pawn_hits.0,
             deco_hits: &mut cx.deco_hits.0,
             blood: &mut cx.blood.0,

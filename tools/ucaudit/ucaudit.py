@@ -287,6 +287,27 @@ def scan_rust(src_dir):
     return marks
 
 
+MENTION_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)?\.[A-Za-z_][A-Za-z0-9_]*)\b")
+
+
+def scan_mentions(src_dir):
+    """Class.Function (or Class.State.Function) named in a Rust comment without a marker: likely ported, not checked."""
+    seen = defaultdict(list)
+    for root, _, files in os.walk(src_dir):
+        for fn in files:
+            if not fn.endswith(".rs"):
+                continue
+            path = os.path.join(root, fn)
+            for n, line in enumerate(open(path, encoding="utf-8", errors="replace"), 1):
+                i = line.find("//")
+                if i < 0 or MARK_RE.search(line):
+                    continue
+                for m in MENTION_RE.finditer(line[i:]):
+                    if len(seen[m.group(1)]) < 3:
+                        seen[m.group(1)].append(f"{os.path.relpath(path, src_dir)}:{n}")
+    return seen
+
+
 def rust_numbers(text):
     vals = set()
     for m in re.finditer(r"(?<![\w.])(\d+(?:_\d+)*(?:\.\d*)?(?:e-?\d+)?)(?:f32|f64|u\d+|i\d+|usize)?(?![\w])", text):
@@ -329,12 +350,15 @@ def marks_for(marks, keys):
     return out
 
 
-def report(index, rows, marks, out):
+def report(index, rows, marks, out, mentions=None):
+    mentions = mentions or {}
     w = out.write
     total = len(rows)
     covered = sum(1 for r in rows if r[5])
-    w("# AI port audit\n\n")
-    w(f"{covered} of {total} original functions / labels carry a `uc:` marker in the Rust code.\n\n")
+    referenced = sum(1 for r in rows if not r[5] and any(k in mentions for k in key_variants(r[1], r[2], r[3])))
+    w("# Port audit\n\n")
+    w(f"{covered} of {total} original functions / labels carry a `uc:` marker in the Rust code; {referenced} more are "
+      f"named in our comments without one (likely ported, not yet checked).\n\n")
     known = set()
     for r in rows:
         kind, cls, st, name = r[0], r[1], r[2], r[3]
@@ -361,7 +385,10 @@ def report(index, rows, marks, out):
         w("| item | source line | lines | latent calls | ported at | numbers not in the port |\n|---|---|---|---|---|---|\n")
         for kind, cls_, st_, name, info, ms in items:
             label = f"`{name}:`" if kind == "label" else f"`{name}()`"
-            where = ", ".join(f"{m['file']}:{m['line']}" for m in ms) or "**missing**"
+            where = ", ".join(f"{m['file']}:{m['line']}" for m in ms)
+            if not where:
+                refs = [x for k in key_variants(cls_, st_, name) for x in mentions.get(k, [])]
+                where = ("referenced " + ", ".join(refs[:2])) if refs else "**missing**"
             missing_nums = ""
             if ms:
                 rn = set()
@@ -409,13 +436,18 @@ def main(argv):
         for k, v in scan_rust(d).items():
             marks[k].extend(v)
     rows = audit(index, marks, only_state)
+    mentions = defaultdict(list)
+    for d in rust_dir.split(","):
+        for k, v in scan_mentions(d).items():
+            mentions[k].extend(v)
     with open(out_path, "w", encoding="utf-8") as f:
-        report(index, rows, marks, f)
+        report(index, rows, marks, f, mentions)
     if json_path:
         with open(json_path, "w", encoding="utf-8") as f:
             json.dump(index, f, indent=1)
     covered = sum(1 for r in rows if r[5])
-    print(f"{covered}/{len(rows)} items ported -> {out_path}")
+    referenced = sum(1 for r in rows if not r[5] and any(k in mentions for k in key_variants(r[1], r[2], r[3])))
+    print(f"{covered}/{len(rows)} items marked, {referenced} referenced -> {out_path}")
     return 0
 
 
