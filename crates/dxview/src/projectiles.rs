@@ -973,6 +973,9 @@ pub fn projectile_system(
 }
 
 /// DeusExWeapon.ProjectileFire spread: the aim's yaw and pitch each move by accuracy * (Rand(1024) - 512).
+// uc: DeusExWeapon.ProjectileFire (spread)
+// Spec (our words): each projectile's aim turns by up to +-512 x accuracy rotation units (65536 = a full turn) in
+// yaw and in pitch, independently.
 pub fn projectile_dir(dir: DVec3, accuracy: f64, seed: &mut u64) -> DVec3 {
     let mut rnd = || {
         *seed = seed

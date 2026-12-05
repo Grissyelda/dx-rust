@@ -253,6 +253,8 @@ pub fn sight_visibility(visibility: f32, dist: f64, sight_radius: f64, threshold
     }
 }
 
+// uc: DeusExWeapon.GetAIVolume
+// (The original also multiplies by the shooter's SoundDampening; nothing in the game moves it from 1.)
 /// DeusExWeapon.GetAIVolume: the noise a shot makes (none for silenced or melee weapons).
 pub fn weapon_noise(w: &crate::weapons::WeaponStats, pos: DVec3, who: Target) -> Option<Noise> {
     if w.silenced || w.hand_to_hand || w.noise_level <= 0.0 {

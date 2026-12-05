@@ -4104,6 +4104,8 @@ fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim) {
         && h.stats.projectile.as_deref().is_some_and(|p| crate::classtree::is_a(p, "ThrownProjectile")));
     let grenade = h.stats.projectile.clone().filter(|_| thrown);
     if let Some(class) = grenade {
+        // uc: DeusExWeapon.NearWallCheck (deviation: traced from the current eye; the original uses the standing BaseEyeHeight even when crouched)
+        // uc: DeusExWeapon.PlaceGrenade
         // Thrown weapons (LAM, gas, EMP): placed on a wall within a foot (NearWallCheck), else thrown.
         // NearWallCheck's Trace has bTraceActors off: only the level and movers count, so a crate, a pawn
         // or an invisible blocker in front of the wall doesn't turn the placement into a throw.
