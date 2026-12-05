@@ -5526,6 +5526,10 @@ fn tick_body(
     let lvl = cx.lvl;
     let body = npc.body.as_mut().unwrap();
     let before = body.location;
+    // Every state's code waits for the pawn to be back on its feet before it moves it again: in the air a pawn
+    // only follows its momentum.
+    // native: Pawn.WaitForLanding
+    let wish = if body.physics == imsim_core::movement::Physics::Falling { DVec3::ZERO } else { wish };
     // At rest (no wish, no speed, walking, where the last full step left it, no mover on its way): the walking
     // step would only probe the floor again and stay put, so it runs every REST_RECHECK seconds instead.
     let resting = !npc.sitting
