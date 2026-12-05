@@ -353,11 +353,11 @@ def main():
     def status(key, operator, pkg, func, cls=""):
         if key in marked:
             return ("deviation: " + DEVIATIONS[key]) if key in DEVIATIONS else "ported"
-        if pkg == "Core" and (operator or func.lower() in LANGUAGE):
+        if operator or (pkg == "Core" and func.lower() in LANGUAGE):
             return "language"
         if key in mentions:
             return "referenced"
-        cs = cls_status.get(f"{pkg}.{cls}".lower())
+        cs = cls_status.get(f"{pkg}.{cls}.{func}".lower()) or cls_status.get(f"{pkg}.{cls}".lower())
         if cs:
             return cs[0] + (f" ({cs[1]})" if cs[1] else "")
         return "missing"

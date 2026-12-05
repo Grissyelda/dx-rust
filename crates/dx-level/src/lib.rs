@@ -981,6 +981,7 @@ impl Level {
     }
 
     /// DeusExPlayer.GetFloorMaterial: the texture group of the floor under `pos`, searching `down` units below.
+    // native: Actor.TraceTexture
     pub fn floor_group(&self, pos: [f64; 3], down: f64) -> Option<&str> {
         let mut best: Option<(f64, u16)> = None;
         for f in &self.floors {

@@ -80,6 +80,8 @@ fn d(a: [f64; 3]) -> DVec3 {
     DVec3::new(a[0], a[1], a[2])
 }
 
+// native: WarpZoneInfo.Warp
+// native: WarpZoneInfo.UnWarp
 pub fn warp_system(
     level: Res<crate::LevelRes>,
     mut player: ResMut<crate::Player>,

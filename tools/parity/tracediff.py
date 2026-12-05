@@ -104,6 +104,27 @@ def compare(orig, ours, key, pos_tol, vel_tol):
     return worst_p, worst_v, first
 
 
+def best_shift(orig, ours, span=0.5, step=0.01):
+    """The time shift for our trace (within +-span) that makes the player's path closest to the original's."""
+    if "player" not in orig or "player" not in ours:
+        return 0.0
+    o = orig["player"]
+    best, best_err = 0.0, None
+    n = int(span / step)
+    for k in range(-n, n + 1):
+        d = k * step
+        u = [(t + d, f) for t, f in ours["player"]]
+        err, cnt = 0.0, 0
+        for t, f in o:
+            pa, pb = vec(f, 0), at(u, t, 0)
+            if pa and pb:
+                err += dist(pa, pb)
+                cnt += 1
+        if cnt and (best_err is None or err / cnt < best_err - 1e-9):
+            best, best_err = d, err / cnt
+    return best
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("original")
@@ -111,13 +132,18 @@ def main():
     ap.add_argument("--pos", type=float, default=8.0, help="position tolerance, units")
     ap.add_argument("--vel", type=float, default=40.0, help="velocity tolerance, units/s")
     ap.add_argument("--report")
+    ap.add_argument("--no-align", action="store_true", help="don't shift our times to line up the player's path")
     a = ap.parse_args()
     orig, oflags, ometa = load(a.original)
     ours, uflags, umeta = load(a.ours)
+    shift = 0.0 if a.no_align else best_shift(orig, ours)
+    if shift:
+        ours = {k: [(t + shift, f) for t, f in v] for k, v in ours.items()}
     out = []
     out.append(f"# Trace diff: {ometa.get('scenario', '?')} on {ometa.get('map', '?')}\n")
     out.append(f"Tolerances: position {a.pos} units, velocity {a.vel} units/s. Original ends at "
-               f"{ometa.get('end', '?')} s, ours at {umeta.get('end', '?')} s.\n")
+               f"{ometa.get('end', '?')} s, ours at {umeta.get('end', '?')} s. Our times shifted by {shift:+.2f} s "
+               f"to line up the player's path (input lands on frames, so the two runs start a frame or so apart).\n")
     bad = 0
     out.append("| What | Worst position gap | Worst velocity gap | First over tolerance | Original then | Ours then |")
     out.append("|---|---|---|---|---|---|")

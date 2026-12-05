@@ -560,6 +560,9 @@ pub struct Clip {
 }
 
 impl Clip {
+    // native: Actor.PlayAnim
+    // native: Actor.LoopAnim
+    // native: Actor.HasAnim
     pub fn named(mesh: &AnimMesh, name: &str, looping: bool) -> Option<Clip> {
         let s = mesh
             .seqs
@@ -581,6 +584,8 @@ impl Clip {
             f.min(self.frames as f32 - 1.0)
         }
     }
+    // native: Actor.FinishAnim
+    // native: Actor.IsAnimating
     pub fn done(&self) -> bool {
         !self.looping && self.t * self.rate >= self.frames as f32 - 1.0
     }

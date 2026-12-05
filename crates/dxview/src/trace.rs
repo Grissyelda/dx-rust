@@ -234,7 +234,8 @@ pub fn trace_sample_system(
                 return;
             }
         }
-        let head = format!("B {} {}", st.name, level.0.name);
+        let map = level.0.name.trim_end_matches(".dx").trim_end_matches(".DX");
+        let head = format!("B {} {}", st.name, map);
         st.line(0.0, &head);
         st.movers = movers.as_ref().map(|m| m.rt.iter().map(|r| r.location).collect()).unwrap_or_default();
         if let Some(f) = flags.as_ref() {

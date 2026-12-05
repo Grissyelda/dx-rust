@@ -300,6 +300,7 @@ pub struct Animated {
     pub shown: Option<(usize, usize, f32)>,
     pub shown_t: f32,
     /// Blending from an earlier pose into the new sequence's first frame (UE1 TweenTime): (from pose, elapsed, length).
+    // native: Actor.TweenAnim
     pub tween: Option<((usize, usize, f32), f32, f32)>,
     /// Pawn.LipSynch's blend channels (mouth shapes, blinks), layered over the body pose.
     pub face: Face,

@@ -46,3 +46,82 @@ Core.DebugInfo	not needed		Script debugger hooks.
 Core.Locale	not needed		Locale formatting; the game ships one language.
 Core.Commandlet	not needed		Command-line tools (UCC).
 otpUIfix.otpFixer	not needed		A UI patch in the GOG release, not part of the game.
+# Single natives (Package.Class.Function) where the class as a whole is ours to port.
+Core.Object.AllObjects	replaced	ECS queries	Iterating objects is a Bevy query or a Level list.
+Core.Object.GotoState	replaced	each module's state enum	Script states are Rust enums (NpcState, WState ...) and their match arms.
+Core.Object.IsInState	replaced	each module's state enum	As GotoState.
+Core.Object.GetStateName	replaced	each module's state enum	As GotoState.
+Core.Object.Enable	replaced	each module's state enum	Probe functions are calls our systems make or skip.
+Core.Object.Disable	replaced	each module's state enum	As Enable.
+Core.Object.GetConfig	replaced	settings.rs	Config is settings.txt.
+Core.Object.SaveConfig	replaced	settings.rs	As GetConfig.
+Core.Object.ResetConfig	replaced	settings.rs	As GetConfig.
+Core.Object.StaticSaveConfig	replaced	settings.rs	As GetConfig.
+Core.Object.DynamicLoadObject	replaced	unreal-pkg classes.rs, dx-level TexLib	Objects are read from the packages by name when needed.
+Core.Object.IsA	replaced	classtree.rs	Class ancestry from the packages.
+Core.Object.ClassIsChildOf	replaced	classtree.rs	As IsA.
+Core.Object.GetPropertyText	replaced	unreal-pkg props.rs	Properties are read from the packages.
+Core.Object.SetPropertyText	replaced	unreal-pkg classes.rs	Property overrides.
+Core.Object.Localize	replaced	unreal-pkg	Text comes from the packages and .int files.
+Core.Object.GetEnum	replaced	Rust enums	Enum names are Rust enums.
+Core.Object.Log	not needed		Script logging.
+Core.Object.Warn	not needed		Script logging.
+Core.Object.clock	not needed		Script profiling.
+Core.Object.unclock	not needed		Script profiling.
+Core.Object.CyclesToSeconds	not needed		Script profiling.
+Core.Object.CriticalDelete	not needed		Garbage-collection hook.
+Engine.Actor.AllActors	replaced	ECS queries, Level lists	Actor iterators are Bevy queries or Level lists.
+Engine.Actor.RadiusActors	replaced	ECS queries, Level lists	As AllActors.
+Engine.Actor.VisibleActors	replaced	ECS queries, Level lists	As AllActors.
+Engine.Actor.VisibleCollidingActors	replaced	ECS queries, Level lists	As AllActors.
+Engine.Actor.BasedActors	replaced	movers.rs MoverRider	Things riding a mover.
+Engine.Actor.ChildActors	replaced	ECS queries	As AllActors.
+Engine.Actor.TouchingActors	replaced	triggers.rs	Touch lists are the trigger module's.
+Engine.Actor.TraceActors	replaced	actors.rs World::trace	Traces report the actor they hit.
+Engine.Actor.TraceVisibleActors	replaced	actors.rs World::trace	As TraceActors.
+Engine.Actor.CycleActors	replaced	ECS queries	As AllActors.
+Engine.ZoneInfo.ZoneActors	replaced	ECS queries, Level lists	As AllActors.
+Engine.Actor.Sleep	replaced	each module's timers	Latent waits are timers in our systems.
+Engine.Actor.FinishInterpolation	replaced	interp.rs, cinematic.rs	Path movement.
+Engine.Actor.SetTimer	replaced	each module's timers	Timers are fields our systems count down.
+Engine.Actor.Destroy	replaced	scriptworld.rs, despawn	Destroying is despawning or hiding.
+Engine.Actor.Error	not needed		Script error logging.
+Engine.Actor.ConsoleCommand	replaced	menus.rs, settings.rs	The few console commands the game sends are calls.
+Engine.Actor.DemoPlaySound	not needed		Demo recording.
+Engine.Actor.GetPlayerPawn	replaced	Player resource	There is one player resource.
+Engine.Actor.GetMapName	replaced	loader.rs	Map names come from the loader.
+Engine.Actor.GetURLMap	replaced	loader.rs	As GetMapName.
+Engine.Actor.GetNextInt	replaced	menus.rs	Class lists for menus are read from the packages.
+Engine.Actor.GetNextIntDesc	replaced	menus.rs	As GetNextInt.
+Engine.Actor.GetNextSkin	not needed		Multiplayer skin browsing.
+Engine.Actor.SetInstantMusicVolume	replaced	sound.rs	Volumes are mixer settings.
+Engine.Actor.SetInstantSoundVolume	replaced	sound.rs	As above.
+Engine.Actor.SetInstantSpeechVolume	replaced	sound.rs	As above.
+Engine.LevelInfo.GetAddressURL	not needed		Network address.
+Engine.LevelInfo.GetLocalURL	replaced	loader.rs	Map and options come from the loader.
+Engine.LevelInfo.InitEventManager	replaced	stealth.rs, ai.rs	AI events are our noise queue.
+Engine.PlayerPawn.ClientTravel	replaced	loader.rs, travel.rs	Travel.
+Engine.PlayerPawn.UpdateURL	replaced	travel.rs	As ClientTravel.
+Engine.PlayerPawn.GetDefaultURL	replaced	travel.rs	As ClientTravel.
+Engine.PlayerPawn.GetEntryLevel	not needed		The entry map.
+Engine.PlayerPawn.ConsoleCommand	replaced	menus.rs, settings.rs	As Actor.ConsoleCommand.
+Engine.PlayerPawn.CopyToClipboard	replaced	platform.rs	Clipboard.
+Engine.PlayerPawn.PasteFromClipboard	replaced	platform.rs	Clipboard.
+Engine.PlayerPawn.ResetKeyboard	replaced	keybinds.rs	Key bindings.
+Engine.PlayerPawn.GetPlayerNetworkAddress	not needed		Network address.
+Engine.Pawn.AddPawn	replaced	ECS queries	The pawn list is a query.
+Engine.Pawn.RemovePawn	replaced	ECS queries	As AddPawn.
+Engine.Pawn.ClientHearSound	replaced	sound.rs	Sound is heard through our mixer.
+Engine.Pawn.ClearPaths	replaced	dx-level nav.rs	Path search keeps no per-node state.
+Engine.Pawn.ComputePathnodeDistances	not needed		Editor path building.
+Engine.NavigationPoint.describeSpec	not needed		Editor path display.
+Engine.GameInfo.GetNetworkNumber	not needed		Network.
+DeusEx.DeusExPlayer.CreateDumpLocationObject	not needed		Developer bug-report dumps.
+DeusEx.DeusExPlayer.CreateGameDirectoryObject	replaced	save.rs	Save listing.
+DeusEx.DeusExPlayer.DeleteSaveGameFiles	replaced	save.rs	Save files.
+DeusEx.DeusExPlayer.GetDeusExVersion	not needed		Version string.
+DeusEx.DeusExPlayer.UnloadTexture	not needed		Texture memory hint.
+DeusEx.DeusExPlayer.CreateLogObject	replaced	consys.rs	Log entries are ConState lists.
+DeusEx.DeusExPlayer.CreateHistoryObject	replaced	consys.rs	Conversation history is ConState's.
+DeusEx.DeusExPlayer.CreateHistoryEvent	replaced	consys.rs	As CreateHistoryObject.
+DeusEx.DeusExPlayer.CreateDataVaultImageNoteObject	replaced	consys.rs	Image notes are ConState's.

@@ -91,7 +91,11 @@ The original and our build run the same scripted scenario and log the same field
 - Ours: `DXVIEW_TRACE=<scenario>` starts on the scenario's map, plays it and writes
   `<data dir>/trace/ours_<scenario>.log` (or `DXVIEW_TRACE_OUT`). `TRACE_OURS.bat <scenario|all>` runs them.
 - `tools/parity/tracediff.py <orig> <ours> [--pos 8 --vel 40 --report out.md]`: per player / pawn / mover the
-  largest gaps and the first moment over tolerance, plus flags set in one run and not the other.
+  largest gaps and the first moment over tolerance, plus flags set in one run and not the other. It first shifts our
+  times (within half a second) to line up the player's path: input lands on frames, so two runs start a frame or so
+  apart. `--no-align` turns that off.
+- Run both at a normal frame rate (the PC). At a few frames a second (headless software rendering) the physics clock
+  is capped per frame and falls behind the game time the samples are stamped with.
 
 ## Next steps
 

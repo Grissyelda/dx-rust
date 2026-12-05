@@ -4404,6 +4404,8 @@ fn player_burn_tick(ph: &mut PlayerHealth, dt: f32) {
 /// check_player).
 /// uc: ScriptedPawn.Tick
 #[allow(clippy::too_many_arguments)]
+// native: Actor.PlayerCanSeeMe
+// native: Actor.LastRendered
 fn render_check(
     npc: &mut Npc,
     lvl: &dx_level::Level,
@@ -6946,6 +6948,7 @@ fn firing_position(npc: &Npc, cx: &ActCx, e: &Engage, w: &crate::weapons::Weapon
         let mag = d.length();
         direction_reachable_v(lvl, me.center, &params, d, min.min(mag), mag).filter(|p| home_ok(*p))
     };
+    // native: Pawn.AIPickRandomDestination
     let mut random_dest = |yaw: f64, max: f64| -> Option<DVec3> {
         // AIPickRandomDestination: two tries, biased toward `yaw`.
         for _ in 0..2 {
@@ -7140,6 +7143,7 @@ fn attack_phase_step(
         wish = DVec3::ZERO;
         running = false;
     }
+    // native: Pawn.StrafeFacing
     // StrafeFacing (bCanStrafe and a shot to take) runs facing the enemy; MoveToward faces the way it
     // goes; standing, turning and firing face the enemy. Smarter AI: a picked firing position says for itself, and
     // a smart strafe keeps facing an enemy just lost round a corner (within 1536).
