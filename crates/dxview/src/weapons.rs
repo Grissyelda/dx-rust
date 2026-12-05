@@ -2590,7 +2590,7 @@ fn melee_hit(stats: &WeaponStats, cx: &mut ShotCx, hit: &imsim_core::movement::H
 // uc: TNMWeapon.ProcessTraceHit
 fn legendary_hit(stats: &WeaponStats, cx: &mut ShotCx, b: usize, dmg: f32, dmg_type: &'static str, at: DVec3, robot: bool) {
     let mask = stats.legendary;
-    let mut push = |cx: &mut ShotCx, damage: f32, damage_type: &'static str| {
+    let push = |cx: &mut ShotCx, damage: f32, damage_type: &'static str| {
         cx.pawn_hits.push(crate::damage::PawnHit { world: false, blocker: b, damage, damage_type, hit_loc: at, attacker: None, attacker_pos: cx.player_at });
     };
     if mask == 0 {

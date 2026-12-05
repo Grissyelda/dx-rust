@@ -236,11 +236,6 @@ pub fn pre_hit(h: &mut PawnHit, t: &mut TnmBody, robot: bool, health: f32, now: 
     Pre::Go
 }
 
-/// How much the pawn has faded toward being gone (0 = solid, 1 = gone): StunnedTemporal's ScaleGlow.
-pub fn temporal_fade(t: &TnmBody, health: f32) -> f32 {
-    (t.temporal / (health.max(1.0) * 2.0)).clamp(0.0, 1.0)
-}
-
 /// TNMPawn.ModifyDamage for a person: the multiplier on the damage.
 pub fn modify(dt: &str, stunned: bool, behind: bool, dist: f64) -> f32 {
     let special = matches!(

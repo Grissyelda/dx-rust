@@ -2060,7 +2060,6 @@ pub struct Pointer {
 
 #[derive(Clone)]
 struct Piece {
-    class: String,
     x: i32,
     y: i32,
     w: i32,
@@ -2178,7 +2177,6 @@ impl Packets {
             defs.push((
                 class.clone(),
                 Piece {
-                    class,
                     x: 0,
                     y: 0,
                     w: num(&d, "gridW", 1.0) as i32,
@@ -3032,10 +3030,6 @@ impl Game {
             Game::Web(w) => w.title_suffix(),
             _ => String::new(),
         }
-    }
-    /// The game takes typed keys (the terminal's own keys - Tab, Escape's Return - stay the terminal's).
-    pub fn types(&self) -> bool {
-        matches!(self, Game::Text(_) | Game::Breakout(_) | Game::Console(_))
     }
     /// Return / Logout hidden (the GSI thread delete running).
     pub fn busy(&self) -> bool {

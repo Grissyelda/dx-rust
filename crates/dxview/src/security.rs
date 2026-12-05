@@ -3016,7 +3016,6 @@ pub mod control {
     #[derive(Clone, Debug)]
     pub struct CamView {
         pub tag: String,
-        pub name: String,
         pub pos: DVec3,
         pub pitch: f64,
         pub yaw: f64,
@@ -3025,13 +3024,12 @@ pub mod control {
     }
 
     /// Every camera still there.
-    pub fn cameras(st: &Security, lvl: &dx_level::Level) -> Vec<CamView> {
+    pub fn cameras(st: &Security) -> Vec<CamView> {
         st.cams
             .iter()
             .filter(|c| !c.gone)
             .map(|c| CamView {
                 tag: c.tag.clone(),
-                name: lvl.actors.get(c.actor).map(|a| a.name.clone()).unwrap_or_default(),
                 pos: c.pos,
                 pitch: c.rot.0,
                 yaw: c.rot.1,

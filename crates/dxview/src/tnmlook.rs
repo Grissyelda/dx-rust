@@ -330,11 +330,6 @@ pub fn dress(classes: &mut unreal_pkg::classes::ClassDb, d: &mut Vec<Property>) 
     }
 }
 
-/// The body mesh of the look in play.
-pub fn mesh(classes: &mut unreal_pkg::classes::ClassDb) -> Option<String> {
-    dress_look(classes, current()).map(|x| x.0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

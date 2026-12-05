@@ -93,6 +93,7 @@ pub struct Precip {
     /// PrecipNoise, at NoiseVolume x NoiseMult.
     pub noise: Option<String>,
     pub noise_vol: f32,
+    #[allow(dead_code)] // the mod's bSplashyFeet: kept with the zone's other settings
     /// bSplashyFeet.
     pub splashy: bool,
     /// Drop / flake picture (the PrecipClass's Texture).

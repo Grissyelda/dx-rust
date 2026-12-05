@@ -185,7 +185,6 @@ impl Audience {
 pub struct StaffBody {
     pub blocker: usize,
     pub pos: DVec3,
-    pub knocked_out: bool,
     /// Who took him down (None: the level, or nobody known).
     pub killer: Option<u8>,
     /// Carried, hidden or gone: nobody can find it.
@@ -315,13 +314,6 @@ pub fn raise(id: u8, cause: HeatCause, secs: f32, at: Option<DVec3>) {
         }
         crate::sound::play_player("DeusExSounds.Generic.Beep6", 0.6, 0.0);
         println!("LIVING {} wanted ({cause:?})", name_of(id));
-    }
-}
-
-/// Host: staff hurt by `target` (a guard, a camera, a turret): he is wanted at once.
-pub fn staff_hurt(target: crate::ai::Target, at: Option<DVec3>) {
-    if let Some(id) = id_of(target) {
-        raise(id, HeatCause::AttackedStaff, 0.0, at);
     }
 }
 

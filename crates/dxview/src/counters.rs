@@ -10,6 +10,7 @@
 
 use serde::Deserialize;
 
+#[allow(dead_code)] // the counters table's vocabulary, checked by its tests; read by the modes still to come
 #[derive(Deserialize, Clone, Debug)]
 pub struct Counter {
     pub power: String,
@@ -20,9 +21,11 @@ pub struct Counter {
     pub note: String,
 }
 
+#[allow(dead_code)] // the counters table's vocabulary, checked by its tests; read by the modes still to come
 /// The powers a Modern match has; each must have at least one answer in the table.
 pub const POWERS: [&str; 10] = ["AugCloak", "AugRadarTrans", "HackedTurret", "Uniform", "Overwatch", "Lockdown", "Framing", "Killphrase", "Downed", "AugBallistic"];
 
+#[allow(dead_code)] // the counters table's vocabulary, checked by its tests; read by the modes still to come
 /// The rules the code reads.
 pub const RULES: [&str; 14] = [
     "reveal_range",
@@ -41,6 +44,7 @@ pub const RULES: [&str; 14] = [
     "pickup_clears",
 ];
 
+#[allow(dead_code)] // the counters table's vocabulary, checked by its tests; read by the modes still to come
 /// More rules that only document behaviour.
 pub const NOTES: [&str; 5] = ["carried_unseen", "new_phrase", "reach", "revive", "bypass"];
 
@@ -56,6 +60,7 @@ pub fn value(power: &str, answer: &str, rule: &str, default: f32) -> f32 {
         .map_or(default, |c| c.value)
 }
 
+#[allow(dead_code)] // the counters table's vocabulary, checked by its tests; read by the modes still to come
 /// The answers to a power (for the help screens).
 pub fn answers(power: &str) -> Vec<&'static Counter> {
     table().iter().filter(|c| c.power.eq_ignore_ascii_case(power)).collect()

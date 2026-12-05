@@ -3678,7 +3678,6 @@ pub fn npc_system(
             .map(|(n, d, ..)| crate::living::StaffBody {
                 blocker: n.blocker,
                 pos: d.body.location,
-                knocked_out: n.knocked_out,
                 killer: if n.killer_bind.eq_ignore_ascii_case("JCDenton") {
                     Some(me_id)
                 } else {

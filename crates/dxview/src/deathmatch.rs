@@ -114,6 +114,7 @@ pub enum ClassicGame {
 }
 
 impl ClassicGame {
+    #[allow(dead_code)] // for the Classic match-type picker
     pub const ALL: [ClassicGame; 4] = [ClassicGame::Deathmatch, ClassicGame::BasicTeam, ClassicGame::AdvancedTeam, ClassicGame::CustomTeam];
     pub fn class(self) -> &'static str {
         crate::classicmp::GAME_CLASSES[self as usize]
@@ -270,6 +271,7 @@ impl DmRules {
             _ => "dm",
         }
     }
+    #[allow(dead_code)] // for the scoreboard heading
     /// The match's name ("Advanced Team Deathmatch").
     pub fn title(&self) -> &'static str {
         if self.classic() {
@@ -503,6 +505,7 @@ pub struct Hit {
     pub legs: f32,
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 /// One multiplayer map's data (data/deathmatch.ron `maps`). Everything after `keep` is per mode: a part applies when
 /// its `modes` list is empty or holds the match's mode_key() ("dm", "tdm", "cdm", "cbasic", "cadv", "ctdm"; later
 /// modes add theirs) or its family ("classic" / "modern").
@@ -575,6 +578,7 @@ pub struct LockdownSpec {
     pub cooldown: Option<f32>,
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 #[derive(Deserialize, Clone, Debug)]
 pub struct SpawnSet {
     pub name: String,
@@ -594,6 +598,7 @@ pub struct SpawnSpot {
     pub team: Option<u8>,
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 #[derive(Deserialize, Clone, Debug)]
 pub struct AreaBlock {
     pub name: String,
@@ -604,6 +609,7 @@ pub struct AreaBlock {
     pub height: f32,
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 #[derive(Deserialize, Clone, Debug)]
 pub struct ObjectiveSpot {
     pub name: String,
@@ -622,6 +628,7 @@ fn default_objective_radius() -> f32 {
     160.0
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 #[derive(Deserialize, Clone, Debug)]
 pub struct LootTable {
     pub name: String,
@@ -637,6 +644,7 @@ pub struct LootTable {
     pub picks: u32,
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 #[derive(Deserialize, Clone, Debug)]
 pub struct CodeSpot {
     pub name: String,
@@ -652,6 +660,7 @@ fn default_digits() -> u8 {
     4
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 /// Every mode key a map part may name.
 pub const MODE_KEYS: [&str; 8] = ["dm", "tdm", "cdm", "cbasic", "cadv", "ctdm", "classic", "modern"];
 
@@ -686,22 +695,26 @@ pub fn match_starts(file: &str) -> Option<Vec<Start>> {
     )
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 /// The match's blockers, objectives and loot tables on this map.
 pub fn match_blockers(file: &str) -> Vec<&'static AreaBlock> {
     let Some(r) = rules() else { return Vec::new() };
     map_entry(file).map(|m| m.blockers.iter().filter(|b| part_applies(&b.modes, r.mode_key(), r.family)).collect()).unwrap_or_default()
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 pub fn match_objectives(file: &str) -> Vec<&'static ObjectiveSpot> {
     let Some(r) = rules() else { return Vec::new() };
     map_entry(file).map(|m| m.objectives.iter().filter(|b| part_applies(&b.modes, r.mode_key(), r.family)).collect()).unwrap_or_default()
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 pub fn match_loot(file: &str) -> Vec<&'static LootTable> {
     let Some(r) = rules() else { return Vec::new() };
     map_entry(file).map(|m| m.loot.iter().filter(|b| part_applies(&b.modes, r.mode_key(), r.family)).collect()).unwrap_or_default()
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 /// The match's codes on this map, made from `seed` (the host picks the seed and sends it): (code spot, digits).
 pub fn match_codes(file: &str, seed: u64) -> Vec<(String, String)> {
     let Some(r) = rules() else { return Vec::new() };
@@ -726,6 +739,7 @@ pub fn match_codes(file: &str, seed: u64) -> Vec<(String, String)> {
         .collect()
 }
 
+#[allow(dead_code)] // map data for match modes not built yet (MULTIPLAYER_ROADMAP.md)
 /// The match's loot: (table, spot index into actors then points, class), drawn from `seed`.
 pub fn roll_loot(t: &LootTable, seed: u64) -> Vec<(usize, String)> {
     let spots = t.actors.len() + t.points.len();

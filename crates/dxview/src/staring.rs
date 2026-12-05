@@ -177,7 +177,6 @@ struct Spot {
 
 #[derive(Default)]
 struct State {
-    built: bool,
     turrets: Vec<Turret>,
     spots: Vec<Spot>,
     /// Mover index -> turret.
@@ -309,7 +308,7 @@ pub fn fire_tag(tag: &str) {
 }
 
 fn build(lvl: &dx_level::Level) -> State {
-    let mut st = State { built: true, rand: 0x5eed_1234, ..Default::default() };
+    let mut st = State { rand: 0x5eed_1234, ..Default::default() };
     for (mi, m) in lvl.movers.iter().enumerate() {
         let a = &lvl.actors[m.actor];
         if !crate::classtree::is_a(&a.class, "StaringMover") {

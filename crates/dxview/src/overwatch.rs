@@ -283,6 +283,7 @@ static MY_POS: Mutex<DVec3> = Mutex::new(DVec3::ZERO);
 
 // ------------------------------------------------------------------------------------------------ console
 
+#[allow(dead_code)] // the id tells the nodes apart when debugging
 #[derive(Component)]
 pub struct OwNode(u8);
 #[derive(Component)]
@@ -549,7 +550,7 @@ pub fn overwatch_system(
     let k = d / sf;
     let origin = Vec2::new((win.width() - W as f32 * k) / 2.0, (win.height() - H as f32 * k) / 2.0);
     let mouse = win.cursor_position().map(|p| (p - origin) / k).map(|p| (p.x as i32, p.y as i32));
-    let cams = crate::security::control::cameras(&sec, lvl);
+    let cams = crate::security::control::cameras(&sec);
     let pages = cams.len().div_ceil(4).max(1);
     ui.page = ui.page.min(pages - 1);
     let turrets = crate::security::control::turrets(&sec);

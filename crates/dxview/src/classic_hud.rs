@@ -2610,7 +2610,7 @@ fn draw_radish(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas,
     } else {
         format!("x{lives}")
     };
-    let mut line = |c: &mut Canvas, y: i32, h: i32, t: &str| {
+    let line = |c: &mut Canvas, y: i32, h: i32, t: &str| {
         c.text(&f, 74 + 2, y + 2, 128, h, HAlign::Left, VAlign::Center, [0, 0, 0], t);
         c.text(&f, 74, y, 128, h, HAlign::Left, VAlign::Center, [255, 255, 255], t);
     };
@@ -2682,7 +2682,7 @@ fn draw_invader(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas
 fn draw_radish_weapon(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas) {
     let Some((name, amount)) = crate::radish::weapon_shown() else { return };
     let Some(f) = hud.font(assets, "FontMenuExtraLarge") else { return };
-    let mut line = |c: &mut Canvas, y: i32, t: &str| {
+    let line = |c: &mut Canvas, y: i32, t: &str| {
         let tw = f.width(t);
         c.text(&f, (c.w - tw) / 2, y, tw + 2, f.height, HAlign::Left, VAlign::Top, [255, 0, 0], t);
     };

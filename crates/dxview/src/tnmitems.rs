@@ -96,10 +96,6 @@ pub fn set_running(mask: bool, double: bool, skates: bool, ph: &mut crate::ai::P
     }
 }
 
-pub fn reset_level() {
-    // (Charged pickups travel with the player: nothing to clear per map.)
-}
-
 /// What using one of the mod's own pickups did.
 pub enum Used {
     /// Not one of ours.

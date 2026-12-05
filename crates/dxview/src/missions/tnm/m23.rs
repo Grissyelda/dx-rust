@@ -617,7 +617,6 @@ pub(super) fn event(c: &mut Ctx, f: &str) -> bool {
                 crate::warpzone::relink(&e, ["Room1", "Room2", "Room3", "None"][k]);
             }
         }
-        "ReverseMusic" | "UnReverseMusic" => {}
         "SpawnMirrorTresk1" => c.enter_tag("Tresk1"),
         "SpawnMirrorTresk2" => c.enter_tag("Tresk2"),
         "SpawnMirrorTresk3" => c.enter_tag("Tresk3"),

@@ -59,6 +59,7 @@ pub fn backgrounded() -> bool {
 /// Android: the activity is stopped (not on screen), whether or not its window went away.
 static STOPPED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+#[cfg_attr(not(target_os = "android"), allow(dead_code))] // called from android.rs
 pub fn set_stopped(on: bool) {
     STOPPED.store(on, std::sync::atomic::Ordering::Relaxed);
 }

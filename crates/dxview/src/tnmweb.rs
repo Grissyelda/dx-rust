@@ -49,7 +49,6 @@ pub struct Page {
 
 #[derive(Default, Clone)]
 struct Win {
-    class: String,
     x: i32,
     y: i32,
     w: i32,
@@ -63,7 +62,6 @@ struct Win {
     link: Option<String>,
     hidden: bool,
     is_link: bool,
-    is_text: bool,
 }
 
 const SELF: u32 = 0;
@@ -114,10 +112,8 @@ impl Builder<'_> {
         let l = class.rsplit('.').next().unwrap_or(class).to_ascii_lowercase();
         let is_link = l.contains("hyperlink") || l.contains("button");
         self.wins.push(Win {
-            class: l.clone(),
             font: if is_link { "FontMenuSmall".into() } else { "FontMenuSmall".into() },
             is_link,
-            is_text: l.contains("text"),
             ..Default::default()
         });
         V::Obj(self.wins.len() as u32 - 1)
@@ -444,7 +440,7 @@ pub fn load_page(assets: &mut RuntimeAssets, class: &str, flags: &dyn Fn(&str) -
         _ => String::new(),
     };
     let mut wins = vec![Win::default(); FIRST as usize];
-    wins[0] = Win { class: class.to_ascii_lowercase(), w: PAGE_W, h: 800, font: "FontMenuSmall".into(), ..Default::default() };
+    wins[0] = Win { w: PAGE_W, h: 800, font: "FontMenuSmall".into(), ..Default::default() };
     let mut b = Builder {
         assets,
         funcs,
@@ -509,7 +505,6 @@ pub struct Browser {
     fonts: HashMap<String, Option<UiFont>>,
     tex: HashMap<String, Option<String>>,
     hover: Option<String>,
-    title: String,
     pub client: (i32, i32),
     /// A page asked for (a link, back or forward): loaded on the next tick.
     want: Option<(String, u8)>,
@@ -635,10 +630,6 @@ impl Browser {
             Some(Value::Int(v)) => *v,
             _ => dflt,
         };
-        let title = match find(&d, "Title") {
-            Some(Value::Str(s)) => s.clone(),
-            _ => String::new(),
-        };
         let page = load_page(assets, &class, &game_flag, mission, &location).unwrap_or_default();
         let mut b = Browser {
             page,
@@ -648,7 +639,6 @@ impl Browser {
             fonts: HashMap::new(),
             tex: HashMap::new(),
             hover: None,
-            title,
             client: (int("ClientWidth", VIEW.0 * 2 + VIEW.2).max(VIEW.0 + VIEW.2 + 4), int("ClientHeight", VIEW.1 + VIEW.3 + 8).max(VIEW.1 + VIEW.3 + 4)),
             want: None,
             drag: false,
@@ -739,10 +729,6 @@ impl Browser {
         } else {
             format!(" - Narcissus: {}", self.page.url)
         }
-    }
-
-    pub fn window_title(&self) -> String {
-        self.title.clone()
     }
 
     fn max_scroll(&self) -> i32 {

@@ -80,6 +80,7 @@ pub struct Spawned {
     pub count: usize,
 }
 
+#[allow(dead_code)] // the player id the body stands for
 /// Marks a player's body (multiplayer).
 #[derive(Component)]
 pub struct NetBody(pub u8);

@@ -20,6 +20,7 @@
 use crate::deathmatch::{self, Family};
 use bevy::math::DVec3;
 
+#[allow(dead_code)] // family / blocked / mp_regions: for the mode picker and host checks
 pub trait MatchMode: Sync {
     fn family(&self) -> Family;
     /// What keeps this mode from being hosted here (a mod it needs), if anything.
@@ -64,6 +65,7 @@ pub fn current() -> &'static dyn MatchMode {
     }
 }
 
+#[allow(dead_code)] // for the mode picker
 /// A family's mode.
 pub fn of(f: Family) -> &'static dyn MatchMode {
     match f {

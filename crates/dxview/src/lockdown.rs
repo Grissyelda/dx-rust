@@ -28,7 +28,6 @@ struct State {
     gen: u64,
     /// Host: sectors to seal / open now.
     start: Vec<u8>,
-    stop: Vec<u8>,
     /// Host: doors forced with a multitool.
     forced: Vec<u16>,
     /// Hazard spots per sector, worked out once per map (and the water zones of a "shock").
