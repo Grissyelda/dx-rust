@@ -2515,6 +2515,7 @@ fn light_view_model(h: &mut Held, meshes: &mut Assets<Mesh>, level: &dx_level::L
 /// A hand-to-hand blow at the HandToHandAttack notify (TraceFire along the view out to MaxRange): birds, the level
 /// (breakable movers only get marked), decorations and pawns (GMDX Piercing against bots and security), the hit
 /// sounds by what it met; and the Melee Sweeps An Arc enhancement.
+// uc: DeusExWeapon.HandToHandAttack (TraceFire with perfect accuracy at the notify)
 fn melee_blow(stats: &WeaponStats, cx: &mut ShotCx, eye: DVec3, fw: DVec3, dmg_type: Option<&'static str>) {
     // The Nameless Mod's fists: the glove worn sets the blow (trestkon.rs), and a punch presses a button.
     let fist = stats.class.eq_ignore_ascii_case("WeaponFists") && crate::trestkon::active() && dmg_type.is_none();
@@ -2646,6 +2647,12 @@ fn legendary_hit(stats: &WeaponStats, cx: &mut ShotCx, b: usize, dmg: f32, dmg_t
 
 /// DeusExWeapon.Tick lock-on (bCanTrack) for what's in the sights (blocker, range, a living pawn): the lock state,
 /// its beeps / held tone, and the HUD line (LockText) with its colour.
+// uc: DeusExWeapon.Tick (lock-on)
+// uc: DeusExWeapon.SetLockMode
+// Spec (our words): with a living pawn in the sights and within MaxRange the lock timer counts up to
+// max(LockTime + 3 x skill value, 0) and locks; anything else (no target, not a pawn, out of range) counts it down.
+// A lock drops when the sights move to another pawn. The original's grace period after losing the target
+// (MaintainLockTimer) is only used in network games; single player drops the lock at once, as here.
 fn lock_on(h: &mut Held, target: Option<(usize, f64, bool)>, dt: f32) -> (String, Color) {
     match target {
         None => {
@@ -3865,6 +3872,27 @@ fn reload_or_fire(
     } else if h.state == WState::Idle
         && locked
         && pulled
+        && !crate::tnmmode::active()
+        && matches!(h.stats.enviro, 1 | 3 | 5)
+        && crate::actors::water_at(cx.level, cx.player.body.location).is_some()
+    {
+        // uc: DeusExWeapon.Fire (EnviroEffective)
+        // Spec (our words): a weapon that only works in air or vacuum (EnviroEffective Air / Vacuum / AirVacuum: the
+        // pistol, flamethrower, GEP gun and plasma rifle) doesn't fire in a water zone; it clicks dry (melee doesn't).
+        thread_local!(static LAST: std::cell::Cell<f64> = const { std::cell::Cell::new(-1.0) });
+        static T0: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        let now = T0.get_or_init(std::time::Instant::now).elapsed().as_secs_f64();
+        if now - LAST.get() > 0.3 {
+            LAST.set(now);
+            if !h.stats.hand_to_hand {
+                if let Some(s) = &h.stats.snd.misc[0] {
+                    crate::sound::play_player(s, h.stats.snd.volume * 2.0, 1024.0);
+                }
+            }
+        }
+    } else if h.state == WState::Idle
+        && locked
+        && pulled
         && crate::tnmmode::active()
         && crate::tnmweapon::needs_air(h.stats.enviro)
         && crate::zones::no_oxygen(cx.level, cx.player.body.location)
@@ -4002,6 +4030,8 @@ fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<&mut Muzzle
         cx.noises.0.push(n);
         cx.noises.0.push(loud);
     }
+    // uc: DeusExWeapon.PlaySelectiveFiring
+    // (deviation: the assault rifle plays Shoot for a 20mm grenade too; the original skips the animation for that ammo)
     // PlaySelectiveFiring: Shoot, or one of Attack/Attack2/Attack3 at random for hand-to-hand.
     *cx.seed = cx
         .seed
@@ -4020,6 +4050,9 @@ fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<&mut Muzzle
         .unwrap_or(h.clip.clone());
 }
 
+// uc: DeusExWeapon.Fire
+// Spec (our words): a loaded shot uses a round (a thrown melee weapon uses one of itself), shakes the view by
+// ShakeMag x (accuracy + 1) and ShakeVert x accuracy for ShakeTime, then traces or launches; an empty clip clicks.
 /// DeusExWeapon.Fire, the shot: the view shake, ammo used per throw, then a grenade thrown or placed
 /// (NearWallCheck), projectiles launched (ProjectileFire), a melee swing begun, or TraceFire from the eye.
 fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim) {

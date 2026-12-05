@@ -22,6 +22,8 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Enemy rate of fire**: an enemy's time between shots grows with how poor a shot it is (the weapon's shot time x
   (2 x the enemy's accuracy rating + 1)), as in the original. Most enemies now fire a little more slowly than before;
   sharpshooters are unchanged.
+- **Guns underwater**: the pistol, flamethrower, GEP gun and plasma rifle only work in air, as in the original: under
+  water they click dry. The assault rifle, crossbow and melee weapons still work.
 - **Long shots**: past a gun's accurate range the original lowers the hit point a little (its stand-in for bullet
   drop), which changes which body part a long shot hits. Your shots now do the same.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
