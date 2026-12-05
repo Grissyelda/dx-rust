@@ -2288,6 +2288,18 @@ pub fn penetrate(level: &dx_level::Level, rts: &[crate::movers::MoverRt], at: DV
 }
 
 /// Distance-scaled spread like DeusExWeapon.TraceFire: the end point is jittered by accuracy * 1000 units.
+/// TraceFire's range drop (see trace_fire): the hit point lowered by 0.5 x alpha^2 x the shooter's foot height
+/// between AccurateRange (alpha 0) and MaxRange (alpha 1).
+pub fn range_drop(stats: &WeaponStats, at: DVec3, shooter: DVec3, shooter_height: f64) -> DVec3 {
+    let dist = (at - shooter).length();
+    let (near, far) = (stats.accurate_range as f64, stats.max_range as f64);
+    if dist > near && dist <= far && far > near {
+        let alpha = (dist - near) / (far - near);
+        return at + DVec3::Z * (0.5 * alpha * alpha * (shooter.z - shooter_height));
+    }
+    at
+}
+
 // Spec (our words, TraceFire): the end point is the aim direction at max(1024, MaxRange) plus a random offset of up
 // to +-500 x accuracy units along the view's right and up axes, so the same accuracy is a tighter angle for a
 // longer-ranged gun.
@@ -2788,13 +2800,7 @@ fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f64, scoped:
         // shooter's foot height in world Z, alpha going 0..1 across that band. It's the original's stand-in for
         // bullet drop, and it does depend on where in the map you stand (as in the original); it decides which body
         // part a long shot hits.
-        let mut at = at;
-        let dist = (at - cx.player_at).length();
-        let (near, far) = (stats.accurate_range as f64, stats.max_range as f64);
-        if dist > near && dist <= far && far > near {
-            let alpha = (dist - near) / (far - near);
-            at.z += 0.5 * alpha * alpha * (cx.player_at.z - cx.player_height);
-        }
+        let at = range_drop(stats, at, cx.player_at, cx.player_height);
         if stats.penetrating && !robot {
             cx.blood.push((at - dir, dir));
         }

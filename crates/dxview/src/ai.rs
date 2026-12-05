@@ -7869,7 +7869,8 @@ fn trace_shot(npc: &Npc, w: &crate::weapons::WeaponStats, cx: &mut ActCx, dir: D
         if cx.walk_test.is_some() {
             println!("AI {} hit player for {dmg:.1}", lvl.actors[npc.actor].name);
         }
-        let at = my_eye + (end - my_eye) * p.fraction;
+        // uc: DeusExWeapon.TraceFire (range drop, NPC shooters)
+        let at = crate::weapons::range_drop(w, my_eye + (end - my_eye) * p.fraction, me.center, me.height);
         if let Some(snd) = w.snd.misc[0].as_ref().filter(|_| w.hand_to_hand) {
             crate::sound::play(snd, me.center, 1.0, 1024.0, 1.0);
         }
@@ -7882,9 +7883,10 @@ fn trace_shot(npc: &Npc, w: &crate::weapons::WeaponStats, cx: &mut ActCx, dir: D
     if wh.fraction >= 1.0 {
         return;
     }
-    let at = my_eye + dir * range * wh.fraction;
     let props = wh.actor.map(|b| &lvl.actors[blockers.list[b].actor].props);
     let pawn = props.is_some_and(|p| find(p, "GroundSpeed").is_some());
+    let at = my_eye + dir * range * wh.fraction;
+    let at = if pawn { crate::weapons::range_drop(w, at, me.center, me.height) } else { at };
     let robot = props.is_some_and(|p| find(p, "EMPHitPoints").is_some());
     if w.hand_to_hand {
         // Hit sounds: flesh, wall, object.
