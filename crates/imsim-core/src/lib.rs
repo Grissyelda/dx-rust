@@ -5,6 +5,7 @@
 
 pub mod alliance;
 pub mod augs;
+pub mod ballistic;
 pub mod body;
 pub mod flags;
 pub mod heat;

@@ -7798,7 +7798,15 @@ fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::WeaponStats
         Some(p) if f.classic && !w.instant => p,
         _ => f.target_pos + DVec3::new(0.0, 0.0, 10.0),
     };
-    let fwd = (aim_at - cx.my_eye).normalize_or_zero();
+    let mut fwd = (aim_at - cx.my_eye).normalize_or_zero();
+    if w.thrown() {
+        // ai_can_shoot's point for a throw is already the floor spot.
+        let floor = match f.clear {
+            Some(p) => p,
+            None => f.target_pos - DVec3::new(0.0, 0.0, 30.0),
+        };
+        fwd = throw_dir(cx, w, cx.my_eye, floor);
+    }
     let player_mod = match npc.target {
         Some(Target::Player) => crate::smartai::accuracy_mod(cx.player.body.velocity, cx.player.body.physics == Physics::Falling, &w.kind),
         _ => 0.0,
@@ -8079,11 +8087,80 @@ fn ai_can_shoot(npc: &Npc, cx: &ActCx, lead: bool, discount_min: bool) -> Option
     let safe = if w.instant {
         ai_safe_to_shoot(npc, cx, start, end, DVec3::ZERO, true)
     } else {
-        let p = w.proj.unwrap_or(crate::weapons::ProjInfo { blast_radius: 0.0, accurate: 0.0, max: 0.0, radius: 0.0, height: 0.0, thrown, damage_type: "None" });
-        let ext = DVec3::new(p.radius as f64, p.radius as f64, p.height as f64) * 3.0;
-        ai_safe_to_shoot(npc, cx, start, end, ext, false)
+        let p = w.proj.unwrap_or(crate::weapons::ProjInfo { blast_radius: 0.0, accurate: 0.0, max: 0.0, radius: 0.0, height: 0.0, thrown, damage_type: "None", elasticity: 0.0, bounces: false });
+        if thrown {
+            // A throw: judged by where its arc comes down (AISafeToThrow, at AICanShoot's 0.025 accuracy).
+            safe_throw(cx, w, start, end, 0.025).is_some()
+        } else {
+            let ext = DVec3::new(p.radius as f64, p.radius as f64, p.height as f64) * 3.0;
+            ai_safe_to_shoot(npc, cx, start, end, ext, false)
+        }
     };
     safe.then_some(end)
+}
+
+/// A safe arc for a throw at `target` from `start` (AISafeToThrow): of the flat and the lobbed launch that reach it,
+/// the one that comes down first, else the other, must settle within the grenade's blast radius of the target with a
+/// clear line from there to the target, and not within half that radius of the thrower unless a wall is between
+/// them. `accuracy` is the trace's step in seconds. Returns the launch direction.
+/// uc: ScriptedPawn.AISafeToThrow
+fn safe_throw(cx: &ActCx, w: &crate::weapons::WeaponStats, start: DVec3, target: DVec3, accuracy: f64) -> Option<DVec3> {
+    let p = w.proj?;
+    let speed = w.projectile_speed as f64;
+    if speed <= 0.0 {
+        return None;
+    }
+    let (flat, lob) = imsim_core::ballistic::throw_angles(start, target, speed, GRAVITY)?;
+    let yaw_dir = DVec3::new(target.x - start.x, target.y - start.y, 0.0).normalize_or_zero();
+    let spec = imsim_core::ballistic::Throw {
+        extent: DVec3::new(p.radius as f64, p.radius as f64, p.height as f64),
+        max_time: 5.0,
+        elasticity: p.elasticity as f64,
+        bounces: p.bounces,
+        landing_speed: 60.0,
+        step: accuracy.max(0.01),
+        gravity: GRAVITY,
+        terminal_velocity: 2500.0,
+    };
+    let world: &dyn imsim_core::movement::CollisionWorld = cx.world;
+    let mut arcs: Vec<(f64, DVec3, DVec3)> = [flat, lob]
+        .into_iter()
+        .filter_map(|pitch| {
+            let dir = yaw_dir * pitch.cos() + DVec3::Z * pitch.sin();
+            imsim_core::ballistic::trace_throw(world, start, dir * speed, &spec).map(|(at, t)| (t, at, dir))
+        })
+        .collect();
+    arcs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let blast = p.blast_radius as f64;
+    let me = cx.me.center;
+    let clear = |a: DVec3, b: DVec3| !cx.lvl.collision.trace(a, b, DVec3::ZERO).blocked();
+    arcs.into_iter()
+        .find(|&(_, at, _)| {
+            (at - target).length() <= blast && clear(target, at) && ((at - me).length() > blast * 0.5 || !clear(me, at))
+        })
+        .map(|(_, _, dir)| dir)
+}
+
+/// The world's gravity (ZoneGravity.Z, 950 down) for throws.
+const GRAVITY: f64 = 950.0;
+
+/// AdjustAim for a thrown weapon: the target's floor spot (where it will be in 1.5 s when leading) and two random
+/// spots round it at 1.2x the thrower's radius are tried in turn; the first with a safe arc gives the launch
+/// direction, else it's thrown straight at the floor spot.
+/// uc: ScriptedPawn.AdjustAim
+fn throw_dir(cx: &ActCx, w: &crate::weapons::WeaponStats, start: DVec3, floor: DVec3) -> DVec3 {
+    for i in 0..3 {
+        let spot = if i == 0 {
+            floor
+        } else {
+            let a = crate::sound::frand() as f64 * std::f64::consts::TAU;
+            floor + DVec3::new(a.cos(), a.sin(), 0.0) * cx.me.radius * 1.2
+        };
+        if let Some(dir) = safe_throw(cx, w, start, spot, 0.025) {
+            return dir;
+        }
+    }
+    (floor - start).normalize_or_zero()
 }
 
 /// One traced slug (TraceFire / TraceHitSpawner): what it meets first - a carried crate held as cover, the player,

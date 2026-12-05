@@ -36,6 +36,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Choosing who to fight**: in a fight, enemies weigh up their targets every 5 seconds and when they lose sight of
   one: whoever is sounding an alarm, attacking them or armed comes first, then whoever is nearest. An enemy that
   loses you now turns on another foe in plain view before going to search.
+- **Enemy grenade throws** follow the original's check: an enemy works out the flat and the lobbed arc that reach
+  your feet (or a spot beside you), follows each one's bounces, and throws only along one that comes to rest near
+  you and not at its own feet. Before, a thrown grenade flew straight at the floor spot.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 

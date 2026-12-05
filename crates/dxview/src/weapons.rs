@@ -143,6 +143,9 @@ pub struct ProjInfo {
     pub thrown: bool,
     /// The projectile class's DamageType (WeaponDamageType for projectile weapons).
     pub damage_type: &'static str,
+    /// Elasticity and bBounce (how a thrown one bounces, for the AI's throw check).
+    pub elasticity: f32,
+    pub bounces: bool,
 }
 
 /// Mods fitted to one of the player's weapons (DeusExWeapon.Mod* travel vars), applied whenever it's drawn.
@@ -358,6 +361,8 @@ impl WeaponStats {
                 Some(Value::Name(n)) | Some(Value::Str(n)) => crate::util::intern(n),
                 _ => "None",
             },
+            elasticity: fp(&d, "Elasticity", 0.0),
+            bounces: matches!(d.iter().find(|x| x.name == "bBounce").map(|x| &x.value), Some(Value::Bool(true))),
         });
     }
 
