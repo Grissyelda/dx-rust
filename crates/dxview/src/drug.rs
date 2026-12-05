@@ -167,6 +167,7 @@ pub fn scope_sway_system(
     if st.3 == 0 {
         st.3 = 0x5C0_9E;
     }
+    // uc: DeusExWeapon.Tick (recoil)
     // Recoil (DeusExWeapon.Tick): while the Shoot animation plays the view kicks up by (4096..8192) x recoil and
     // sideways by +-2048 x recoil per second; recoil = recoilStrength + skill x 2.
     if let Some(h) = weapons.held.as_ref() {
