@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Fixed: crash switching from Modern to Classic** in Settings > Enhancements (or with Tab when Reflections or
+  Upscaling were on): the reflection and upscaling passes now follow the image format when HDR turns off.
+- **Fixed: macOS crash on Play** (GitHub #76): the render schedule keeps Bevy's own executor on macOS, where the
+  Metal surface must be set up on the main thread.
+
 Classic parity, physics (read against the original engine's own code; see docs/parity.md):
 - **Walking floors are 0.7, not 0.7071**: the engine calls a slope walkable from a normal Z of 0.7 everywhere. A few
   steep ramps that stopped you now let you walk up them, as in the original.

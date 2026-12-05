@@ -254,7 +254,7 @@ mod render {
         },
         renderer::{RenderContext, ViewQuery},
         texture::GpuImage,
-        view::{ExtractedView, ViewTarget},
+        view::ViewTarget,
     };
     use std::collections::HashMap;
 
@@ -266,7 +266,7 @@ mod render {
     }
 
     #[derive(Component)]
-    pub struct EasuPipelineId(CachedRenderPipelineId);
+    pub struct EasuPipelineId(CachedRenderPipelineId, TextureFormat);
 
     pub fn init_pipeline(mut commands: Commands, fullscreen: Res<FullscreenShader>) {
         let layout = BindGroupLayoutDescriptor::new(
@@ -280,10 +280,11 @@ mod render {
         mut commands: Commands,
         cache: Res<PipelineCache>,
         mut pipe: ResMut<EasuPipeline>,
-        views: Query<(Entity, &ExtractedView), With<UpscaleSource>>,
+        views: Query<(Entity, &ViewTarget), With<UpscaleSource>>,
     ) {
-        for (e, view) in &views {
-            let fmt = view.target_format;
+        for (e, target) in &views {
+            // It writes the camera's main image, whose format follows HDR (switched with Classic / Modern).
+            let fmt = target.main_texture_format();
             let id = if let Some(id) = pipe.ids.get(&fmt) {
                 *id
             } else {
@@ -303,7 +304,7 @@ mod render {
                 pipe.ids.insert(fmt, id);
                 id
             };
-            commands.entity(e).insert(EasuPipelineId(id));
+            commands.entity(e).insert(EasuPipelineId(id, fmt));
         }
     }
 
@@ -315,6 +316,10 @@ mod render {
         mut ctx: RenderContext,
     ) {
         let (target, src, id) = view.into_inner();
+        // Made for the other image format (HDR switched this frame): next frame.
+        if target.main_texture_format() != id.1 {
+            return;
+        }
         let Some(pipeline) = cache.get_render_pipeline(id.0) else { return };
         let Some(img) = images.get(src.0.id()) else { return };
         let bind = ctx.render_device().create_bind_group(

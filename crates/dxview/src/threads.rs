@@ -108,8 +108,9 @@ impl bevy::app::Plugin for RenderSchedulesPlugin {
         // The render world's own Render schedule (prepare, queue, sort) runs in order on the render thread too,
         // instead of handing each system to the worker pool the main world is busy with (their own parallel loops
         // still use it). Measured on a Ryzen 5 3600, Modern: 17.5 -> 16.0 ms a frame. DXVIEW_MT_RENDER=1 = Bevy's
-        // multi-threaded executor.
-        if !env_on!("DXVIEW_MT_RENDER") {
+        // multi-threaded executor. Not on macOS: Metal surface setup there must run on the main thread, which only
+        // Bevy's own executor arranges for this schedule (the single-threaded one aborted at start, GitHub #76).
+        if !cfg!(target_os = "macos") && !env_on!("DXVIEW_MT_RENDER") {
             render.edit_schedule(bevy::render::Render, |s| {
                 s.set_executor(bevy::ecs::schedule::SingleThreadedExecutor::new());
             });

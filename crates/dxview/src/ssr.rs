@@ -133,7 +133,7 @@ mod render {
             TextureSampleType,
         },
         renderer::{RenderContext, RenderDevice, ViewQuery},
-        view::{ExtractedView, Msaa, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
+        view::{Msaa, ViewTarget, ViewUniform, ViewUniformOffset, ViewUniforms},
     };
     use std::collections::HashMap;
 
@@ -149,7 +149,7 @@ mod render {
     }
 
     #[derive(Component)]
-    pub struct SsrPipelineId(CachedRenderPipelineId, bool);
+    pub struct SsrPipelineId(CachedRenderPipelineId, bool, TextureFormat);
 
     pub fn init_pipeline(mut commands: Commands, fullscreen: Res<FullscreenShader>, device: Res<RenderDevice>) {
         let single = BindGroupLayoutDescriptor::new(
@@ -193,10 +193,12 @@ mod render {
         mut commands: Commands,
         cache: Res<PipelineCache>,
         mut pipe: ResMut<SsrPipeline>,
-        views: Query<(Entity, &ExtractedView, Option<&Msaa>), With<SsrSettings>>,
+        views: Query<(Entity, &ViewTarget, Option<&Msaa>), With<SsrSettings>>,
     ) {
-        for (e, view, msaa) in &views {
-            let fmt = view.target_format;
+        for (e, target, msaa) in &views {
+            // The pass writes the camera's main image: HDR (Rgba16Float) or not depends on the look, and changes when
+            // Classic / Modern is switched (the output target's format doesn't follow it).
+            let fmt = target.main_texture_format();
             let ms = msaa.is_some_and(|m| m.samples() > 1);
             if env_on!("DXVIEW_SSRLOG") && LOGGED.load(std::sync::atomic::Ordering::Relaxed) < 3 {
                 println!("SSR prepare: view {e:?} format {fmt:?}");
@@ -220,7 +222,7 @@ mod render {
                 pipe.ids.insert((fmt, ms), id);
                 id
             };
-            commands.entity(e).insert(SsrPipelineId(id, ms));
+            commands.entity(e).insert(SsrPipelineId(id, ms, fmt));
         }
     }
 
@@ -246,6 +248,11 @@ mod render {
         }
         // The pipeline was made for the other sample count (MSAA switched this frame): next frame.
         if msaa.is_some_and(|m| m.samples() > 1) != id.1 {
+            return;
+        }
+        // Or for the other image format (HDR switched with Classic / Modern; prepare ran before the view's image was
+        // remade this frame): next frame.
+        if target.main_texture_format() != id.2 {
             return;
         }
         let Some(pipeline) = cache.get_render_pipeline(id.0) else { return };
