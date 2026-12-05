@@ -125,3 +125,45 @@ DeusEx.DeusExPlayer.CreateLogObject	replaced	consys.rs	Log entries are ConState 
 DeusEx.DeusExPlayer.CreateHistoryObject	replaced	consys.rs	Conversation history is ConState's.
 DeusEx.DeusExPlayer.CreateHistoryEvent	replaced	consys.rs	As CreateHistoryObject.
 DeusEx.DeusExPlayer.CreateDataVaultImageNoteObject	replaced	consys.rs	Image notes are ConState's.
+Engine.Actor.SetPhysics	replaced	fields	Physics is a field our systems set (Character.physics, Body.physics).
+Engine.Actor.SetRotation	replaced	fields	Rotation is a field (yaw / Transform).
+Engine.Actor.SetOwner	replaced	fields	Owners are fields (Projectile.from, item owners).
+Engine.Actor.SetBase	replaced	movers.rs MoverRider, ai.rs Npc.seat	What something stands on or sits in.
+Engine.Actor.SetCollisionSize	replaced	lib.rs crouch, ai.rs seats	Collision sizes change by setting the cylinder (SetBasedPawnSize).
+Engine.Actor.AIStartEvent	replaced	stealth.rs, smartai.rs	AI events are our noise queue.
+Engine.Actor.AIEndEvent	replaced	stealth.rs, smartai.rs	As AIStartEvent.
+Engine.Actor.AIClearEventCallback	replaced	stealth.rs, ai.rs	Listening is done by each pawn's hearing step.
+Engine.Actor.AIClearEvent	not needed		No script calls it.
+Engine.Actor.GetAnimGroup	replaced	dx-level actors.rs AnimMesh	Sequence groups come with the mesh.
+Engine.Actor.IsOverlapping	replaced	triggers.rs, ai.rs	Cylinder overlap tests.
+Engine.Actor.GetMeshTexture	replaced	dx-level actors.rs	Skins are resolved when the mesh is built.
+Engine.Actor.GetBoundingBox	replaced	dx-level movers.rs MoverInfo, frobui.rs	Mover bounds for the frob box and encroachment.
+Engine.Actor.PlayBlendAnim	replaced	actors.rs update_face	The blend channel is lip sync and blinks.
+Engine.Actor.TweenBlendAnim	replaced	actors.rs update_face	As PlayBlendAnim.
+Engine.Actor.AutonomousPhysics	not needed		Network client prediction.
+Engine.Actor.GetSoundDuration	not needed		No script calls it.
+Engine.Actor.InStasis	replaced	critters.rs, ai.rs render_check	Unseen actors pausing.
+Engine.Actor.MoveSmooth	replaced	lib.rs noclip	Only the fly / ghost cheats use it.
+Engine.Pawn.AICanSmell	not needed		No script calls it.
+Engine.Pawn.FindBestInventoryPath	not needed		No script calls it.
+Engine.Pawn.FindRandomDest	not needed		No script calls it.
+Engine.Pawn.PickWallAdjust	not needed		No script calls it (only named in a comment).
+Engine.Pawn.StopWaiting	replaced	movers.rs MoverRt.waiting_pawn, ai.rs door wait	A door at rest lets the waiting pawn go on.
+Engine.Pawn.StrafeTo	replaced	ai.rs door wait	Backing out of a door's swing.
+DeusEx.DeusExPlayer.SetBoolFlagFromString	not needed		No script calls it.
+DeusEx.DeusExPlayer.ConBindEvents	replaced	consys.rs	Conversation events are bound by BindName when a conversation starts.
+DeusEx.ScriptedPawn.ConBindEvents	replaced	consys.rs	As DeusExPlayer.ConBindEvents.
+DeusEx.DeusExDecoration.ConBindEvents	replaced	consys.rs	As DeusExPlayer.ConBindEvents.
+# Engine internals (C++ only, no script name).
+Engine.Actor.performPhysics	replaced	movement.rs Character::tick, body.rs Body::tick	Each system ticks its own physics mode.
+Engine.Pawn.performPhysics	replaced	movement.rs Character::tick	As Actor.performPhysics.
+Engine.Actor.physMovingBrush	replaced	movers.rs	Mover keyframe movement.
+Engine.Actor.physTrailer	replaced	particles.rs, effects.rs	Things that follow another actor are moved with it.
+Engine.Actor.physPathing	not needed		No Deus Ex actor uses PHYS_Pathing.
+Engine.Pawn.physSpider	not needed		No Deus Ex pawn uses PHYS_Spider.
+Engine.Pawn.physFlying	replaced	critters.rs, ai.rs	Flying creatures (birds, flying robots) fly on their own rules.
+Engine.Actor.physicsRotation	replaced	interp.rs rotating_system, tnmpower.rs	Rotating actors (PHYS_Rotating, bRotateToDesired).
+Engine.Actor.moveSmooth	replaced	lib.rs noclip	As the MoveSmooth native.
+Engine.Actor.TwoWallAdjust	replaced	movement.rs	Corners stop the move instead of nudging along a second wall (see Pawn.stepUp).
+Engine.Actor.processHitWall	replaced	movement.rs, body.rs, projectiles.rs	Hitting a wall slides or stops in each mover's own step; script HitWall events are our impact code.
+Engine.Pawn.findWaterLine	replaced	swim.rs	Where the water surface is, for leaving the water.

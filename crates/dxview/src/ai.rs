@@ -2325,6 +2325,10 @@ fn eye_of(c: &Cylinder) -> DVec3 {
 
 // native: Pawn.TurnTo
 // native: Pawn.TurnToward
+// native: Pawn.physicsRotation (deviation: yaw only; pawns stay upright, the original also levels pitch within MaxPitch)
+// native: Actor.fixedTurn
+// Spec (our words): each tick a pawn's yaw moves toward the one it wants by at most RotationRate.Yaw x dt, the short
+// way round the circle, and stops exactly on it.
 fn turn_toward(yaw: f64, want: f64, max_step: f64) -> f64 {
     let mut d = (want - yaw) % std::f64::consts::TAU;
     if d > std::f64::consts::PI {

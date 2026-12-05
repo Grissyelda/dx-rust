@@ -372,7 +372,7 @@ def main():
             continue
         key = (r["class"][1:].lower(), r["method"].lower())
         if phys.search(r["method"]) or key in marked:
-            ledger.append(("internal", r["dll"], r["class"][1:], r["method"], status(key, False, "", r["method"]),
+            ledger.append(("internal", r["dll"], r["class"][1:], r["method"], status(key, False, "Engine", r["method"], r["class"][1:]),
                            ";".join(marked.get(key, [])[:3])))
     with open(os.path.join(out, "ledger.tsv"), "w") as fo:
         fo.write("kind\tpackage\tclass\tfunction\tstatus\tported_at\n")

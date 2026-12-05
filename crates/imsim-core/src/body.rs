@@ -23,9 +23,10 @@ pub struct Body {
     pub landed_vz: Option<f64>,
 }
 
-// (Unreal's own literal, not sqrt(1/2): the engine compares against exactly this.)
-#[allow(clippy::approx_constant)]
-const WALKABLE_Z: f64 = 0.7071;
+/// The engine lands things and calls floors walkable from a normal Z of 0.7 (see movement.rs).
+const WALKABLE_Z: f64 = 0.7;
+/// ZoneInfo.ZoneTerminalVelocity's default.
+const TERMINAL_VELOCITY: f64 = 2500.0;
 
 impl Body {
     fn extent(&self) -> DVec3 {
@@ -47,12 +48,24 @@ impl Body {
         self.landed_vz = None;
         match self.physics {
             BodyPhysics::None => return false,
+            // native: Actor.physFalling (decorations)
+            // Spec (our words): as for pawns (movement.rs) without air control: the move uses the midpoint velocity
+            // v0 + 0.5 g dt, an unhindered move leaves with v0 + g dt, speed is held to the zone's terminal velocity,
+            // and a floor with normal Z over 0.7 lands it.
             BodyPhysics::Falling => {
-                self.velocity += gravity * dt;
-                let delta = self.velocity * dt;
+                let v0 = self.velocity;
+                let mid = v0 + gravity * (0.5 * dt);
+                self.velocity = mid;
+                let delta = mid * dt;
                 let h = self.try_move(w, delta);
-                if h.fraction < 1.0 {
-                    if h.normal.z >= WALKABLE_Z {
+                if h.fraction >= 1.0 {
+                    let mut out = mid * 2.0 - v0;
+                    if out.length() > TERMINAL_VELOCITY {
+                        out = out.normalize() * TERMINAL_VELOCITY;
+                    }
+                    self.velocity = out;
+                } else {
+                    if h.normal.z > WALKABLE_Z {
                         // Landed: rest on the floor (Decoration.Landed lays it flat; rotation untouched here).
                         self.landed_vz = Some(self.velocity.z);
                         self.velocity = DVec3::ZERO;
@@ -68,6 +81,7 @@ impl Body {
                     }
                 }
             }
+            // native: Actor.physRolling (deviation: friction is a plain decay by the ground friction and the floor is followed down a step's height; the original's rule also damps by the zone's fluid friction and checks 16 units down)
             BodyPhysics::Rolling => {
                 let k = (ground_friction * dt).min(1.0);
                 self.velocity.x *= 1.0 - k;

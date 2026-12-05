@@ -819,6 +819,15 @@ pub fn projectile_system(
                 }
             }
         }
+        // native: Actor.physProjectile
+        // Spec (our words): a projectile moves in a straight line at its speed; in a water zone it loses
+        // 0.2 x the zone's fluid friction of its speed per second (darts slow down underwater). Gas clouds drift on
+        // their own rule below.
+        if p.cloud.is_none() {
+            if let Some(fric) = crate::actors::water_at(lvl, p.pos) {
+                p.vel *= (1.0 - fric * 0.2 * dt as f64).max(0.0);
+            }
+        }
         let start = p.pos;
         let end = start + p.vel * dt as f64;
         let world = World {
