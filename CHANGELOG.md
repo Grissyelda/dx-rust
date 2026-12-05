@@ -26,6 +26,11 @@ Classic parity, physics (read against the original engine's own code; see docs/p
   water they click dry. The assault rifle, crossbow and melee weapons still work.
 - **Long shots**: past a gun's accurate range the original lowers the hit point a little (its stand-in for bullet
   drop), which changes which body part a long shot hits. Your shots now do the same.
+- **Dancers dance**: people placed with the Dancing order (the Hong Kong clubs and others, 25 in all) play their dance
+  loop and now and then turn on the spot, instead of standing still.
+- **Placed orders**: people a map starts out Attacking, Running To, Going To, Waiting For, Following, Alerting or
+  Seeking now carry those orders out from the start (they used to stand until something set their orders again).
+- **Enemies take fall damage**: a hard landing hurts an enemy's legs and body by the same rule as yours.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 

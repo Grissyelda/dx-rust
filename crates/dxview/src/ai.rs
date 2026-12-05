@@ -646,6 +646,8 @@ pub enum Orders {
     /// Following: keep within 180 of the order actor (the player when untagged) for good, backing off when closer
     /// than 60 for a second.
     Following,
+    /// Dancing: at home, facing the home direction, looping Dance; now and then a full turn in quarter turns.
+    Dancing,
 }
 
 /// A target: the player or another pawn (blocker index).
@@ -1041,6 +1043,14 @@ pub struct Npc {
     pub nightmare: bool,
     /// A scripted state looping one animation and ignoring everything (WorldReq::LoopAnim).
     pub script_loop: Option<&'static str>,
+    /// Placed orders the constructor can't start (they need the order actor or the player): handed to set_orders on
+    /// the first tick, as the original's FollowOrders does at PostBeginPlay.
+    pub pending_orders: Option<(String, String)>,
+    /// Dancing: seconds to the next chance of a turn, and a turn in progress (direction, quarter turns done).
+    pub dance_timer: f32,
+    pub dance_spin: Option<(f64, u8)>,
+    /// A hard landing (speed down, units/s) waiting to become 'fell' damage on the next damage pass.
+    pub fall_speed: Option<f64>,
     /// Died in water: the floating carcass (CarcassType's Mesh3) takes the body's place once it has fallen.
     pub water_carcass: Option<(String, f32)>,
     /// That floating body's entity (taken away with the body when it's picked up).
@@ -1154,6 +1164,8 @@ impl Npc {
                     "following" => Orders::Following,
                     "goingto" => Orders::GoingTo,
                     "waitingfor" => Orders::WaitingFor,
+                    "leaving" => Orders::Patrolling,
+                    "dancing" => Orders::Dancing,
                     _ => Orders::Standing,
                 };
                 self.order_tag = orders_tag.to_string();
@@ -1216,6 +1228,11 @@ impl Npc {
             "sitting" => Orders::Sitting,
             // Placed followers of the player (an OrderTag naming a pawn stays Standing for now).
             "following" if { let t = name_of(p, "OrderTag"); t.is_empty() || t.eq_ignore_ascii_case("None") || t.eq_ignore_ascii_case("JCDenton") || t.eq_ignore_ascii_case("Player") } => Orders::Following,
+            // uc: ScriptedPawn.Leaving.BeginState (Leaving just goes Patrolling)
+            "leaving" => Orders::Patrolling,
+            "dancing" => Orders::Dancing,
+            // (Idle, Paralyzed, Stasis, Shadowing: Standing for now. Attacking, RunningTo, GoingTo, WaitingFor and
+            // Fleeing start on the first tick: pending_orders.)
             _ => Orders::Standing,
         };
         let yaw = yaw_units as f64 / 65536.0 * std::f64::consts::TAU;
@@ -1414,6 +1431,15 @@ impl Npc {
             dominated: false,
             nightmare: false,
             script_loop: None,
+            pending_orders: {
+                let o = name_of(p, "Orders").to_ascii_lowercase();
+                let deferred = matches!(o.as_str(), "attacking" | "fleeing" | "runningto" | "goingto" | "waitingfor" | "alerting" | "seeking")
+                    || (o == "following" && orders == Orders::Standing);
+                deferred.then(|| (o, name_of(p, "OrderTag")))
+            },
+            dance_timer: 5.0,
+            dance_spin: None,
+            fall_speed: None,
             water_carcass: None,
             float_body: None,
             aura: None,
@@ -2604,6 +2630,7 @@ fn do_orders_inner(
         Orders::RunningTo | Orders::GoingTo | Orders::WaitingFor => orders_follow(level, npc, me, dt, player, &p),
         Orders::Following => orders_following(level, npc, me, dt, player, &p),
         Orders::Standing => orders_standing(level, npc, me, dt, &p),
+        Orders::Dancing => orders_dancing(level, npc, me, dt, &p),
         Orders::Wandering if npc.cleaner => orders_cleaner_wander(level, npc, me, dt, &p),
         Orders::Wandering if npc.animal => orders_animal_wander(level, npc, me, &p),
         Orders::Patrolling | Orders::Wandering => orders_patrol(level, npc, me, dt, &p),
@@ -2741,6 +2768,44 @@ fn orders_following(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, 
 
 /// Standing: back to where we were placed, then face the way we were facing.
 /// uc: ScriptedPawn.Standing:MoveToBase, ScriptedPawn.Standing:StartStand, ScriptedPawn.Standing:Stand
+// uc: ScriptedPawn.Dancing.Begin
+// uc: ScriptedPawn.Dancing.MoveToBase
+// uc: ScriptedPawn.Dancing.StartDance
+// uc: ScriptedPawn.Dancing.Dance
+// Spec (our words): go home and face the home direction (as Standing), dance there (PlayDancing: Dance looped at
+// 0.9..1.1 speed, Tread in water); every 5..10 s, half the time, turn all the way round in quarter turns (either way)
+// and end facing home again.
+fn orders_dancing(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
+    let at_home = flat_dist(me, npc.home) <= 48.0 || npc.orders_failed;
+    if !at_home {
+        npc.dance_spin = None;
+        return orders_standing(level, npc, me, dt, p);
+    }
+    npc.route = None;
+    let quarter = std::f64::consts::FRAC_PI_2;
+    match npc.dance_spin {
+        Some((dir, done)) => {
+            let want = npc.home_yaw + dir * quarter * (done as f64 + 1.0);
+            npc.yaw = turn_toward(npc.yaw, want, npc.yaw_rate * dt as f64);
+            let off = (npc.yaw - want + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            if off.abs() < 0.01 {
+                npc.dance_spin = if done >= 3 { None } else { Some((dir, done + 1)) };
+            }
+        }
+        None => {
+            npc.yaw = turn_toward(npc.yaw, npc.home_yaw, npc.yaw_rate * dt as f64);
+            npc.dance_timer -= dt;
+            if npc.dance_timer <= 0.0 {
+                npc.dance_timer = 5.0 + crate::sound::frand() * 5.0;
+                if crate::sound::frand() > 0.5 {
+                    npc.dance_spin = Some((if crate::sound::frand() > 0.5 { 1.0 } else { -1.0 }, 0));
+                }
+            }
+        }
+    }
+    DVec3::ZERO
+}
+
 fn orders_standing(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
     // Go back to where we were placed, then face the way we were facing.
     if flat_dist(me, npc.home) > 48.0 && !npc.orders_failed {
@@ -3739,6 +3804,26 @@ pub fn npc_system(
             continue;
         }
 
+        // uc: ScriptedPawn.FallingState.Landed
+        // Spec (our words): landing faster than 700 units/s (not into water) hurts each leg by 0.14 and the torso by
+        // 0.04 per unit/s over 700, as 'fell' damage the pawn does to itself. The original aims the leg hits at its
+        // location + (-1,0,-1) and (1,0,-1) in world space, so which leg each lands on depends on the facing.
+        if let Some(v) = npc.fall_speed.take() {
+            let at = blockers.list[npc.blocker].center;
+            let over = (v - 700.0) as f32;
+            let list = hits_by.entry(npc.blocker).or_default();
+            for (off, k) in [(DVec3::new(-1.0, 0.0, -1.0), 0.14), (DVec3::new(1.0, 0.0, -1.0), 0.14), (DVec3::new(0.0, 0.0, 1.0), 0.04)] {
+                list.push(crate::damage::PawnHit {
+                    blocker: npc.blocker,
+                    damage: over * k,
+                    damage_type: "fell",
+                    hit_loc: at + off,
+                    attacker: Some(npc.blocker),
+                    attacker_pos: at,
+                    world: true,
+                });
+            }
+        }
         // Damage taken since last frame (shots, prods), and the reaction to it.
         npc.take_hit_timer = (npc.take_hit_timer - dt).max(0.0);
         if let Some(list) = hits_by.remove(&npc.blocker) {
@@ -5419,7 +5504,11 @@ fn tick_body(
             extra: &extra[..],
         };
         for _ in 0..steps {
+            let vz = body.velocity.z;
             body.tick(&world, params, wish, false, dt as f64 / steps as f64);
+            if body.landed_speed.is_some() && vz < -700.0 && crate::actors::water_at(lvl, body.location).is_none() {
+                npc.fall_speed = Some(-vz);
+            }
         }
         npc.rest_at = body.location;
     } else {
@@ -5636,6 +5725,10 @@ fn animate_pawn(
     let (walk_m, run_m) = (npc.walk_anim_mult, npc.run_anim_mult);
     if npc.sitting {
         set_anim(an, level, npc, "SitBreathe", "BreatheLight", 1.0);
+    } else if npc.orders == Orders::Dancing && npc.state == NpcState::Idle && speed < 10.0 {
+        // uc: ScriptedPawn.PlayDancing (Dance at 0.9..1.1 of its speed; each dancer keeps its own)
+        let rate = 0.9 + (npc.actor.wrapping_mul(2654435761) % 1000) as f32 / 5000.0;
+        set_anim(an, level, npc, "Dance", "BreatheLight", rate);
     } else if npc.state == NpcState::Fleeing && npc.cower {
         // PlayCowering.
         set_anim(an, level, npc, "CowerStill", "BreatheLight", 1.0);
@@ -7429,6 +7522,10 @@ fn apply_pawn_orders(
     player_center: DVec3,
     now: f32,
 ) {
+    // uc: ScriptedPawn.FollowOrders (placed orders that need the order actor, on the first tick)
+    if let Some((orders, tag)) = npc.pending_orders.take() {
+        npc.set_orders(lvl, &orders, &tag, player_center, now);
+    }
     let my_tag = actor_tag(&lvl.actors[npc.actor]);
     for o in pawn_orders {
         match o {
