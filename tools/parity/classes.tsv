@@ -170,3 +170,4 @@ Engine.Pawn.findWaterLine	replaced	swim.rs	Where the water surface is, for leavi
 Engine.Pawn.PickTarget	not needed		The player's auto-aim: with the shipped setting (full manual aim) a shot always goes where the view points; its only other use is a warning to the aimed-at pawn that nothing in the game listens to.
 Engine.Pawn.PickAnyTarget	not needed		The second half of the player's auto-aim, never reached with the shipped setting.
 Engine.Pawn.FindStairRotation	not needed		Tilts a keyboard player's view on stairs; the shipped setting has it off.
+Engine.Pawn.EAdjustJump	not needed		Aims an NPC's jump; inherited from Unreal, and Deus Ex NPCs never jump (no jump links in its paths).
