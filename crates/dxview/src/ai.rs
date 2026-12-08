@@ -1059,6 +1059,8 @@ pub struct Npc {
     pub avoid: Avoid,
     /// Wandering: the spot it's walking to (None = pick one).
     pub wander_dest: Option<DVec3>,
+    /// In a conversation last frame (to notice one starting).
+    pub in_con: bool,
     /// Died in water: the floating carcass (CarcassType's Mesh3) takes the body's place once it has fallen.
     pub water_carcass: Option<(String, f32)>,
     /// That floating body's entity (taken away with the body when it's picked up).
@@ -1453,6 +1455,7 @@ impl Npc {
             fall_speed: None,
             avoid: Avoid::default(),
             wander_dest: None,
+            in_con: false,
             water_carcass: None,
             float_body: None,
             aura: None,
@@ -4690,9 +4693,16 @@ fn killswitch_step(
 
 /// Barks, and the conversation's hold on the pawn: who it looks at (if conversing), whether a third-person
 /// conversation holds it, and its lip sync. Returns (con_look, con_hold).
-/// uc: ScriptedPawn.Conversation.Tick, ScriptedPawn.FirstPersonConversation.Tick, ScriptedPawn.LoopBaseConvoAnim
+/// uc: ScriptedPawn.Conversation.Tick, ScriptedPawn.FirstPersonConversation.Tick, ScriptedPawn.LoopBaseConvoAnim, ScriptedPawn.Conversation.BeginState
 fn conversation_face(npc: &mut Npc, an: &mut Animated, dt: f32) -> (Option<Option<DVec3>>, bool) {
     let con_look = crate::consys::conversing(npc.blocker);
+    // Conversation.BeginState (third person only): orders to follow, run to or wait for someone with no one named
+    // (the player) stop: the pawn stands.
+    if con_look.is_some() && !npc.in_con && crate::consys::third_person() && npc.order_tag.is_empty() && matches!(npc.orders, Orders::WaitingFor | Orders::RunningTo | Orders::GoingTo) {
+        npc.orders = Orders::Standing;
+        npc.route = None;
+    }
+    npc.in_con = con_look.is_some();
     let standing = npc.orders == Orders::Standing && npc.route.is_none() && con_look.is_none();
     npc.barks(dt, standing);
     let con_hold = con_look.is_some() && crate::consys::third_person();
@@ -5515,11 +5525,18 @@ fn act_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, con_look: Option<
         }
         NpcState::Idle => {
             if let Some(look) = con_look {
-                // Conversation / FirstPersonConversation: stand still, look at whoever's talking.
+                // Conversation / FirstPersonConversation: stand still, look at whoever's talking - a seated pawn
+                // only within 30 degrees either side of its seat's facing.
                 npc.route = None;
                 if let Some(l) = look {
                     let to = l - me.center;
-                    npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64);
+                    let mut want = to.y.atan2(to.x);
+                    if npc.sitting {
+                        let limit = 30f64.to_radians();
+                        let off = (want - npc.home_yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+                        want = npc.home_yaw + off.clamp(-limit, limit);
+                    }
+                    npc.yaw = turn_toward(npc.yaw, want, npc.yaw_rate * dt as f64);
                 }
             } else {
                 let sees = npc.orders == Orders::WaitingFor

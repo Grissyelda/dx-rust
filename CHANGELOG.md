@@ -58,6 +58,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Wandering** follows the original: a wandering character walks back home first if it has one and strayed, then
   heads for a random reachable spot a few hundred units away (leaning toward home), pauses about six seconds (less
   if restless) and picks again. It used to hop between path points near home with shorter pauses.
+- **Conversations**: a seated character turns toward whoever is talking only as far as its seat allows (about 30
+  degrees either way) instead of swinging its whole body round; a character told to follow you, run to you or wait
+  for you stands still once a cut-scene conversation starts, as in the original.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 
