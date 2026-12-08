@@ -1057,6 +1057,8 @@ pub struct Npc {
     pub fall_speed: Option<f64>,
     /// Walking round something it bumped into (see `steer_round`).
     pub avoid: Avoid,
+    /// Wandering: the spot it's walking to (None = pick one).
+    pub wander_dest: Option<DVec3>,
     /// Died in water: the floating carcass (CarcassType's Mesh3) takes the body's place once it has fallen.
     pub water_carcass: Option<(String, f32)>,
     /// That floating body's entity (taken away with the body when it's picked up).
@@ -1186,6 +1188,7 @@ impl Npc {
                 self.follow_dest = None;
                 self.route = None;
                 self.patrol_dest = None;
+                self.wander_dest = None;
                 self.wander_goal = None;
                 self.pause = 0.0;
                 self.orders_failed = false;
@@ -1449,6 +1452,7 @@ impl Npc {
             dance_spin: None,
             fall_speed: None,
             avoid: Avoid::default(),
+            wander_dest: None,
             water_carcass: None,
             float_body: None,
             aura: None,
@@ -1607,6 +1611,7 @@ impl Npc {
         self.seek_level = 0;
         self.route = None;
         self.patrol_dest = None;
+        self.wander_dest = None;
         self.orders_failed = false;
     }
 
@@ -2815,7 +2820,8 @@ fn do_orders_inner(
         Orders::Dancing => orders_dancing(level, npc, me, dt, &p),
         Orders::Wandering if npc.cleaner => orders_cleaner_wander(level, npc, me, dt, &p),
         Orders::Wandering if npc.animal => orders_animal_wander(level, npc, me, &p),
-        Orders::Patrolling | Orders::Wandering => orders_patrol(level, npc, me, dt, &p),
+        Orders::Wandering => orders_wander(level, npc, me, dt, &p),
+        Orders::Patrolling => orders_patrol(level, npc, me, dt, &p),
     }
 }
 
@@ -3124,8 +3130,8 @@ fn orders_animal_wander(level: &dx_level::Level, npc: &mut Npc, me: DVec3, p: &M
     DVec3::new(d.x, d.y, 0.0).normalize_or_zero()
 }
 
-/// Patrolling (along the PatrolPoint chain) / Wandering (to random path points near home), pausing on arrival.
-/// uc: ScriptedPawn.Patrolling.PickStartPoint, ScriptedPawn.Patrolling.PickDestination, ScriptedPawn.Patrolling:Patrol, ScriptedPawn.Patrolling:Moving, ScriptedPawn.Patrolling:Pausing, ScriptedPawn.Wandering.PickDestination, ScriptedPawn.Wandering:Wander, ScriptedPawn.Wandering:Moving, ScriptedPawn.Wandering:Pausing
+/// Patrolling: along the PatrolPoint chain, pausing where a point says.
+/// uc: ScriptedPawn.Patrolling.PickStartPoint, ScriptedPawn.Patrolling.PickDestination, ScriptedPawn.Patrolling:Patrol, ScriptedPawn.Patrolling:Moving, ScriptedPawn.Patrolling:Pausing
 fn orders_patrol(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
     if npc.patrol_dest.is_none() {
         npc.patrol_dest = if npc.orders == Orders::Patrolling {
@@ -3185,10 +3191,65 @@ fn orders_patrol(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: 
             npc.pause = 2.0 + npc.rand() * 5.0 * (1.0 - npc.restlessness * 0.5);
             npc.pause_yaw = None;
             npc.patrol_dest = None;
+            npc.wander_dest = None;
         }
         return DVec3::ZERO;
     }
     w
+}
+
+/// Wandering: first walk back home if it keeps a home and is outside it. Then pick a spot: none of the game's maps
+/// place wander markers, so it is always a random one - up to six tries at a distance set by Wanderlust (200 to 600,
+/// give or take a tenth), in any direction, or with a home: no farther than its extent and leaning toward home, kept
+/// only if it is reachable in a straight walk and near home; if every try fails it stays put. It walks there, then
+/// pauses 6 seconds (less the more restless it is, down to a tenth) and picks again.
+/// uc: ScriptedPawn.Wandering.GoHome, ScriptedPawn.Wandering.PickDestination, ScriptedPawn.Wandering:GoHome, ScriptedPawn.Wandering:MoveHome, ScriptedPawn.Wandering:Wander, ScriptedPawn.Wandering:Moving, ScriptedPawn.Wandering:Pausing (deviation: no WanderPoint markers - no map places one)
+fn orders_wander(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
+    if npc.wander_dest.is_none() {
+        npc.route = None;
+        npc.wander_dest = Some(if npc.use_home && !is_near_home(level, npc, me) {
+            npc.home
+        } else {
+            let mut spot = me;
+            for _ in 0..6 {
+                let mut mag = (npc.wanderlust as f64 * 400.0 + 200.0) * (npc.rand() as f64 * 0.2 + 0.9);
+                let (min, yaw) = if npc.use_home {
+                    if mag > npc.home_extent {
+                        mag = npc.home_extent * (npc.rand() as f64 * 0.2 + 0.9);
+                    }
+                    let to = npc.home - me;
+                    let toward = to.y.atan2(to.x);
+                    (50.0, toward + imsim_core::rotation::biased_offset(0.25, npc.rand() as f64))
+                } else {
+                    (100.0, npc.rand() as f64 * std::f64::consts::TAU)
+                };
+                let dir = DVec3::new(yaw.cos(), yaw.sin(), 0.0);
+                if let Some(at) = direction_reachable_v(level, me, p, dir, min, mag) {
+                    if is_near_home(level, npc, at) {
+                        spot = at;
+                        break;
+                    }
+                }
+            }
+            spot
+        });
+    }
+    let goal = npc.wander_dest.unwrap();
+    if flat_dist(me, goal) >= 24.0 {
+        if npc.route.is_none() {
+            npc.route = Some(plan_route(level, me, goal, p, None));
+        }
+        let r = npc.route.as_mut().unwrap();
+        let w = follow(level, r, me, p, dt);
+        if !(r.nodes.is_empty() && w.length_squared() < 1e-6) && r.stuck <= 6 {
+            return w;
+        }
+    }
+    npc.route = None;
+    npc.wander_dest = None;
+    npc.pause = 6.0 * (1.0 - 0.9 * npc.restlessness);
+    npc.pause_yaw = None;
+    DVec3::ZERO
 }
 
 /// ScriptedPawn state Seeking: go to where the enemy was seen or heard (sight: just turn to look), look around
@@ -3657,6 +3718,7 @@ fn fleeing_state(npc: &mut Npc, _an: &mut Animated, cx: &mut ActCx) -> (DVec3, b
         npc.route = None;
         npc.flee_dest = None;
         npc.patrol_dest = None;
+        npc.wander_dest = None;
         npc.orders_failed = false;
     } else {
         let enemy_pos = target_pos(
@@ -5889,6 +5951,7 @@ fn after_move(
         match npc.state {
             NpcState::Idle => {
                 npc.patrol_dest = None;
+                npc.wander_dest = None;
                 npc.wander_goal = None;
                 npc.pause = 0.5 + npc.rand();
                 if npc.stalls >= 3 && matches!(npc.orders, Orders::RunningTo | Orders::GoingTo) {
@@ -6646,6 +6709,7 @@ fn attack_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -> (DVec3, boo
         npc.target = None;
         npc.route = None;
         npc.patrol_dest = None;
+        npc.wander_dest = None;
         npc.orders_failed = false;
     } else if npc.should_flee()
         || npc.weapon.is_none()

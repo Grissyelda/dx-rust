@@ -55,6 +55,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Running from grenades**: a person getting away from a live grenade now runs to the nearby path point that leads
   most directly away from every danger in range (leaning the way it was already running), as in the original,
   instead of a straight line away from one grenade.
+- **Wandering** follows the original: a wandering character walks back home first if it has one and strayed, then
+  heads for a random reachable spot a few hundred units away (leaning toward home), pauses about six seconds (less
+  if restless) and picks again. It used to hop between path points near home with shorter pauses.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 
