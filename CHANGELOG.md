@@ -49,6 +49,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Spawned creatures** (rats and other generator spawns) face round the generator's own heading by its Focus
   setting, as in the original.
 - **Falling enemies don't steer**: a pawn in the air follows its momentum until it lands, then carries on.
+- **People walk round each other**: an NPC that walks into you, another person or a decoration now steps round
+  it on the side away from it, as in the original, instead of standing stuck until it re-plans its route. Two NPCs
+  going round each other pick the same side.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 
