@@ -5206,16 +5206,70 @@ fn react_projectiles(npc: &mut Npc, cx: &ReactCx, danger: &[(DVec3, f64, Option<
             }
             if npc.avoid_harm && npc.avoiding <= 0.0 {
                 npc.avoiding = 2.5;
-                let away = (me.center - *pos).truncate().normalize_or_zero();
-                let away = if away.length_squared() < 1e-6 {
-                    DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0)
-                } else {
-                    DVec3::new(away.x, away.y, 0.0)
-                };
-                npc.flee_dest = Some(me.center + away * (blast.max(160.0) * 1.6 + 64.0));
+                npc.flee_dest = Some(me.center + away_vector(npc, cx, danger));
                 npc.route = None;
             }
             break;
+        }
+    }
+}
+
+/// Where to run from the dangers in range (ComputeAwayVector): the sum of the directions away from each one, leaning
+/// toward the way the pawn is already running; then the reachable path point whose direction is nearest that way
+/// (ReachablePathnodes), else a short run (half the pawn's ground speed) that way give or take 20 degrees. With
+/// nothing in range, a short run anywhere. Returns the offset from the pawn.
+/// uc: ScriptedPawn.ComputeAwayVector
+fn away_vector(npc: &Npc, cx: &ReactCx, danger: &[(DVec3, f64, Option<usize>)]) -> DVec3 {
+    let me = cx.me.center;
+    let segment = npc.params.ground_speed * 0.5;
+    let flat = |v: DVec3| DVec3::new(v.x, v.y, 0.0);
+    let mut away = DVec3::ZERO;
+    for (pos, blast, _) in danger {
+        let d = pos.distance(me);
+        if d >= blast.max(160.0) * 1.5 {
+            continue;
+        }
+        let dir = if d > 0.0 { (*pos - me) / d } else { random_dir() };
+        away -= dir;
+    }
+    if away == DVec3::ZERO {
+        return random_dir() * segment;
+    }
+    if let Some(b) = npc.body.as_ref() {
+        away += flat(b.velocity).normalize_or_zero() * 0.9;
+    }
+    let want = away.y.atan2(away.x);
+    let lvl = cx.lvl;
+    let best = lvl
+        .nav
+        .reachable_pathnodes(me.to_array(), npc.params.radius, npc.params.height, 32, false, |i| {
+            clear_line(lvl, me, DVec3::from_array(lvl.nav.points[i].pos), npc.params.radius)
+        })
+        .into_iter()
+        .map(|(i, _)| {
+            let to = DVec3::from_array(lvl.nav.points[i].pos) - me;
+            let off = (to.y.atan2(to.x) - want + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            (off.abs(), to)
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0));
+    match best {
+        Some((_, to)) => to,
+        None => {
+            let jitter = |r: f32| (r as f64 - 0.5) * 40f64.to_radians();
+            let yaw = want + jitter(crate::sound::frand());
+            let pitch = jitter(crate::sound::frand());
+            DVec3::new(yaw.cos() * pitch.cos(), yaw.sin() * pitch.cos(), pitch.sin()) * segment
+        }
+    }
+}
+
+fn random_dir() -> DVec3 {
+    let f = || crate::sound::frand() as f64 * 2.0 - 1.0;
+    loop {
+        let v = DVec3::new(f(), f(), f());
+        let l = v.length();
+        if l > 1e-3 && l <= 1.0 {
+            return v / l;
         }
     }
 }
