@@ -707,6 +707,7 @@ pub fn spawn_mesh_actors(
                 radius: f("CollisionRadius").max(1.0),
                 height: f("CollisionHeight").max(1.0),
                 landed_vz: None,
+                edge_hops: 0,
             };
             if let Some(b) = blocker {
                 blockers.deco.insert(b, parent);

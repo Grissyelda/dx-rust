@@ -2913,6 +2913,7 @@ fn spawn_gun(
                 radius,
                 height: gun_h,
                 landed_vz: None,
+                edge_hops: 0,
             },
             blocker: Some(b),
             mass: fv(&props, "Mass", 50.0),

@@ -248,6 +248,7 @@ pub fn spawn_system(
             radius: radius.max(1.0),
             height: height.max(1.0),
             landed_vz: None,
+            edge_hops: 0,
         };
         commands.entity(root).insert((
             MeshActorRef(mi),
