@@ -1061,6 +1061,8 @@ pub struct Npc {
     pub wander_dest: Option<DVec3>,
     /// In a conversation last frame (to notice one starting).
     pub in_con: bool,
+    /// Sitting orders, up: reached the spot in front of the seat, sit this frame.
+    pub reseat: bool,
     /// Died in water: the floating carcass (CarcassType's Mesh3) takes the body's place once it has fallen.
     pub water_carcass: Option<(String, f32)>,
     /// That floating body's entity (taken away with the body when it's picked up).
@@ -1456,6 +1458,7 @@ impl Npc {
             avoid: Avoid::default(),
             wander_dest: None,
             in_con: false,
+            reseat: false,
             water_carcass: None,
             float_body: None,
             aura: None,
@@ -2811,7 +2814,8 @@ fn do_orders_inner(
         return DVec3::ZERO;
     }
     match npc.orders {
-        Orders::Sitting => DVec3::ZERO,
+        Orders::Sitting if npc.sitting => DVec3::ZERO,
+        Orders::Sitting => orders_back_to_seat(level, npc, me, dt, &p),
         Orders::WaitingFor if !sees_player => {
             let to = player - me;
             npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64 * 0.25);
@@ -2826,6 +2830,54 @@ fn do_orders_inner(
         Orders::Wandering => orders_wander(level, npc, me, dt, &p),
         Orders::Patrolling => orders_patrol(level, npc, me, dt, &p),
     }
+}
+
+/// Sitting orders but standing (disturbed, or the seat was taken): walk back to the spot in front of the seat
+/// (its facing, out by both radii), circling round to the front when coming from behind (the spot 16 further out
+/// first), then sit (`reseat`, done by `sit_down` with the pawn's body). The seat is the one its OrderTag names,
+/// else the nearest within 600; with none, it stands.
+/// uc: ScriptedPawn.Sitting.GetDestinationPosition, ScriptedPawn.Sitting:MoveToSeat, ScriptedPawn.Sitting:CircleToFront
+fn orders_back_to_seat(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
+    let seat_of = |a: &dx_level::actors::ActorInfo| find(&a.props, "sitPoint").is_some();
+    let loc = |a: &dx_level::actors::ActorInfo| {
+        let l = a.location();
+        DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64)
+    };
+    let seat = level
+        .actors
+        .iter()
+        .find(|a| !npc.order_tag.is_empty() && seat_of(a) && name_of(&a.props, "Tag").eq_ignore_ascii_case(&npc.order_tag))
+        .or_else(|| {
+            level
+                .actors
+                .iter()
+                .filter(|a| seat_of(a))
+                .map(|a| (a, loc(a).distance(me)))
+                .filter(|(_, d)| *d < 600.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(a, _)| a)
+        });
+    let Some(seat) = seat else { return DVec3::ZERO };
+    let at = loc(seat);
+    let yaw = match find(&seat.props, "Rotation") {
+        Some(Value::Rotator(r)) => (r[1] - 16384) as f64 / 65536.0 * std::f64::consts::TAU,
+        _ => 0.0,
+    };
+    let facing = DVec3::new(yaw.cos(), yaw.sin(), 0.0);
+    let seat_r = fv(&seat.props, "CollisionRadius", 20.0) as f64;
+    let front = |extra: f64| DVec3::new(at.x, at.y, me.z) + facing * (seat_r + p.radius + extra);
+    // Behind the seat: go round to the front first.
+    let goal = if (me - at).dot(facing) < 0.0 { front(16.0) } else { front(0.0) };
+    if flat_dist(me, front(0.0)) <= 16.0 || (flat_dist(me, goal) <= 16.0 && goal == front(0.0)) {
+        npc.route = None;
+        npc.reseat = true;
+        return DVec3::ZERO;
+    }
+    if npc.route.as_ref().is_none_or(|r| r.stuck > 6) {
+        npc.route = Some(plan_route(level, me, goal, p, None));
+    }
+    let r = npc.route.as_mut().unwrap();
+    follow(level, r, me, p, dt)
 }
 
 /// RunningTo / GoingTo / WaitingFor: follow the order actor (or the player) until touching it (IsOverlapping),
@@ -4222,6 +4274,15 @@ pub fn npc_system(
         if let Some((w, r)) = door_wait_step(npc, lvl, &mv, dt, deco.body.location) {
             wish = w;
             running = running || r;
+        }
+        if npc.reseat {
+            npc.reseat = false;
+            if !npc.sitting && npc.orders == Orders::Sitting {
+                sit_down(lvl, npc, &mut deco, &lvl.actors[npc.actor].props);
+                if npc.sitting {
+                    blockers.list[npc.blocker].height = npc.params.height;
+                }
+            }
         }
         let solid = SolidCx { lvl, mv: &mv, player_cyl, player_dead: ph.dead, carrying: &carrying, movers_moving };
         let (before, mut moved, vel) = tick_body(npc, &mut deco, &mut blockers, &solid, solid_buf, &params, wish, dt);
