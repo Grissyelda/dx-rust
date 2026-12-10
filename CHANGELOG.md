@@ -66,6 +66,10 @@ Classic parity, physics (read against the original engine's own code; see docs/p
 - **Sitting back down**: a character whose orders are to sit, but who is on its feet (disturbed, or never got to
   its seat), now walks back to the front of its seat - round to the front if it comes from behind - and sits again,
   as in the original. It used to stay standing wherever it ended up.
+- **Conversations**: other characters ignore someone while they're in a conversation (they won't pick them as a
+  target until it ends), as in the original.
+- **Falling bodies slide with the fall**: a person killed falls forward or back and their body slides a short way
+  that direction while the death animation plays, as in the original, instead of staying on the exact spot.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 

@@ -1063,6 +1063,8 @@ pub struct Npc {
     pub in_con: bool,
     /// Sitting orders, up: reached the spot in front of the seat, sit this frame.
     pub reseat: bool,
+    /// Dying: the body's slide with the fall (velocity, seconds left), see `death_slide`.
+    pub death_slide: Option<(DVec3, f32)>,
     /// Died in water: the floating carcass (CarcassType's Mesh3) takes the body's place once it has fallen.
     pub water_carcass: Option<(String, f32)>,
     /// That floating body's entity (taken away with the body when it's picked up).
@@ -1459,6 +1461,7 @@ impl Npc {
             wander_dest: None,
             in_con: false,
             reseat: false,
+            death_slide: None,
             water_carcass: None,
             float_body: None,
             aura: None,
@@ -3661,6 +3664,8 @@ struct Snap {
     /// burning; 1 armed; 2 attacking (whom: `target`); 3 sounding an alarm.
     combat: u8,
     robot: bool,
+    /// In a conversation: ignored by other pawns until it ends (MakePawnIgnored).
+    talking: bool,
 }
 
 /// npc_system's working buffers, kept between frames so a frame allocates nothing once they're warm.
@@ -4091,6 +4096,18 @@ pub fn npc_system(
         }
         let state_before = std::mem::discriminant(&npc.state);
         if npc.state == NpcState::Dead {
+            if let Some((vel, left)) = npc.death_slide {
+                let step = dt.min(left);
+                let from = deco.body.location;
+                let to = from + vel * step as f64;
+                let hit = lvl.collision.trace(from, to, DVec3::new(4.0, 4.0, 4.0));
+                let at = from + (to - from) * hit.fraction;
+                npc.death_slide = (!hit.blocked() && left > dt).then_some((vel, left - dt));
+                place_pawn(npc, &mut deco, &mut tf, &mut blockers, at);
+                if npc.death_slide.is_none() && env_val!("DXVIEW_PAWNLOG").is_some_and(|n| lvl.actors[npc.actor].name.eq_ignore_ascii_case(n)) {
+                    println!("PAWNLOG {} slid with the fall to ({:.0},{:.0},{:.0})", lvl.actors[npc.actor].name, at.x, at.y, at.z);
+                }
+            }
             continue;
         }
         if killswitch_step(npc, &mut an, lvl, &blockers, &mut new_hits, dt) {
@@ -4652,6 +4669,7 @@ fn fill_snaps<'a>(snaps: &mut Vec<Snap>, pawns: impl Iterator<Item = (&'a Npc, &
             (a, b)
         });
         s.robot = n.hp_body.robot;
+        s.talking = crate::consys::conversing(n.blocker).is_some();
         s.combat = match n.state {
             NpcState::Attacking | NpcState::Surprised(_) => 2,
             NpcState::Alerting => 3,
@@ -6100,6 +6118,30 @@ fn place_pawn(npc: &Npc, deco: &mut Deco, tf: &mut Transform, blockers: &mut Blo
         Vec3::from(m[1]),
         Vec3::from(m[2]),
     ));
+}
+
+/// A person falling dead slides with the fall: forward for DeathFront, backward for DeathBack, three quarters of its
+/// usual collision radius in all, over the animation less its last five frames (half of it, falling forward, or
+/// nine tenths, falling back, when it has five frames or fewer). Robots and animals don't slide.
+/// uc: ScriptedPawn.Dying.MoveFallingBody, ScriptedPawn.ComputeFallDirection
+fn death_slide(npc: &Npc, clip: &Clip, back: bool) -> Option<(DVec3, f32)> {
+    if clip.rate <= 0.0 {
+        return None;
+    }
+    let total = clip.frames as f32 / clip.rate;
+    let stop = if clip.frames > 5 {
+        total * (clip.frames - 5) as f32 / clip.frames as f32
+    } else if back {
+        total * 0.9
+    } else {
+        total * 0.5
+    };
+    if stop <= 0.0 {
+        return None;
+    }
+    let dir = DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0) * if back { -1.0 } else { 1.0 };
+    let dist = npc.params.radius * 0.75;
+    Some((dir * dist / stop as f64, stop))
 }
 
 /// The walk test's NAV lines (every 2 s for pawns with orders other than Standing).
@@ -8724,12 +8766,15 @@ impl Senses<'_> {
             // Optional Fixes: an EMP-disabled robot is never taken as an enemy (SetEnemy / CheckCycle).
             Target::Pawn(b) => {
                 b != npc.blocker
-                    && self.snap_of(b).is_some_and(|p| !p.dead && !(p.disabled && crate::optfixes::fixes()))
+                    // A pawn in a conversation is ignored (Conversation / FirstPersonConversation BeginState:
+                    // MakePawnIgnored; SetEnemy refuses an ignored target).
+                    && self.snap_of(b).is_some_and(|p| !p.dead && !p.talking && !(p.disabled && crate::optfixes::fixes()))
                     && self.hostile(npc, t)
             }
         }
     }
 
+    // uc: ScriptedPawn.MakePawnIgnored
     // native: ScriptedPawn.GetPawnAllianceType
     fn alliance_of(&self, t: Target) -> String {
         match t {
@@ -9233,6 +9278,9 @@ fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &crate::damag
         };
         an.clip = Clip::named(&anim.mesh, name, false);
         an.time = 0.0;
+        if let Some(c) = an.clip.as_ref().filter(|_| !npc.hp_body.robot && !npc.animal) {
+            npc.death_slide = death_slide(npc, c, name == "DeathBack");
+        }
         // Animal.bPlayDying False (rats, birds...): no death animation; the carcass appears at once.
         if an.clip.is_none() {
             if let Some(Value::Path(c)) =
