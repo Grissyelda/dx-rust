@@ -2745,6 +2745,7 @@ fn legendary_hit(stats: &WeaponStats, cx: &mut ShotCx, b: usize, dmg: f32, dmg_t
 
 /// DeusExWeapon.Tick lock-on (bCanTrack) for what's in the sights (blocker, range, a living pawn): the lock state,
 /// its beeps / held tone, and the HUD line (LockText) with its colour.
+// uc: DeusExWeapon.AcquireTarget (the first decoration or pawn along the view, 10000 out), DeusExWeapon.PlayLockSound
 // uc: DeusExWeapon.Tick (lock-on)
 // uc: DeusExWeapon.SetLockMode
 // Spec (our words): with a living pawn in the sights and within MaxRange the lock timer counts up to
@@ -3302,6 +3303,7 @@ fn place_view_model(h: &mut Held, cx: &WeaponCx, root: &mut Transform) -> Option
         .stats
         .governing_skill
         .as_deref()
+        // uc: DeusExWeapon.GetWeaponSkill (the governing skill's value plus the Targeting aug's)
         .map_or(0.0, crate::abilities::skill)
         + crate::abilities::aug("AugTarget").unwrap_or(0.0)
         // The Nameless Mod's Faithful weapons get better with their kills (-0.34 a level).
@@ -3498,6 +3500,7 @@ fn tool_anims(h: &mut Held, picking: &crate::movers::Picking, hacking: &crate::d
 /// Mesh notifies partway through the firing animation: the sawed-off's rack (SawedOffCockSound), the melee blow
 /// (HandToHandAttack) and the grenade leaving the hand.
 fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
+    // uc: DeusExWeapon.SawedOffCockSound
     // Shotgun mesh notify: Shoot at 0.40 calls SawedOffCockSound (the pump rack, if there's ammo left).
     if h.state == WState::Firing
         && !h.racked
@@ -4075,6 +4078,7 @@ fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<&mut Muzzle
     h.state = WState::Firing;
     h.timer = h.stats.player_shot_time();
     h.racked = false;
+    // uc: DeusExWeapon.PlayFiringSound (silenced: StealthPistolFire, radius 2048)
     // PlayFiringSound: a silencer swaps in StealthPistolFire.
     let fire = if h.stats.silenced && !h.stats.hand_to_hand {
         Some("DeusExSounds.Weapons.StealthPistolFire".to_string())

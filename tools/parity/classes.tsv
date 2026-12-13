@@ -216,3 +216,6 @@ DeusEx.DeusExWeapon.FlameThrowerOn:Done	not needed	weapons.rs	Multiplayer only: 
 DeusEx.DeusExWeapon.StartFlame	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
 DeusEx.DeusExWeapon.StopFlame	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
 DeusEx.DeusExWeapon.Reload.NotifyOwner	replaced	weapons.rs, ai.rs	Tells the owner a reload started or ended (for its HUD and AI); our held weapon and pawns keep their own reload state.
+DeusEx.DeusExWeapon.GenerateBullet	replaced	weapons.rs	One more round for an automatic weapon while the trigger is held: our fire path fires each round itself (its client branch is multiplayer).
+DeusEx.DeusExWeapon.IdleFunction	replaced	weapons.rs	Plays an idle and clears the flamethrower's multiplayer flag; our idle step plays the fidgets (advance_state).
+DeusEx.DeusExWeapon.ComputeProjectileStart	replaced	weapons.rs	Where a shot starts: traces from the eye (as ours); projectiles from the weapon's draw offset plus FireOffset, where ours launch just ahead of the eye.

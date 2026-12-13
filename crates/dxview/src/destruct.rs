@@ -104,6 +104,7 @@ pub fn burst(b: Burst) {
 #[derive(Component)]
 pub struct LooseSound(pub [Option<String>; 2]);
 
+/// uc: DeusExWeapon.PlayLandingSound
 /// Inventory.PlayLandingSound: a dropped item's LandSound when it hits the ground falling at 200+ (radius 768,
 /// TransientSoundVolume), also a LoudNoise for the AI.
 #[derive(Component)]
