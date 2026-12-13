@@ -210,3 +210,9 @@ DeusEx.DeusExWeapon.DestroyOnFinish	replaced	weapons.rs	Sets a flag so a used-up
 DeusEx.DeusExWeapon.EraseMuzzleFlashTexture	replaced	weapons.rs	Clears the muzzle flash skin; our flash part has its own 0.1 s timer.
 DeusEx.DeusExWeapon.Timer	replaced	weapons.rs	Only calls the muzzle flash clear; our flash part has its own timer.
 DeusEx.DeusExWeapon.BaseChange	replaced	destruct.rs	A weapon that loses what it rests on starts falling; our dropped items (ItemThrows) fall by their own physics.
+DeusEx.DeusExWeapon.FlameThrowerOn.GetShotTime	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
+DeusEx.DeusExWeapon.FlameThrowerOn:Begin	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
+DeusEx.DeusExWeapon.FlameThrowerOn:Done	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
+DeusEx.DeusExWeapon.StartFlame	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
+DeusEx.DeusExWeapon.StopFlame	not needed	weapons.rs	Multiplayer only: entered from the network client's fire path; single player fires the flamethrower through NormalFire, which ours follows (the sound once per seven shots).
+DeusEx.DeusExWeapon.Reload.NotifyOwner	replaced	weapons.rs, ai.rs	Tells the owner a reload started or ended (for its HUD and AI); our held weapon and pawns keep their own reload state.
