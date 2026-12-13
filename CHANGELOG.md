@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The shady man in Hell's Kitchen tails you** (Shadowing orders): he keeps 400 to 700 units back, catches up
+  (running when far) when you get away or out of sight, and turns to watch you. Before, he just stood still.
+- **Grenade dodging** follows the original more closely: people who run from a live grenade check every half
+  second, run again if they're still in its blast, and otherwise stop and watch it until it's gone, instead of
+  running for a fixed 2.5 seconds.
 - **Karkians and Greasels eat bodies** as in the original: when calm they go to a nearby body, settle in and
   chew, spilling blood and healing a little with each bite; a body bitten enough comes apart. Karkians stop now
   and then to look up from the meal.

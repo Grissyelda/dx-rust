@@ -648,6 +648,8 @@ pub enum Orders {
     Following,
     /// Dancing: at home, facing the home direction, looping Dance; now and then a full turn in quarter turns.
     Dancing,
+    /// Shadowing: tailing the player (or the order actor) from a distance, stopping to stare when he can see it.
+    Shadowing,
 }
 
 /// A target: the player or another pawn (blocker index).
@@ -1099,6 +1101,12 @@ pub struct Npc {
     pub creature: Option<Creature>,
     /// EMP has started the robot sparking.
     pub sparking: bool,
+    /// AvoidingProjectiles: safe where it stands but the danger isn't over - it stands and watches this spot.
+    pub avoid_watch: Option<DVec3>,
+    /// Seconds to the next look at the dangers while avoiding (every half second).
+    pub avoid_check: f32,
+    /// Shadowing: running this leg (else walking).
+    pub shadow_run: bool,
     /// What an animal that eats bodies eats (its FoodClass is a body class), and its meal in progress.
     pub diet: Option<Box<Diet>>,
     pub meal: Option<Meal>,
@@ -1199,6 +1207,7 @@ impl Npc {
                     "waitingfor" => Orders::WaitingFor,
                     "leaving" => Orders::Patrolling,
                     "dancing" => Orders::Dancing,
+                    "shadowing" => Orders::Shadowing,
                     _ => Orders::Standing,
                 };
                 self.order_tag = orders_tag.to_string();
@@ -1263,9 +1272,12 @@ impl Npc {
             // Placed followers of the player (an OrderTag naming a pawn stays Standing for now).
             "following" if { let t = name_of(p, "OrderTag"); t.is_empty() || t.eq_ignore_ascii_case("None") || t.eq_ignore_ascii_case("JCDenton") || t.eq_ignore_ascii_case("Player") } => Orders::Following,
             // uc: ScriptedPawn.Leaving.BeginState (Leaving just goes Patrolling)
+            // Leaving orders simply patrol.
+            // uc: ScriptedPawn.Leaving:Begin
             "leaving" => Orders::Patrolling,
             "dancing" => Orders::Dancing,
-            // (Idle, Paralyzed, Stasis, Shadowing: Standing for now. Attacking, RunningTo, GoingTo, WaitingFor and
+            "shadowing" => Orders::Shadowing,
+            // (Idle, Paralyzed, Stasis: Standing for now. Attacking, RunningTo, GoingTo, WaitingFor and
             // Fleeing start on the first tick: pending_orders.)
             _ => Orders::Standing,
         };
@@ -1504,6 +1516,9 @@ impl Npc {
             creature: Creature::of(p),
             scan_due: false,
             sparking: false,
+            avoid_watch: None,
+            avoid_check: 0.0,
+            shadow_run: false,
             diet: Diet::new(p),
             meal: None,
             smart: crate::smartai::SmartState::new(p),
@@ -2926,7 +2941,8 @@ fn do_orders(
     player: DVec3,
     sees_player: bool,
 ) -> (DVec3, bool) {
-    let run = matches!(npc.orders, Orders::RunningTo | Orders::WaitingFor | Orders::Following);
+    let run = matches!(npc.orders, Orders::RunningTo | Orders::WaitingFor | Orders::Following)
+        || (npc.orders == Orders::Shadowing && npc.shadow_run);
     (
         do_orders_inner(level, npc, me, dt, player, sees_player),
         run,
@@ -2961,6 +2977,7 @@ fn do_orders_inner(
         }
         Orders::RunningTo | Orders::GoingTo | Orders::WaitingFor => orders_follow(level, npc, me, dt, player, &p),
         Orders::Following => orders_following(level, npc, me, dt, player, &p),
+        Orders::Shadowing => orders_shadowing(level, npc, me, dt, player, &p),
         Orders::Standing => orders_standing(level, npc, me, dt, &p),
         Orders::Dancing => orders_dancing(level, npc, me, dt, &p),
         Orders::Wandering if npc.cleaner => orders_cleaner_wander(level, npc, me, dt, &p),
@@ -5495,6 +5512,44 @@ fn check_carcass(
 /// uc: ScriptedPawn.ReactToProjectiles, ScriptedPawn.HandleProjectiles, ScriptedPawn.IsProjectileDangerous, ScriptedPawn.GetProjectileList
 fn react_projectiles(npc: &mut Npc, cx: &ReactCx, danger: &[(DVec3, f64, Option<usize>)]) {
     let (blockers, me, now, player_center) = (cx.blockers, cx.me, cx.now, cx.player_center);
+    // Already getting clear: every half second look at the dangers again (AvoidingProjectiles' loop). Danger at
+    // the spot it stands on -> pick a new way out; safe here but a projectile still live -> stand and watch it;
+    // nothing left -> back to its orders.
+    // uc: ScriptedPawn.AvoidingProjectiles.PickDestination
+    // uc: ScriptedPawn.AvoidingProjectiles:Begin
+    // uc: ScriptedPawn.AvoidingProjectiles:Watch
+    // uc: ScriptedPawn.AvoidingProjectiles:Done
+    // uc: ScriptedPawn.IsLocationDangerous
+    if npc.avoiding > 0.0 {
+        npc.avoid_check -= cx.dt;
+        if npc.avoid_check > 0.0 {
+            return;
+        }
+        npc.avoid_check = 0.5;
+        let dangerous = |at: DVec3| danger.iter().any(|(pos, blast, _)| pos.distance(at) < blast.max(160.0) * 1.5);
+        let live = danger.iter().filter(|(pos, blast, _)| pos.distance(me.center) < blast.max(160.0) * 3.0).min_by(|a, b| {
+            a.0.distance(me.center).total_cmp(&b.0.distance(me.center))
+        });
+        let Some((nearest, _, _)) = live else {
+            npc.avoiding = 0.0;
+            npc.avoid_watch = None;
+            return;
+        };
+        npc.avoiding = 10.0;
+        let arrived = npc.flee_dest.is_none_or(|d| (d - me.center).truncate().length() <= 24.0);
+        if dangerous(me.center) {
+            if arrived {
+                npc.flee_dest = Some(me.center + away_vector(npc, cx, danger));
+                npc.route = None;
+            }
+            npc.avoid_watch = None;
+        } else if arrived {
+            npc.flee_dest = None;
+            npc.route = None;
+            npc.avoid_watch = Some(*nearest);
+        }
+        return;
+    }
     if (npc.react_projectiles || npc.avoid_harm)
         && !cx.stunned_now
         && !matches!(npc.state, NpcState::Dead | NpcState::Burning)
@@ -5516,7 +5571,8 @@ fn react_projectiles(npc: &mut Npc, cx: &ReactCx, danger: &[(DVec3, f64, Option<
                 npc.begin_attack(who, target_pos(who, player_center, &blockers.list), now);
             }
             if npc.avoid_harm && npc.avoiding <= 0.0 {
-                npc.avoiding = 2.5;
+                npc.avoiding = 10.0;
+                npc.avoid_check = 0.5;
                 npc.flee_dest = Some(me.center + away_vector(npc, cx, danger));
                 npc.route = None;
             }
@@ -5890,6 +5946,12 @@ fn avoid_projectiles_step(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder, d
                 | NpcState::RubbingEyes(_)
                 | NpcState::TakingHit(_)
         ) {
+            if let (None, Some(at)) = (npc.flee_dest, npc.avoid_watch) {
+                // Watching the projectile from a safe spot: stand and face it.
+                let to = at - me.center;
+                npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64);
+                out = Some(DVec3::ZERO);
+            }
             if let Some(dest) = npc.flee_dest {
                 if (dest - me.center).truncate().length() > 24.0 {
                     let replan = npc
@@ -5913,6 +5975,7 @@ fn avoid_projectiles_step(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder, d
             }
         }
         if npc.avoiding <= 0.0 && npc.state != NpcState::Fleeing {
+            npc.avoid_watch = None;
             npc.flee_dest = None;
             npc.route = None;
         }
@@ -11070,4 +11133,80 @@ impl Creature {
             _ => None,
         }
     }
+}
+
+/// Shadowing orders (the shady man tailing JC in Hell's Kitchen): keep the target (the order actor, else the
+/// player) at a distance. Out of sight or further than 700, it closes in by the nav graph to about 400 away,
+/// running when further than 900; inside that band it stands. When the target can see it, it stops and stares
+/// back for a few seconds; otherwise now and then it drifts to another spot 150..450 from the target, so it
+/// doesn't stand rooted in plain view.
+// uc: ScriptedPawn.Shadowing.Tick
+// uc: ScriptedPawn.Shadowing.PickDestination
+// uc: ScriptedPawn.Shadowing.DistanceToTarget
+// uc: ScriptedPawn.Shadowing.BeginState
+// uc: ScriptedPawn.Shadowing.EndState
+// uc: ScriptedPawn.Shadowing:Begin
+// uc: ScriptedPawn.Shadowing:Shadow
+// uc: ScriptedPawn.Shadowing:Moving
+// uc: ScriptedPawn.Shadowing:Pausing
+// uc: ScriptedPawn.Shadowing:StopPausing
+// uc: ScriptedPawn.Shadowing:Staring
+// uc: ScriptedPawn.Shadowing:StopStaring
+// Spec in our own words; the numbers (band 400..700, run past 900, drift 150..450) are the original's.
+fn orders_shadowing(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, player: DVec3, p: &MoveParams) -> DVec3 {
+    let goal = npc.order_goal.unwrap_or(player);
+    let flat = |v: DVec3| DVec3::new(v.x, v.y, 0.0);
+    let dist = flat(goal - me).length();
+    let eye = DVec3::new(0.0, 0.0, p.height * 0.75);
+    let in_view = !level.collision.trace(me + eye, goal, DVec3::ZERO).blocked();
+    npc.backpedal += dt; // time since the last drift / stare decision
+    // A leg under way: run when far, else walk.
+    if let Some(d) = npc.follow_dest {
+        let to = flat(d - me);
+        let close_in = dist > 700.0 || !in_view;
+        if to.length() > 12.0 && npc.route.as_ref().is_none_or(|r| r.stuck < 4) && (close_in || dist > 150.0) {
+            let w = match npc.route.as_mut() {
+                Some(r) => follow(level, r, me, p, dt),
+                None => to.normalize(),
+            };
+            if w.length_squared() > 1e-6 {
+                npc.yaw = turn_toward(npc.yaw, w.y.atan2(w.x), npc.yaw_rate * dt as f64);
+            }
+            npc.shadow_run = dist > 900.0 || !in_view;
+            return w;
+        }
+        npc.follow_dest = None;
+        npc.route = None;
+    }
+    npc.shadow_run = false;
+    if dist > 700.0 || !in_view {
+        // Close in to the band, by the nav graph when the way isn't clear.
+        let want = goal - flat(goal - me).normalize_or_zero() * 400.0;
+        if clear_line(level, me, want, p.radius) {
+            npc.follow_dest = Some(want);
+        } else {
+            let r = plan_route(level, me, goal, p, None);
+            if let Some(&n) = r.nodes.first() {
+                let q = level.nav.points[n].pos;
+                npc.follow_dest = Some(DVec3::new(q[0], q[1], q[2]));
+                npc.route = Some(r);
+            }
+        }
+        return DVec3::ZERO;
+    }
+    // In the band. Stare back while the target can see it; else drift now and then.
+    let to = goal - me;
+    npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64 * 0.5);
+    if npc.backpedal > 3.0 + crate::sound::frand() * 3.0 {
+        npc.backpedal = 0.0;
+        if crate::sound::frand() < 0.4 {
+            let ang = crate::sound::frand() as f64 * std::f64::consts::TAU;
+            let r = 150.0 + crate::sound::frand() as f64 * 300.0;
+            let spot = goal + DVec3::new(ang.cos(), ang.sin(), 0.0) * r;
+            if let Some(d) = direction_reachable_v(level, me, p, spot - me, 0.0, flat(spot - me).length()) {
+                npc.follow_dest = Some(d);
+            }
+        }
+    }
+    DVec3::ZERO
 }

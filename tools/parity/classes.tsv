@@ -460,3 +460,95 @@ DeusEx.MJ12Commando.PlayReloadBegin	replaced	ai.rs	Picks this creature's animati
 DeusEx.MJ12Commando.PlayReload	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
 DeusEx.MJ12Commando.PlayReloadEnd	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
 DeusEx.MJ12Commando.PlayIdle	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.ScriptedPawn.Standing.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Standing.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Standing.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Standing:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Standing:ContinueStand	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Dancing.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Dancing.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Dancing.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Dancing:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Dancing:ContinueDance	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Sitting.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Sitting.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Sitting:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Wandering.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Wandering.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Wandering.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Wandering:ContinueWander	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Wandering:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Patrolling.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Patrolling.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Patrolling.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Patrolling:ContinuePatrol	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Patrolling:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Seeking.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Seeking.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Seeking:ContinueSeek	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Seeking:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Fleeing.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Fleeing.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Fleeing.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Fleeing:ContinueFlee	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Fleeing:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Attacking.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Attacking.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Attacking:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Alerting.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Alerting.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Alerting:ContinueAlert	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Alerting:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Shadowing.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Shadowing.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Shadowing:ContinueShadow	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Shadowing:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Following.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Following.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Following:ContinueFollow	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Following:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.WaitingFor.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.WaitingFor.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.WaitingFor:ContinueFollow	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.WaitingFor:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.GoingTo.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.GoingTo.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.GoingTo:ContinueGo	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.GoingTo:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.RunningTo.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.RunningTo.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.RunningTo:ContinueRun	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.RunningTo:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.Burning.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Burning.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.Burning:ContinueBurn	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.Burning:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.AvoidingProjectiles.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.AvoidingProjectiles.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.AvoidingProjectiles.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.AvoidingProjectiles:ContinueRun	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.AvoidingProjectiles:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.AvoidingPawn.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.AvoidingPawn.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.AvoidingPawn:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.AvoidingPawn:ContinueAvoid	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.BackingOff.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.BackingOff.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.ScriptedPawn.BackingOff:ContinueRun	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.ScriptedPawn.BackingOff:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.ScriptedPawn.OpeningDoor.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.OpeningDoor.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.RubbingEyes.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.RubbingEyes.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.Stunned.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.ScriptedPawn.Stunned.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.ScriptedPawn.FallingState.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.Animal.Eating.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.Animal.Eating.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.Animal.Eating.AnimEnd	replaced	ai.rs	When an animation ends the pawn goes back to its waiting pose; our animation picker returns to the idle sequence by itself.
+DeusEx.Animal.Eating:ContinueEat	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.Animal.Eating:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.CleanerBot.Wandering.SetFall	replaced	ai.rs	Starting to fall switches to the falling state and back to this one afterwards; ours keeps the state and lets the body fall in tick_body, then carries on.
+DeusEx.CleanerBot.Wandering.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
+DeusEx.CleanerBot.Wandering:ContinueWander	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
+DeusEx.CleanerBot.Wandering:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
