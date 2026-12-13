@@ -269,6 +269,9 @@ pub fn apply_mods(w: &mut WeaponStats, m: &ModState) {
     w.has_laser |= m.laser;
 }
 
+/// The has-a-mod / mod-at-maximum tests are our ModState values: a mod is fitted when its value isn't 0 and maxed
+/// at 0.5 (the reload mod counts down to -0.5).
+/// uc: DeusExWeapon.HasReloadMod, DeusExWeapon.HasMaxReloadMod, DeusExWeapon.HasClipMod, DeusExWeapon.HasMaxClipMod, DeusExWeapon.HasRangeMod, DeusExWeapon.HasMaxRangeMod, DeusExWeapon.HasAccuracyMod, DeusExWeapon.HasMaxAccuracyMod, DeusExWeapon.HasRecoilMod, DeusExWeapon.HasMaxRecoilMod
 /// WeaponMod.CanUpgradeWeapon + ApplyMod bookkeeping. Returns false if this mod doesn't fit or is maxed out (0.5).
 pub fn fit_mod(mod_class: &str, w: &WeaponStats, m: &mut ModState) -> bool {
     let ok = fit_mod_inner(mod_class, w, m);
@@ -346,6 +349,10 @@ impl WeaponStats {
         crate::legendary::damage_type(self.legendary, self.base_damage_type(ammo))
     }
 
+    /// A traced weapon's damage type: 'Stunned' with a stun duration, 'Sabot' with sabot shells loaded, else 'Shot'
+    /// (the baton's own class says 'KnockedOut'). A projectile weapon's hits take their projectile's type, which
+    /// the projectile carries (ProjInfo.damage_type).
+    /// uc: DeusExWeapon.WeaponDamageType
     fn base_damage_type(&self, ammo: Option<&str>) -> &'static str {
         if let Some(t) = crate::tnmweapon::damage_type(&self.class, ammo, false) {
             return t;
@@ -3870,6 +3877,7 @@ fn weapon_keys(
             return;
         }
     }
+    // uc: DeusExWeapon.CycleAmmo, DeusExWeapon.AmmoAvailable, DeusExWeapon.NumAmmoTypesAvailable
     // CycleAmmo (' in the default keys, also T): load the next ammo type this weapon takes that we have. The
     // rounds left in the clip go back to their box, then the weapon reloads with the new type.
     if (keys.just_pressed(KeyCode::Quote) || keys.just_pressed(KeyCode::KeyT) || crate::tnmaugs::take_cycle())
