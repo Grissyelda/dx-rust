@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Two people can share a couch: a seated pawn takes the free seat nearest to where it was placed, instead of
+  claiming the whole couch.
 - **Blasts knock people back**: rockets and thrown grenades now shove anyone caught in them away from the
   centre and up off their feet, weaker toward the blast's edge (robots stand firm).
 - Karkians, Greasels and Grays are no longer stunned by the riot prod or blinded by gas; as in the original they just

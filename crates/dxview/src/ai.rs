@@ -3713,13 +3713,27 @@ fn sit_down(level: &dx_level::Level, npc: &mut Npc, deco: &mut Deco, p: &[Proper
     });
     // FindBestSeat: no seat ordered, so the nearest free one (the original looks 10000 units out and walks there;
     // a pawn is placed on one close by).
+    let taken = TAKEN.lock().map(|t| t.clone()).unwrap_or_default();
+    // A seat's free slot nearest the pawn (couches seat two): slot points at -1000 are unused.
+    let free_slot = |i: usize| -> Option<(usize, [f32; 3])> {
+        level.actors[i]
+            .props
+            .iter()
+            .filter(|p| p.name.eq_ignore_ascii_case("sitPoint"))
+            .filter_map(|p| match p.value {
+                Value::Vector(v) if v[0] > -999.0 => Some((p.index as usize, v)),
+                _ => None,
+            })
+            .filter(|(k, _)| !taken.contains(&(i * 8 + k)))
+            .min_by(|a, b| slot_dist(level, i, a.1, npc.home).total_cmp(&slot_dist(level, i, b.1, npc.home)))
+    };
+    let ordered = ordered.filter(|&i| free_slot(i).is_some());
     let seat_i = ordered.or_else(|| {
-        let taken = TAKEN.lock().map(|t| t.clone()).unwrap_or_default();
         level
             .actors
             .iter()
             .enumerate()
-            .filter(|(i, a)| find(&a.props, "sitPoint").is_some() && !taken.contains(i))
+            .filter(|(i, a)| find(&a.props, "sitPoint").is_some() && free_slot(*i).is_some())
             .map(|(i, a)| {
                 let l = a.location();
                 (i, DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64).distance(npc.home))
@@ -3728,18 +3742,14 @@ fn sit_down(level: &dx_level::Level, npc: &mut Npc, deco: &mut Deco, p: &[Proper
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     });
-    let Some(seat_i) = seat_i else {
+    let Some((seat_i, (slot, sp))) = seat_i.and_then(|i| free_slot(i).map(|s| (i, s))) else {
         npc.orders = Orders::Standing;
         return;
     };
     if let Ok(mut t) = TAKEN.lock() {
-        t.push(seat_i);
+        t.push(seat_i * 8 + slot);
     }
     let seat = &level.actors[seat_i];
-    let sp = match find(&seat.props, "sitPoint") {
-        Some(Value::Vector(v)) => *v,
-        _ => [0.0; 3],
-    };
     let rot = match find(&seat.props, "Rotation") {
         Some(Value::Rotator(r)) => *r,
         _ => [0; 3],
@@ -11238,4 +11248,23 @@ fn orders_shadowing(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, 
         }
     }
     DVec3::ZERO
+}
+
+/// Where a seat's slot is in the world (its sitPoint turned by the seat's rotation), and how far that is from `to`.
+/// uc: ScriptedPawn.Sitting.FindBestSlot
+/// uc: ScriptedPawn.IsSeatValid
+fn slot_dist(level: &dx_level::Level, seat: usize, sp: [f32; 3], to: DVec3) -> f64 {
+    let a = &level.actors[seat];
+    let rot = match find(&a.props, "Rotation") {
+        Some(Value::Rotator(r)) => *r,
+        _ => [0; 3],
+    };
+    let ax = dx_level::actors::rotator_axes(rot);
+    let l = a.location();
+    let w = DVec3::new(
+        (l[0] + ax[0][0] * sp[0] + ax[1][0] * sp[1] + ax[2][0] * sp[2]) as f64,
+        (l[1] + ax[0][1] * sp[0] + ax[1][1] * sp[1] + ax[2][1] * sp[2]) as f64,
+        (l[2] + ax[0][2] * sp[0] + ax[1][2] * sp[1] + ax[2][2] * sp[2]) as f64,
+    );
+    w.distance(to)
 }
