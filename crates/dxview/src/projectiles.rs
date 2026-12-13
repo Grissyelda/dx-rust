@@ -867,6 +867,11 @@ pub fn projectile_system(
         } else {
             None
         };
+        // Flying: a projectile touching anything but its owner or another projectile either explodes (bExplodes: the
+        // staggered blast, with its effects) or hurts what it touched and goes; one hitting a wall sticks in it when
+        // it's meant to (darts, damaging a mover it sticks in) and plays its impact. (The original's divide of
+        // damage by six for nano-exploded projectiles is multiplayer only.)
+        // uc: DeusExProjectile.Flying.ProcessTouch, DeusExProjectile.Flying.HitWall, DeusExProjectile.Flying.Explode
         if let Some(r) = p.explodes {
             // DeusExProjectile.Explode: whatever it touches, it blows up just short of it.
             let f = ph_hit.map(|x| x.fraction).unwrap_or(1.0).min(h.fraction);

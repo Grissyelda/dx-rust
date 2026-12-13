@@ -554,6 +554,8 @@ pub fn explosion_system(
         if x.timer > 0.0 {
             continue;
         }
+        // Exploding: every step a ring of 2 x Damage / steps out to blastRadius x step / steps (five steps here).
+        // uc: DeusExProjectile.Exploding.DamageRing, DeusExProjectile.Exploding.Timer, DeusExProjectile.Exploding:Begin
         x.timer = 0.05;
         x.ring += 1;
         let b = x.boom.clone();
