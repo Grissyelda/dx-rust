@@ -3228,6 +3228,12 @@ fn orders_standing(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p
 
 /// CleanerBot.Wandering: lawnmower strips (PickDestination via AIDirectionReachable), MoveTo at walking speed.
 /// uc: CleanerBot.Wandering.PickDestination
+/// uc: CleanerBot.Wandering.RotationDir
+/// uc: CleanerBot.Wandering.GetReverseDirection
+/// uc: CleanerBot.Wandering:Begin
+/// uc: CleanerBot.Wandering:Wander
+/// uc: CleanerBot.Wandering:Moving
+/// uc: CleanerBot.Wandering:Pausing
 fn orders_cleaner_wander(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: &MoveParams) -> DVec3 {
     // CleanerBot.Wandering: PickDestination, MoveTo at walking speed, a second's pause if it gave up.
     if npc.wander_goal.is_none() {
@@ -4253,6 +4259,8 @@ pub fn npc_system(
         if npc.state == NpcState::Dead {
             // Bitten by an animal: bites build up on the body, and at 0.8 x its mass it comes apart.
             // uc: DeusExCarcass.TakeDamage (deviation: only bites count for now; shots at bodies don't)
+            // Bodies take no shove (the death fall / ragdoll carries the blast).
+            crate::damage::take_push(npc.blocker);
             let bitten = take_bites(npc.blocker);
             if bitten > 0.0 && !npc.carried {
                 npc.body_damage += bitten;
@@ -6130,6 +6138,27 @@ fn tick_body(
     dt: f32,
 ) -> (DVec3, DVec3, DVec3) {
     let lvl = cx.lvl;
+    // A blast's shove (ImpartMomentum): robots stand firm; seated pawns stay put. A pawn on its feet is lifted -
+    // the push turned to rise at 0.4 of its strength - and goes flying; the speed added is momentum over mass.
+    // uc: ScriptedPawn.ImpartMomentum
+    // uc: Robot.ImpartMomentum
+    // uc: ScriptedPawn.AddVelocity
+    // native: Pawn.AddVelocity
+    let push = crate::damage::take_push(npc.blocker);
+    if push.length_squared() > 1.0 && !npc.hp_body.robot && !npc.sitting {
+        let mass = fv(&lvl.actors[npc.actor].props, "Mass", 150.0).max(1.0) as f64;
+        let body = npc.body.as_mut().unwrap();
+        let mut m = push;
+        if body.physics == imsim_core::movement::Physics::Walking {
+            m.z = 0.4 * m.length();
+            body.physics = imsim_core::movement::Physics::Falling;
+        }
+        // Already rising fast: half the lift (AddVelocity).
+        if body.velocity.z > 380.0 && m.z > 0.0 {
+            m.z *= 0.5;
+        }
+        body.velocity += m / mass;
+    }
     let body = npc.body.as_mut().unwrap();
     let before = body.location;
     // Every state's code waits for the pawn to be back on its feet before it moves it again: in the air a pawn

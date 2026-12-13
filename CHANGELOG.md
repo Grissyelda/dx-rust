@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Blasts knock people back**: rockets and thrown grenades now shove anyone caught in them away from the
+  centre and up off their feet, weaker toward the blast's edge (robots stand firm).
 - Karkians, Greasels and Grays are no longer stunned by the riot prod or blinded by gas; as in the original they just
   flinch.
 - **The shady man in Hell's Kitchen tails you** (Shadowing orders): he keeps 400 to 700 units back, catches up

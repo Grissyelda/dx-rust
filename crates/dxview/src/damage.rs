@@ -24,6 +24,38 @@ pub struct PawnHit {
 #[derive(Resource, Default)]
 pub struct PawnHits(pub Vec<PawnHit>);
 
+/// Momentum given to pawns this frame (blocker, momentum in mass x units/s), from blasts. Each pawn takes its
+/// own in its tick (ScriptedPawn.ImpartMomentum).
+static PUSHES: std::sync::Mutex<Vec<(usize, DVec3)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn push(blocker: usize, momentum: DVec3) {
+    if let Ok(mut p) = PUSHES.lock() {
+        // Pawns that don't tick (out of the world) never take theirs: keep the queue short.
+        if p.len() > 256 {
+            p.drain(..128);
+        }
+        p.push((blocker, momentum));
+    }
+}
+
+/// The momentum queued for this pawn, summed (and taken off the queue).
+pub fn take_push(blocker: usize) -> DVec3 {
+    let Ok(mut p) = PUSHES.lock() else { return DVec3::ZERO };
+    if p.is_empty() {
+        return DVec3::ZERO;
+    }
+    let mut sum = DVec3::ZERO;
+    p.retain(|(b, m)| {
+        if *b == blocker {
+            sum += *m;
+            false
+        } else {
+            true
+        }
+    });
+    sum
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum HitLoc {
     None,
