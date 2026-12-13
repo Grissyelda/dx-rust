@@ -6,7 +6,7 @@
   reload, its own fire sound) as in the original; switching back restores automatic bullets. Before, loading 20mm
   changed nothing about how it fired. The same rule applies to every weapon with a second ammo type.
 - **Auto reload** now reloads the moment the shot that empties the clip is fired, as in the original, instead of on
-  your next trigger pull.
+  your next trigger pull, and a gun brought up with an empty clip reloads straight away.
 
 - **Fixed: crash switching from Modern to Classic** in Settings > Enhancements (or with Tab when Reflections or
   Upscaling were on): the reflection and upscaling passes now follow the image format when HDR turns off.

@@ -3573,9 +3573,17 @@ fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
 
 /// The weapon's state script moving on when its animation / timer ends: Select -> Idle, NormalFire, Reload's
 /// phases, PutDown, Idle fidgets (PlayIdleAnim). False when the weapon is gone (thrown away or put down).
+/// Spec (our words): a weapon brought up with an empty clip reloads at once when auto reload is on (Active); after
+/// a shot, an automatic weapon fires on while the trigger is held, others wait for their animation; a melee weapon
+/// that uses ammo and has none left is gone (throwing knives); then the weapon idles, playing one of its fidgets
+/// (Idle1 / 2 / 3, a tenth of the time each) every three seconds.
+/// uc: DeusExWeapon.Active:Begin, DeusExWeapon.NormalFire.AnimEnd, DeusExWeapon.NormalFire:Done, DeusExWeapon.FinishFire:Begin, DeusExWeapon.Idle:Begin, DeusExWeapon.Idle.Timer, DeusExWeapon.Idle.AnimEnd, DeusExWeapon.PlayIdleAnim
 fn advance_state(h: &mut Held, cx: &mut WeaponCx, loaded: u32) -> bool {
     match h.state {
         WState::Selecting if h.clip.done() => {
+            if loaded == 0 && h.stats.reload_count > 0 && !h.stats.hand_to_hand && crate::settings::auto_reload() {
+                h.emptied = true;
+            }
             h.state = WState::Idle;
             h.clip = Clip::named(&h.mesh, "Idle1", false).unwrap_or(h.clip.clone());
             h.timer = 3.0;
