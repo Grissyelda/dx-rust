@@ -53,8 +53,15 @@ pub fn ignores_gas_reaction(class: &str) -> bool {
 /// GotoDisabledState with no RubbingEyes / Stunned branch: a prod or gas is a plain TakeHit (pain) for Paul, Anna,
 /// Gunther, Walton and MJ12 commandos.
 /// uc: PaulDenton.GotoDisabledState, AnnaNavarre.GotoDisabledState, GuntherHermann.GotoDisabledState, WaltonSimons.GotoDisabledState, MJ12Commando.GotoDisabledState
+/// Karkians, Greasels and Grays shrug off a stun (and gas) the same way: no stunned or eye-rubbing state.
+/// uc: Karkian.GotoDisabledState
+/// uc: Greasel.GotoDisabledState
+/// uc: Gray.GotoDisabledState
+/// uc: Robot.GotoDisabledState
 pub fn no_disabled_states(class: &str) -> bool {
-    ["PaulDenton", "AnnaNavarre", "GuntherHermann", "WaltonSimons", "MJ12Commando", "GenericAlien"].iter().any(|c| is_a(class, c))
+    ["PaulDenton", "AnnaNavarre", "GuntherHermann", "WaltonSimons", "MJ12Commando", "GenericAlien", "Karkian", "Greasel", "Gray"]
+        .iter()
+        .any(|c| is_a(class, c))
 }
 
 /// SpawnCarcass explodes instead of leaving a body (when not stunned).

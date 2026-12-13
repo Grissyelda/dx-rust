@@ -1863,6 +1863,15 @@ fn persona_input(cx: &mut InvCx, fr: &InvFrame, wheel: &mut MessageReader<MouseW
 }
 
 /// The bot whose screen this is, as the bot pages see it (charge, refresh time, amount).
+/// A bot can serve again once its refresh time has run out since it last healed / charged; the screen shows the
+/// time left. (The bot stands still while its screen is up: Npc.service_pause.)
+/// uc: MedicalBot.CanHeal
+/// uc: MedicalBot.GetRefreshTimeRemaining
+/// uc: MedicalBot.StandStill
+/// uc: RepairBot.CanCharge
+/// uc: RepairBot.GetRefreshTimeRemaining
+/// uc: RepairBot.StandStill
+/// uc: RepairBot.ActivateRepairBotScreens
 fn bot_view(cx: &mut InvCx, npcs: &mut Query<&mut crate::ai::Npc>) -> Option<crate::persona::BotView> {
     let InvCx { st, assets, .. } = cx;
     st.bot.and_then(|(e, medic)| {

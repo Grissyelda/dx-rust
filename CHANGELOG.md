@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Karkians, Greasels and Grays are no longer stunned by the riot prod or blinded by gas; as in the original they just
+  flinch.
 - **The shady man in Hell's Kitchen tails you** (Shadowing orders): he keeps 400 to 700 units back, catches up
   (running when far) when you get away or out of sight, and turns to watch you. Before, he just stood still.
 - **Grenade dodging** follows the original more closely: people who run from a live grenade check every half
