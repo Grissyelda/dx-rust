@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **Karkians and Greasels eat bodies** as in the original: when calm they go to a nearby body, settle in and
+  chew, spilling blood and healing a little with each bite; a body bitten enough comes apart. Karkians stop now
+  and then to look up from the meal.
+- **Robots speak**: security and military bots now play their own recorded lines when they spot a target, lose
+  it, run dry, are badly damaged or give the all-clear, and beep as they scan on patrol, instead of staying silent.
+- **Karkians, Greasels and Grays** now growl, call and cry out (idle, spotting you, badly hurt).
+- **Robots hit by EMP** throw sparks while still running, and smoke, zap and fall quiet when they shut down; a
+  shut-down robot ignores new orders.
+- Robots and animals now flee only on low health and never drop their weapons, as in the original.
+- Patrolling guards may now say their "looking around" line when they pause at a patrol point.
+- A pawn that falls out of the level dies instead of falling forever.
 - **Fixed: the assault rifle's 20mm ammo** - with 20mm loaded it now fires its grenade (one shot a second, two-second
   reload, its own fire sound) as in the original; switching back restores automatic bullets. Before, loading 20mm
   changed nothing about how it fired. The same rule applies to every weapon with a second ammo type.

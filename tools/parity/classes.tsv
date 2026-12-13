@@ -224,3 +224,239 @@ DeusEx.DeusExWeapon.Pickup.BeginState	replaced	reactions.rs	A weapon lying in th
 DeusEx.DeusExProjectile.Timer	not needed		Removes a stuck projectile after five seconds; that timer is only set in multiplayer (single player keeps it for its lifespan, as ours).
 DeusEx.DeusExProjectile.SpawnBlood	replaced	effects.rs	Blood where a projectile hits a pawn (a spurt and a few drops); ours spawns blood for every hit on a pawn, whatever made it.
 DeusEx.DeusExProjectile.DrawExplosionEffects	replaced	explosion.rs	The explosion's light, fireballs, smoke and shock rings; explosion.rs draws them from the Boom it is given.
+Engine.Pawn.ChangedWeapon	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.JumpOffPawn	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PreBeginPlay	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PostBeginPlay	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayRunning	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayWalking	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayWaiting	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.TweenToRunning	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.TweenToWalking	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.TweenToWaiting	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayTurning	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayFiring	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.Gasp	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.AdjustAim	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayHit	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.PlayDeathHit	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.Died	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.SpawnCarcass	replaced		Deus Ex overrides this for both its people (ScriptedPawn) and its player, so the base engine version never runs; ours follows the overrides.
+Engine.Pawn.AddVelocity	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.EncroachedBy	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.LongFall	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.PreSetMovement	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.SetMovementPhysics	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.HearNoise	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.SwitchToBestWeapon	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.PlayTurnHead	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.LoopBaseConvoAnim	replaced	ai.rs	Overridden by ScriptedPawn; the player never calls the base version in single player, so ours follows the ScriptedPawn one.
+Engine.Pawn.ClientMessage	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.ClientVoiceMessage	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.AddInventory	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.DeleteInventory	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.PlayerTimeOut	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.PostNetBeginPlay	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.InitPlayerReplicationInfo	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.AdjustHitLocation	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.GrabDecoration	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.Gibbed	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.SpawnGibbedCarcass	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.KillMessage	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.damageAttitudeTo	replaced		Overridden on the player side (PlayerPawn / DeusExPlayer) and unused by ScriptedPawn; ours follows the player's version where it matters.
+Engine.Pawn.GetHumanName	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientPutDown	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.SetDisplayProperties	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.SetDefaultDisplayProperties	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.RestartPlayer	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.SendGlobalMessage	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.SendTeamMessage	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.SendVoiceMessage	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientSetLocation	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientSetRotation	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientDying	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientReStart	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.ClientGameEnded	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.gibbedBy	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.PlayVictoryDance	not needed		Network or Unreal Tournament leftover: no single-player Deus Ex code path reaches it (multiplayer has its own netplay.rs).
+Engine.Pawn.MayFall	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayRecoil	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.TossWeapon	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.EncroachingOn	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.UnderLift	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.SetMultiSkin	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.GetMultiSkin	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.SetSkinElement	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayMovingAttack	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayWaitingAmbush	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.TweenToFighter	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.TweenToPatrolStop	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayThreatening	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayPatrolStop	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayBigDeath	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayGutHit	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayHeadHit	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayLeftHit	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayRightHit	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.FireWeapon	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayTakeHit	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayOutOfWater	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.PlayDive	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.AdjustToss	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.WalkTexture	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.SpeechTimer	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.AdjustDesireFor	not needed		An Unreal leftover hook that Deus Ex never calls (or an empty stub); its own versions of these jobs live in ScriptedPawn / DeusExPlayer.
+Engine.Pawn.WarnTarget	not needed		An empty stub; ScriptedPawn.AdjustAim calls it on its target, which does nothing in Deus Ex.
+Engine.Pawn.StopFiring	replaced	weapons.rs	Clears the fire buttons when a weapon refuses to fire; our weapon reads the buttons each frame.
+Engine.Pawn.HidePlayer	replaced	death.rs	Hides the player's body when he dies; death.rs hides it.
+Engine.Pawn.LoopHeadConvoAnim	replaced	consys.rs	Overridden in the conversation states of ScriptedPawn and DeusExPlayer; ours plays the speaking animations there.
+Engine.Pawn.LookAtActor	replaced	consys.rs, skeletal.rs	Turns the head toward someone (conversations, waiting orders); our conversation look and the skeletal look layer do it.
+Engine.Pawn.LookAtVector	replaced	ai.rs, skeletal.rs	Turns the head toward a point; ours turns the pawn / its look layer the same way.
+Engine.Pawn.NextItem	replaced	weapons.rs	Cycles inventory items; the belt keys and wheel do this in ours.
+Engine.Pawn.FindInventoryType	replaced	imsim-core inventory	Looks up an item by class; our inventory does it by class name.
+DeusEx.ScriptedPawn.DebugFollowing.SetFall	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing.HitWall	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing.BeginState	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing.EndState	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:Begin	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:Follow	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:Pause	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:Done	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:ContinueRun	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugFollowing:ContinueFromDoor	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding.SetFall	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding.HitWall	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding.BeginState	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding.EndState	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:Begin	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:Follow	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:Pause	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:Done	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:ContinueRun	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.ScriptedPawn.DebugPathfinding:ContinueFromDoor	not needed		Developer test state for path finding / following; never entered in play.
+DeusEx.Robot.TweenToRunningAndFiring	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayRunningAndFiring	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToShoot	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayShoot	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToAttack	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayAttack	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayTurning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayFalling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToWalking	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayWalking	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToRunning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayRunning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToWaiting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayWaiting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlaySwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.TweenToSwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayLanded	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayDuck	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayRising	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayCrawling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayFiring	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayReloadBegin	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayReload	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayReloadEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayCowerBegin	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayCowering	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayCowerEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayDisabled	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.PlayWeaponSwitch	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRunningAndFiring	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToShoot	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayShoot	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToAttack	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayAttack	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlaySittingDown	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlaySitting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayStandingUp	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRubbingEyesStart	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRubbingEyes	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRubbingEyesEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayStunned	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayFalling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayLanded	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayDuck	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRising	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayCrawling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayPushing	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayFiring	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayTakingHit	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayCowerBegin	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayCowering	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayCowerEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayPanicRunning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayTurning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToWalking	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayWalking	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToRunning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayRunning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToWaiting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlayWaiting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.TweenToSwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Animal.PlaySwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayAnimPivot	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayReloadBegin	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayReloadEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayTurning	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.TweenToWaiting	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlaySittingDown	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayStandingUp	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayRubbingEyesStart	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayRubbingEyesEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayCowerBegin	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayCowerEnd	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.TweenToSwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlaySwimming	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayFalling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayLanded	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayDuck	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayRising	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayCrawling	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayPushing	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayBeginAttack	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayWeaponSwitch	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayHit	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayHitAnim	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.ScriptedPawn.PlayDeathHit	replaced	ai.rs	Picks the animation sequence for this action; our animation picker (animate_pawn / set_anim) chooses the same sequence, falling back where the mesh lacks it.
+DeusEx.Robot.ImpartMomentum	replaced	ai.rs	Robots are not pushed by hits; ours pushes no pawn, which matches for robots.
+DeusEx.Karkian.TweenToAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayPanicRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayTurning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.TweenToWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.TweenToRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.TweenToWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayRoar	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayBeginAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Karkian.PlayTakingHit	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.TweenToAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayPanicRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayTurning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.TweenToWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.TweenToRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.TweenToWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Greasel.PlayTakingHit	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.TweenToAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayAttack	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayPanicRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayTurning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.TweenToWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayWalking	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.TweenToRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayRunning	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.TweenToWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayWaiting	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.Gray.PlayTakingHit	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.MJ12Commando.PlayReloadBegin	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.MJ12Commando.PlayReload	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.MJ12Commando.PlayReloadEnd	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.
+DeusEx.MJ12Commando.PlayIdle	replaced	ai.rs	Picks this creature's animation sequence; our animation picker chooses the same sequence from its mesh.

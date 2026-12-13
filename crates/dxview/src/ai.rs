@@ -981,6 +981,9 @@ pub struct Npc {
     pub startle_timer: f32,
     /// Rat: every second, a 5% chance to squeak.
     pub squeak_timer: f32,
+    pub food_scan: f32,
+    /// Damage a body has taken (bites); at the body's limit it comes apart.
+    pub body_damage: f32,
     pub service_shown: bool,
     /// bCanCrouch / CrouchRate: on stopping to fire at a distant enemy, the pawn may drop to a crouch
     /// (CrouchShoot, 65% height) for at least 1-1.5 s.
@@ -1088,6 +1091,17 @@ pub struct Npc {
     pub bark_seek: Option<(SeekKind, bool)>,
     pub play_idle: bool,
     pub idle_bark: f32,
+    /// A robot's own speech sounds (it says these instead of bark conversations); None for everyone else.
+    pub robot_speech: Option<Box<RobotSpeech>>,
+    /// Patrolling just paused at a point: the scanning bark is due.
+    pub scan_due: bool,
+    /// Karkians, Greasels and Grays: their own cries instead of bark conversations.
+    pub creature: Option<Creature>,
+    /// EMP has started the robot sparking.
+    pub sparking: bool,
+    /// What an animal that eats bodies eats (its FoodClass is a body class), and its meal in progress.
+    pub diet: Option<Box<Diet>>,
+    pub meal: Option<Meal>,
     /// ScriptedPawn.ShadowScale (blob shadow size).
     pub shadow_scale: f32,
     /// Smarter AI (enhancement #38) state.
@@ -1146,6 +1160,11 @@ impl Npc {
             "ORDERS {} ({}) -> {} {} state {:?}",
             self.bind_name, lvl.actors[self.actor].class, orders, orders_tag, self.state
         );
+        // A robot knocked out by EMP takes no orders.
+        // uc: Robot.SetOrders
+        if self.hp_body.robot && self.emp_hp <= 0.0 {
+            return;
+        }
         let tagged = || {
             lvl.actors
                 .iter()
@@ -1410,6 +1429,8 @@ impl Npc {
             },
             startle_timer: 0.0,
             squeak_timer: 0.0,
+            food_scan: 0.0,
+            body_damage: 0.0,
             service_shown: false,
             can_crouch: flag(p, "bCanCrouch"),
             can_strafe: flag(p, "bCanStrafe"),
@@ -1479,13 +1500,19 @@ impl Npc {
             play_idle: flag(p, "bPlayIdle"),
             shadow_scale: fv(p, "ShadowScale", 1.0),
             idle_bark: 8.0 + crate::sound::frand() * 14.0,
+            robot_speech: (fv(p, "EMPHitPoints", 0.0) > 0.0).then(|| Box::new(RobotSpeech::new(p))),
+            creature: Creature::of(p),
+            scan_due: false,
+            sparking: false,
+            diet: Diet::new(p),
+            meal: None,
             smart: crate::smartai::SmartState::new(p),
         }
     }
 
     /// ScriptedPawn's Play<Mode>Sound calls (StartAIBarkConversation), from the state changes they sit on.
     /// uc: ScriptedPawn.PlayIdleSound, ScriptedPawn.PlaySurpriseSound, ScriptedPawn.PlayTargetAcquiredSound, ScriptedPawn.PlayAreaSecureSound, ScriptedPawn.PlayTargetLostSound, ScriptedPawn.PlaySearchGiveUpSound, ScriptedPawn.PlayPreAttackSearchingSound, ScriptedPawn.PlayPreAttackSightingSound, ScriptedPawn.PlayPostAttackSearchingSound, ScriptedPawn.PlayCarcassSound, ScriptedPawn.PlayGoingForAlarmSound, ScriptedPawn.PlayOutOfAmmoSound, ScriptedPawn.PlayCriticalDamageSound, ScriptedPawn.PlayOnFireSound, ScriptedPawn.PlayTearGasSound, ScriptedPawn.Standing:Fidget
-    fn barks(&mut self, dt: f32, standing_still: bool) {
+    fn barks(&mut self, dt: f32, standing_still: bool, at: Option<DVec3>) {
         use crate::consys::BarkMode as B;
         let prev = self.bark_prev;
         let now = self.state;
@@ -1544,8 +1571,33 @@ impl Npc {
         if seek.is_some() {
             self.bark_seek = seek;
         }
+        // Patrolling, pausing at a point: PlayScanningSound.
+        if std::mem::take(&mut self.scan_due) {
+            out = out.or(Some(B::Scanning));
+        }
         if let Some(m) = out {
-            crate::consys::bark(self.blocker, m);
+            match self.robot_speech.as_deref() {
+                // Robots override the sound hooks with their own recorded lines, heard 2048 units away; the
+                // hooks they leave empty (idle, going for the alarm) say nothing, and the rest would ask for bark
+                // conversations, which no robot has.
+                Some(r) => {
+                    if let Some(at) = at {
+                        for snd in r.for_mode(m).into_iter().flatten() {
+                            crate::sound::play(snd, at, r.volume, 2048.0, 1.0);
+                        }
+                    }
+                }
+                None => match self.creature {
+                    Some(c) => {
+                        if let Some(at) = at {
+                            if let Some(snd) = c.cry(m, self.state == NpcState::Fleeing) {
+                                crate::sound::play(snd, at, 1.0, 1024.0, 1.0);
+                            }
+                        }
+                    }
+                    None => crate::consys::bark(self.blocker, m),
+                },
+            }
         }
     }
 
@@ -1889,16 +1941,28 @@ impl Npc {
 
     /// ScriptedPawn.ShouldFlee: at or below MinHealth, or any limb gone (only for pawns with a MinHealth).
     /// uc: ScriptedPawn.ShouldFlee
+    /// Robots and animals only go by their health (they have no limbs to lose).
+    /// uc: Robot.ShouldFlee
+    /// uc: Animal.ShouldFlee
     fn should_flee(&self) -> bool {
         let b = &self.hp_body;
+        if b.robot || b.animal {
+            return self.min_health > 0.0 && b.health <= self.min_health;
+        }
         self.min_health > 0.0
             && (b.health <= self.min_health || b.parts[2..6].iter().any(|&h| h <= 0.0))
     }
 
     /// ShouldDropWeapon: an arm is gone.
     /// uc: ScriptedPawn.ShouldDropWeapon
+    /// Robots and animals never drop theirs.
+    /// uc: Robot.ShouldDropWeapon
+    /// uc: Animal.ShouldDropWeapon
     fn should_drop_weapon(&self) -> bool {
         let b = &self.hp_body;
+        if b.robot || b.animal {
+            return false;
+        }
         (b.parts[2] <= 0.0 || b.parts[3] <= 0.0) && b.health > 0.0
     }
 
@@ -3309,6 +3373,7 @@ fn orders_patrol(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, p: 
             if pt.pause_time > 0.0 || pt.next_patrol.is_none() {
                 npc.pause = pt.pause_time * (1.0 - 0.9 * npc.restlessness);
                 npc.pause_yaw = Some(pt.yaw as f64 / 65536.0 * std::f64::consts::TAU);
+                npc.scan_due = true;
             }
             npc.patrol_dest = pt.next_patrol;
             if npc.patrol_dest.is_none() {
@@ -3716,6 +3781,8 @@ struct Snap {
     emit_carcass: bool,
     /// Any body (dead or unconscious, not a robot) - for the Bodies Raise Alarms enhancement.
     any_body: bool,
+    /// A body an animal could eat: dead or unconscious, not carried, not a robot (animals too).
+    meat: bool,
     killer_alliance: String,
     on_ground: bool,
     vel: DVec3,
@@ -4167,6 +4234,20 @@ pub fn npc_system(
         }
         let state_before = std::mem::discriminant(&npc.state);
         if npc.state == NpcState::Dead {
+            // Bitten by an animal: bites build up on the body, and at 0.8 x its mass it comes apart.
+            // uc: DeusExCarcass.TakeDamage (deviation: only bites count for now; shots at bodies don't)
+            let bitten = take_bites(npc.blocker);
+            if bitten > 0.0 && !npc.carried {
+                npc.body_damage += bitten;
+                if npc.body_damage >= 0.8 * fv(&lvl.actors[npc.actor].props, "Mass", 150.0) {
+                    gibs.0.push((deco.body.location, npc.params.radius, npc.params.height, false));
+                    npc.carried = true;
+                    npc.searched = true;
+                    blockers.list[npc.blocker].radius = 0.0;
+                    blockers.list[npc.blocker].height = 0.0;
+                    continue;
+                }
+            }
             if let Some((vel, left)) = npc.death_slide {
                 let step = dt.min(left);
                 let from = deco.body.location;
@@ -4731,6 +4812,7 @@ fn fill_snaps<'a>(snaps: &mut Vec<Snap>, pawns: impl Iterator<Item = (&'a Npc, &
         s.pos = d.body.location;
         s.emit_carcass = n.emit_carcass && !n.carried;
         s.any_body = n.state == NpcState::Dead && !n.carried && !n.hp_body.robot && !n.animal;
+        s.meat = n.state == NpcState::Dead && !n.carried && !n.hp_body.robot;
         s.killer_alliance.clone_from(&n.killer_alliance);
         s.on_ground = d.body.physics != imsim_core::body::BodyPhysics::Falling;
         s.vel = d.body.velocity;
@@ -4860,7 +4942,8 @@ fn conversation_face(npc: &mut Npc, an: &mut Animated, dt: f32) -> (Option<Optio
     }
     npc.in_con = con_look.is_some();
     let standing = npc.orders == Orders::Standing && npc.route.is_none() && con_look.is_none();
-    npc.barks(dt, standing);
+    let at = npc.body.as_ref().map(|b| b.location);
+    npc.barks(dt, standing, at);
     let con_hold = con_look.is_some() && crate::consys::third_person();
     // LipSynch runs while the pawn is in a conversation (state Conversation / FirstPersonConversation).
     an.face.talking = con_look.is_some();
@@ -5518,6 +5601,7 @@ fn animal_tick(npc: &mut Npc, cx: &ReactCx, player_vel: DVec3, dt: f32) {
         let player_move = (!cx.player_dead).then_some((cx.player_center, player_vel));
         startle_check(npc, lvl, &me, cx.pawns, player_move, dt);
     }
+    look_for_food(npc, lvl, &me, cx.pawns, cx.player_center, cx.now, dt);
     if crate::tnmpawn::kind(&lvl.actors[npc.actor].class) == "Rat" && npc.state != NpcState::Dead {
         npc.squeak_timer += dt;
         if npc.squeak_timer > 1.0 {
@@ -5701,9 +5785,13 @@ fn act_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, con_look: Option<
                         .trace(my_eye, player_center, DVec3::ZERO)
                         .fraction
                         >= 1.0;
-                let (w, run) = do_orders(lvl, npc, me.center, dt, player_center, sees);
-                wish = w;
-                running = run;
+                if npc.meal.is_some() {
+                    wish = eat_step(npc, an, lvl, &me, cx.blood, dt);
+                } else {
+                    let (w, run) = do_orders(lvl, npc, me.center, dt, player_center, sees);
+                    wish = w;
+                    running = run;
+                }
             }
         }
         NpcState::Seeking => {
@@ -6048,6 +6136,16 @@ fn tick_body(
                 npc.fall_speed = Some(-vz);
             }
         }
+        // A falling pawn that leaves every zone of the level (fell through a gap in the map) is killed on the spot,
+        // its fall stopped. (Checked against its home's zone, so a map whose BSP has no zones never trips it.)
+        // native: Pawn.FellOutOfWorld
+        if body.physics == imsim_core::movement::Physics::Falling
+            && lvl.collision.zone_at(body.location) == 0
+            && lvl.collision.zone_at(npc.home) != 0
+        {
+            body.velocity = DVec3::ZERO;
+            npc.fall_speed = Some(1.0e6);
+        }
         npc.rest_at = body.location;
     } else {
         if let Some((seat_actor, bl, off)) = npc.seat.as_mut() {
@@ -6266,6 +6364,12 @@ fn animate_pawn(
     }
     if matches!(npc.state, NpcState::TakingHit(_)) {
         return;
+    }
+    if let Some(m) = npc.meal.as_ref().filter(|_| npc.state == NpcState::Idle) {
+        if let Some(seq) = m.phase.anim() {
+            set_anim(an, level, npc, seq, "BreatheLight", 1.0);
+            return;
+        }
     }
     if let Some(a) = npc.script_loop.filter(|_| npc.state != NpcState::Dead) {
         set_anim(an, level, npc, a, "BreatheLight", 1.0);
@@ -9041,7 +9145,23 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
             if h.damage_type == "EMP" {
                 if npc.hp_body.robot && npc.emp_hp > 0.0 {
                     npc.emp_hp -= h.damage;
+                    let mid = center + DVec3::Z * npc.params.height * 0.5;
+                    if npc.emp_hp > 0.0 {
+                        // Hurt but still running: a shower of sparks from its middle, kept up for the rest of
+                        // its life (deviation: ours gives out after a minute rather than at its destruction).
+                        // uc: Robot.InitGenerator
+                        // uc: Robot.DestroyGenerator
+                        if !npc.sparking {
+                            npc.sparking = true;
+                            robot_smoke(mid, npc.blocker, center, false);
+                        }
+                    }
                     if npc.emp_hp <= 0.0 {
+                        // Shut down: the zap, a thin smoke plume for six seconds, its ambient hum off.
+                        crate::sound::play("DeusExSounds.Weapons.EMPZap", center, 1.0, ((npc.params.radius + npc.params.height) * 8.0) as f32, 2.0);
+                        robot_smoke(mid, npc.blocker, center, true);
+                        // Its own hum stops: the ambient loop no longer plays it.
+                        crate::sound::own_ambient(npc.actor);
                         npc.emp_hp = 0.0;
                         npc.state = NpcState::Stunned(1.0e9);
                         npc.target = None;
@@ -10538,5 +10658,416 @@ mod affliction_tests {
         }
         assert!(out.is_empty());
         assert_eq!(b.bleed_counter, 0);
+    }
+}
+
+/// A robot's speech: the sounds its class names for each line.
+/// uc: Robot.PlayIdleSound
+/// uc: Robot.PlayScanningSound
+/// uc: Robot.PlaySearchingSound
+/// uc: Robot.PlayTargetAcquiredSound
+/// uc: Robot.PlayTargetLostSound
+/// uc: Robot.PlayGoingForAlarmSound
+/// uc: Robot.PlayOutOfAmmoSound
+/// uc: Robot.PlayCriticalDamageSound
+/// uc: Robot.PlayAreaSecureSound
+pub struct RobotSpeech {
+    searching: Option<String>,
+    scanning: Option<String>,
+    acquired: Option<String>,
+    lost: Option<String>,
+    out_of_ammo: Option<String>,
+    critical: Option<String>,
+    area_secure: Option<String>,
+    volume: f32,
+}
+
+impl RobotSpeech {
+    fn new(p: &[Property]) -> RobotSpeech {
+        let path = |n: &str| match find(p, n) {
+            Some(Value::Path(s)) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        };
+        RobotSpeech {
+            searching: path("SearchingSound"),
+            scanning: path("SpeechScanning"),
+            acquired: path("SpeechTargetAcquired"),
+            lost: path("SpeechTargetLost"),
+            out_of_ammo: path("SpeechOutOfAmmo"),
+            critical: path("SpeechCriticalDamage"),
+            area_secure: path("SpeechAreaSecure"),
+            volume: fv(p, "TransientSoundVolume", 1.0),
+        }
+    }
+
+    /// The sounds for a bark (scanning plays the searching beep and the spoken line together).
+    fn for_mode(&self, m: crate::consys::BarkMode) -> [Option<&str>; 2] {
+        use crate::consys::BarkMode as B;
+        let one = match m {
+            B::Scanning => return [self.searching.as_deref(), self.scanning.as_deref()],
+            B::TargetAcquired => &self.acquired,
+            B::TargetLost => &self.lost,
+            B::OutOfAmmo => &self.out_of_ammo,
+            B::CriticalDamage => &self.critical,
+            B::AreaSecure => &self.area_secure,
+            _ => return [None, None],
+        };
+        [one.as_deref(), None]
+    }
+}
+
+/// The particle stream on a robot hit by EMP: sparks thrown out with gravity while it still runs, or a slow plume
+/// of smoke for six seconds once it shuts down. Both crackle as they spawn.
+fn robot_smoke(at: DVec3, blocker: usize, centre: DVec3, shut_down: bool) {
+    crate::particles::add_generator(crate::particles::GenSpec {
+        pos: at,
+        dir: DVec3::Z,
+        tex: if shut_down { "Effects.Smoke.SmokePuff1" } else { "Effects.Fire.SparkFX1" }.into(),
+        draw_scale: if shut_down { 0.3 } else { 0.2 },
+        check: 0.1,
+        frequency: if shut_down { 0.3 } else { 0.2 },
+        rise: if shut_down { 3.0 } else { 10.0 },
+        eject: if shut_down { 10.0 } else { 100.0 },
+        life: 4.0,
+        random: !shut_down,
+        follow: Some((blocker, at - centre)),
+        gravity: !shut_down,
+        lifespan: Some(if shut_down { 6.0 } else { 60.0 }),
+        spawn_sound: Some("DeusExSounds.Generic.Spark2".into()),
+    });
+}
+
+/// An animal that eats bodies (Animal with a FoodClass: Karkians and Greasels): how much a bite takes off the
+/// body, how much it gives back, whether it spills blood, and whether it stops now and then between bites.
+pub struct Diet {
+    bite: f32,
+    heal: f32,
+    messy: bool,
+    pauses: bool,
+    full_health: f32,
+}
+
+impl Diet {
+    fn new(p: &[Property]) -> Option<Box<Diet>> {
+        let eats_bodies = matches!(find(p, "FoodClass"), Some(Value::Path(c)) if c.to_ascii_lowercase().ends_with("carcass"));
+        if !eats_bodies {
+            return None;
+        }
+        let iv = |n: &str, d: f32| match find(p, n) {
+            Some(Value::Int(v)) => *v as f32,
+            Some(Value::Float(v)) => *v,
+            _ => d,
+        };
+        let bv = |n: &str| matches!(find(p, n), Some(Value::Bool(true)));
+        Some(Box::new(Diet {
+            bite: iv("FoodDamage", 5.0),
+            heal: iv("FoodHealth", 2.0),
+            messy: bv("bMessyEater"),
+            pauses: bv("bPauseWhenEating"),
+            full_health: iv("Health", 100.0),
+        }))
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum MealPhase {
+    /// Walking up to the body.
+    GoTo,
+    /// Turning to face it.
+    Turn,
+    Begin,
+    Chew,
+    End,
+    /// Looking up from the meal for a moment.
+    Pause,
+}
+
+impl MealPhase {
+    fn anim(self) -> Option<&'static str> {
+        match self {
+            MealPhase::GoTo | MealPhase::Turn => None,
+            MealPhase::Begin => Some("EatBegin"),
+            MealPhase::Chew => Some("Eat"),
+            MealPhase::End => Some("EatEnd"),
+            MealPhase::Pause => Some("BreatheLight"),
+        }
+    }
+}
+
+/// A meal in progress: which body (its blocker), where it lies, how close is close enough, the phase and its
+/// clock, and how long the walk there has taken.
+pub struct Meal {
+    body: usize,
+    at: DVec3,
+    reach: f64,
+    phase: MealPhase,
+    t: f32,
+    walking: f32,
+}
+
+/// Bites taken out of bodies this frame: (the body's blocker, damage). Drained by the dead pawn's own tick.
+static BITES: std::sync::Mutex<Vec<(usize, f32)>> = std::sync::Mutex::new(Vec::new());
+
+/// Looking for a meal (Animal.Tick): while going about its orders (and seen by the player lately - deviation:
+/// or within 2500 of him, as ours only times pawns far off), every half second, the nearest body on dry ground
+/// within 400, or within 800 if it can see it, that it can walk up to. A meal under way is dropped when its body
+/// is gone, in water or falling.
+// uc: Animal.Tick
+// uc: Animal.InterestedInFood
+// uc: Animal.IsValidFood
+// uc: Animal.GetFeedSpot
+// uc: Animal.GetMaxDistance
+// uc: Animal.IsInRange
+fn look_for_food(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder, pawns: &[Snap], player: DVec3, now: f32, dt: f32) {
+    if npc.diet.is_none() || npc.state == NpcState::Dead {
+        npc.meal = None;
+        return;
+    }
+    let valid = |s: &Snap| s.meat && s.on_ground && crate::actors::water_at(lvl, s.pos).is_none();
+    if let Some(m) = npc.meal.as_mut() {
+        match pawns.iter().find(|s| s.blocker == m.body).filter(|s| valid(s)) {
+            Some(s) => m.at = s.pos,
+            None => {
+                npc.meal = None;
+                npc.anim = "";
+            }
+        }
+        if npc.state != NpcState::Idle {
+            npc.meal = None;
+        }
+        return;
+    }
+    let interested = npc.state == NpcState::Idle
+        && !npc.sitting
+        && matches!(npc.orders, Orders::Wandering | Orders::Standing | Orders::Patrolling)
+        && (now - npc.last_rendered < 10.0 || me.center.distance(player) < 2500.0);
+    if !interested {
+        npc.food_scan = 0.0;
+        return;
+    }
+    npc.food_scan += dt;
+    if npc.food_scan <= 0.5 {
+        return;
+    }
+    npc.food_scan = 0.0;
+    let eye = me.center + DVec3::Z * me.height * 0.8;
+    let mut best: Option<(f64, &Snap)> = None;
+    for s in pawns.iter().filter(|s| valid(s)) {
+        let d = s.pos.distance(me.center);
+        let near = d < 400.0 || (d < 800.0 && lvl.collision.trace(eye, s.pos, DVec3::ZERO).fraction >= 1.0);
+        if near && best.is_none_or(|(bd, _)| d < bd) {
+            best = Some((d, s));
+        }
+    }
+    let Some((d, s)) = best else { return };
+    // Close enough to eat: touching it (its radius and ours) plus a little.
+    let reach = DEFAULT_BODY_RADIUS + npc.params.radius;
+    if d > reach + 20.0 && direction_reachable_v(lvl, me.center, &npc.params, s.pos - me.center, 0.0, reach).is_none() {
+        return;
+    }
+    if env_on!("DXVIEW_EATLOG") {
+        println!("EAT {} goes for body {} ({:.0} away)", lvl.actors[npc.actor].name, s.blocker, d);
+    }
+    npc.meal = Some(Meal { body: s.blocker, at: s.pos, reach, phase: MealPhase::GoTo, t: 0.0, walking: 0.0 });
+    npc.route = None;
+}
+
+/// A body's collision radius (DeusExCarcass), for how close an animal gets to eat it.
+const DEFAULT_BODY_RADIUS: f64 = 20.0;
+
+/// The meal (Animal state Eating): walk up, turn to the body, EatBegin, then Eat over and over - each bite
+/// takes FoodDamage off the body, spills blood if messy and gives FoodHealth back, up to full health. One that
+/// pauses while eating stops one time in ten after a bite (EatEnd, a look round, then back at it).
+// uc: Animal.Eating.BeginState
+// uc: Animal.Eating:Begin
+// uc: Animal.Eating:GoToFood
+// uc: Animal.Eating:TurnToFood
+// uc: Animal.Eating:PauseEating
+// uc: Animal.Eating:StartEating
+// uc: Animal.Eating:Eat
+// uc: Animal.Eating:StopEating
+// uc: Animal.Chomp
+// uc: Animal.Munch
+// uc: Animal.SpewBlood
+// uc: Animal.GetChompPosition
+// uc: Animal.PlayStartEating
+// uc: Animal.PlayEating
+// uc: Animal.PlayStopEating
+// uc: Animal.PlayPauseWhenEating
+// uc: Animal.PlayEatingSound
+fn eat_step(npc: &mut Npc, an: &mut Animated, lvl: &dx_level::Level, me: &Cylinder, blood: &mut crate::effects::BloodFx, dt: f32) -> DVec3 {
+    let clip_len = |name: &str| {
+        lvl.mesh_actors[an.mesh_actor]
+            .anim
+            .as_ref()
+            .and_then(|a| Clip::named(&a.mesh, name, false))
+            .map(|c| (c.frames as f32 - 1.0).max(1.0) / c.rate.max(1.0))
+            .unwrap_or(0.8)
+    };
+    let pauses = diet_pauses(npc);
+    let Some(m) = npc.meal.as_mut() else { return DVec3::ZERO };
+    let to = m.at - me.center;
+    let dist = to.truncate().length();
+    let want = to.y.atan2(to.x);
+    m.t += dt;
+    match m.phase {
+        MealPhase::GoTo => {
+            m.walking += dt;
+            if dist <= m.reach + 20.0 {
+                m.phase = MealPhase::Turn;
+                m.t = 0.0;
+            } else if m.walking > 8.0 {
+                // Couldn't get there.
+                npc.meal = None;
+                return DVec3::ZERO;
+            } else {
+                npc.yaw = turn_toward(npc.yaw, want, npc.yaw_rate * dt as f64);
+                return to.truncate().extend(0.0).normalize_or_zero();
+            }
+        }
+        MealPhase::Turn => {
+            npc.yaw = turn_toward(npc.yaw, want, npc.yaw_rate * dt as f64);
+            let off = (want - npc.yaw + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+            if off.abs() < 0.15 || m.t > 2.0 {
+                m.phase = MealPhase::Begin;
+                m.t = 0.0;
+            }
+        }
+        MealPhase::Begin => {
+            if dist > m.reach + 20.0 {
+                m.phase = MealPhase::GoTo;
+                m.walking = 0.0;
+            } else if m.t >= clip_len("EatBegin") {
+                m.phase = MealPhase::Chew;
+                m.t = 0.0;
+            }
+        }
+        MealPhase::Chew => {
+            if m.t >= clip_len("Eat") {
+                m.t = 0.0;
+                let diet = npc.diet.as_deref().unwrap();
+                if dist <= m.reach + 20.0 {
+                    // The chewing sound each kind plays (PlayEatingSound).
+                    let class = crate::tnmpawn::kind(&lvl.actors[npc.actor].class).to_ascii_lowercase();
+                    let snd = if class.contains("karkian") {
+                        Some("DeusExSounds.Animal.KarkianEat")
+                    } else if class.contains("greasel") {
+                        Some("DeusExSounds.Animal.GreaselEat")
+                    } else {
+                        None
+                    };
+                    if let Some(snd) = snd {
+                        crate::sound::play(snd, me.center, 1.0, 1024.0, 1.0);
+                    }
+                    if let Ok(mut b) = BITES.lock() {
+                        b.push((m.body, diet.bite));
+                    }
+                    if env_on!("DXVIEW_EATLOG") {
+                        println!("EAT {} bites body {} for {}", lvl.actors[npc.actor].name, m.body, diet.bite);
+                    }
+                    if diet.messy {
+                        // In front of its mouth: where it stands, one radius ahead.
+                        let mouth = me.center + DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0) * npc.params.radius;
+                        blood.0.push((mouth, DVec3::Z));
+                    }
+                    let b = &mut npc.hp_body;
+                    b.health = (b.health + diet.heal).min(diet.full_health);
+                }
+                if diet.pauses && crate::sound::frand() <= 0.1 {
+                    m.phase = MealPhase::End;
+                }
+            }
+        }
+        MealPhase::End => {
+            if m.t >= clip_len("EatEnd") {
+                m.phase = if pauses && crate::sound::frand() < 0.4 { MealPhase::Pause } else { MealPhase::GoTo };
+                m.t = 0.0;
+                m.walking = 0.0;
+            }
+        }
+        MealPhase::Pause => {
+            if m.t >= 1.0 + crate::sound::frand() * 2.0 {
+                m.phase = MealPhase::Begin;
+                m.t = 0.0;
+            }
+        }
+    }
+    DVec3::ZERO
+}
+
+fn diet_pauses(npc: &Npc) -> bool {
+    npc.diet.as_deref().is_some_and(|d| d.pauses)
+}
+
+/// Bites taken out of this body since last frame.
+fn take_bites(blocker: usize) -> f32 {
+    let Ok(mut b) = BITES.lock() else { return 0.0 };
+    let mut sum = 0.0;
+    b.retain(|(k, d)| {
+        if *k == blocker {
+            sum += d;
+            false
+        } else {
+            true
+        }
+    });
+    sum
+}
+
+/// The creatures with their own cries (by mesh): what each says when idle, when looking round, when it spots
+/// an enemy, and when badly hurt. The rest of the bark hooks say nothing for them.
+/// uc: Karkian.PlayIdleSound
+/// uc: Karkian.PlayScanningSound
+/// uc: Karkian.PlayTargetAcquiredSound
+/// uc: Karkian.PlayCriticalDamageSound
+/// uc: Greasel.PlayIdleSound
+/// uc: Greasel.PlayScanningSound
+/// uc: Greasel.PlayTargetAcquiredSound
+/// uc: Greasel.PlayCriticalDamageSound
+/// uc: Gray.PlayIdleSound
+/// uc: Gray.PlayScanningSound
+/// uc: Gray.PlayTargetAcquiredSound
+/// uc: Gray.PlayCriticalDamageSound
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Creature {
+    Karkian,
+    Greasel,
+    Gray,
+}
+
+impl Creature {
+    fn of(p: &[Property]) -> Option<Creature> {
+        let mesh = match find(p, "Mesh") {
+            Some(Value::Path(m)) => m.to_ascii_lowercase(),
+            _ => return None,
+        };
+        if mesh.contains("karkian") {
+            Some(Creature::Karkian)
+        } else if mesh.contains("greasel") {
+            Some(Creature::Greasel)
+        } else if mesh.ends_with(".gray") {
+            Some(Creature::Gray)
+        } else {
+            None
+        }
+    }
+
+    fn cry(self, m: crate::consys::BarkMode, fleeing: bool) -> Option<&'static str> {
+        use crate::consys::BarkMode as B;
+        let pick = |a: &'static str, b: &'static str| if crate::sound::frand() < 0.5 { a } else { b };
+        let (idle, idle2, alert, flee) = match self {
+            Creature::Karkian => ("DeusExSounds.Animal.KarkianIdle", "DeusExSounds.Animal.KarkianIdle2", "DeusExSounds.Animal.KarkianAlert", "DeusExSounds.Animal.KarkianFlee"),
+            Creature::Greasel => ("DeusExSounds.Animal.GreaselIdle", "DeusExSounds.Animal.GreaselIdle2", "DeusExSounds.Animal.GreaselAlert", "DeusExSounds.Animal.GreaselFlee"),
+            Creature::Gray => ("DeusExSounds.Animal.GrayIdle", "DeusExSounds.Animal.GrayIdle2", "DeusExSounds.Animal.GrayAlert", "DeusExSounds.Animal.GrayFlee"),
+        };
+        match m {
+            B::Idle => Some(pick(idle, idle2)),
+            // Looking round: now and then a low call.
+            B::Scanning => (crate::sound::frand() < 0.3).then(|| pick(idle, idle2)),
+            // Spotting an enemy: the alert cry (deviation: the frightened one while it's running away).
+            B::TargetAcquired => Some(if fleeing { flee } else { alert }),
+            B::CriticalDamage => Some(flee),
+            _ => None,
+        }
     }
 }

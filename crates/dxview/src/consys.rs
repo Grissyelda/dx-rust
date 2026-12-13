@@ -545,7 +545,7 @@ pub(crate) fn cached_db(sys: &std::path::Path) -> Option<std::sync::Arc<ConDb>> 
     Some(db)
 }
 
-/// EBarkModes (the original's whole list; Scanning and the alliance barks have no caller yet).
+/// EBarkModes (the original's whole list; the alliance barks have no caller yet).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[allow(dead_code)]
 pub enum BarkMode {
