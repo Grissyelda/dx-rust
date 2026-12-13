@@ -435,6 +435,18 @@ def main(argv):
     for d in rust_dir.split(","):
         for k, v in scan_rust(d).items():
             marks[k].extend(v)
+    # Items decided in tools/parity/classes.tsv (replaced by our own design / not needed in Deus Ex) count as covered:
+    # rows "Package.Class.Function" or "Package.Class.State.Function" (a label as "Package.Class.State:Label").
+    tsv = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "parity", "classes.tsv")
+    if os.path.exists(tsv):
+        with open(tsv, encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("#") or not line.strip():
+                    continue
+                cols = line.rstrip("\n").split("\t")
+                key = cols[0].split(".", 1)[1] if "." in cols[0] else cols[0]
+                if key.count(".") >= 1 and not marks.get(key):
+                    marks[key].append({"file": "classes.tsv", "line": cols[1] if len(cols) > 1 else "decided", "text": ""})
     rows = audit(index, marks, only_state)
     mentions = defaultdict(list)
     for d in rust_dir.split(","):

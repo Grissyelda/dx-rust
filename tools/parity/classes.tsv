@@ -171,3 +171,42 @@ Engine.Pawn.PickTarget	not needed		The player's auto-aim: with the shipped setti
 Engine.Pawn.PickAnyTarget	not needed		The second half of the player's auto-aim, never reached with the shipped setting.
 Engine.Pawn.FindStairRotation	not needed		Tilts a keyboard player's view on stairs; the shipped setting has it off.
 Engine.Pawn.EAdjustJump	not needed		Aims an NPC's jump; inherited from Unreal, and Deus Ex NPCs never jump (no jump links in its paths).
+DeusEx.DeusExWeapon.PropagateLockState	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SetClientAmmoParams	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ServerHandleNotify	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ReadyClientToFire	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientReFire	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ServerForceFire	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ServerGotoFinishFire	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ServerDoneReloading	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ServerGenerateBullet	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientDownWeapon	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientActive	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientReload	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.TestMPBeltSpot	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.PlaySimSound	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimGenerateBullet	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimFinish	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientFire	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.PreBeginPlay	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientFiring.AnimEnd	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientFiring.GetSimShotTime	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientFiring:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.ClientFiring:Done	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimQuickFinish:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimIdle.Timer	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimIdle:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimFinishFire:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimDownweapon:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimActive:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimReload.GetSimReloadTime	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.SimReload:Begin	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExProjectile.AcquireMPTargetLocation	not needed	netplay.rs	Multiplayer client / server replication of the weapon; our multiplayer sends its own messages and every game runs the full weapon locally.
+DeusEx.DeusExWeapon.CR	not needed		A text helper (a line break) for building strings; Rust strings don't need it.
+DeusEx.DeusExWeapon.ForceFire	not needed		Console command hooks that call Fire / AltFire; our input calls the weapon directly.
+DeusEx.DeusExWeapon.ForceAltFire	not needed		Console command hooks that call Fire / AltFire; our input calls the weapon directly.
+DeusEx.DeusExWeapon.PlayPostSelect	not needed		Empty in Deus Ex.
+DeusEx.DeusExWeapon.DestroyOnFinish	replaced	weapons.rs	Sets a flag so a used-up single-shot weapon goes when its firing ends; ours removes it in the same place (single_use).
+DeusEx.DeusExWeapon.EraseMuzzleFlashTexture	replaced	weapons.rs	Clears the muzzle flash skin; our flash part has its own 0.1 s timer.
+DeusEx.DeusExWeapon.Timer	replaced	weapons.rs	Only calls the muzzle flash clear; our flash part has its own timer.
+DeusEx.DeusExWeapon.BaseChange	replaced	destruct.rs	A weapon that loses what it rests on starts falling; our dropped items (ItemThrows) fall by their own physics.

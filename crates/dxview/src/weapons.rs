@@ -122,6 +122,8 @@ pub struct WeaponStats {
     pub ai_fire_delay: f32,
     /// ProjectileSpeed: AICanShoot leads a moving target by it (ComputeTargetLead).
     pub projectile_speed: f32,
+    /// The weapon's own firing values, kept the first time another ammo type is loaded (see `load_ammo`).
+    pub ammo_base: Option<Box<AmmoBase>>,
     /// The projectile class's defaults (GetWeaponRanges, AICanShoot's extent, IsThrownWeapon); set by
     /// `fill_projectile` where pawns' arsenals are built.
     pub proj: Option<ProjInfo>,
@@ -162,7 +164,69 @@ pub struct ModState {
 }
 
 /// WeaponMod*.ApplyMod on a weapon's default stats.
+/// A weapon's firing values from its class defaults, restored when it goes back to an ammo type without a projectile.
+#[derive(Clone, Debug)]
+pub struct AmmoBase {
+    instant: bool,
+    automatic: bool,
+    shot_time: f32,
+    reload_time: f32,
+    fire: Option<String>,
+    projectile_speed: f32,
+}
+
 impl WeaponStats {
+    /// Loading another ammo type changes how the weapon fires. An ammo with no projectile of its own fires the
+    /// weapon's way (its defaults); one with a projectile (the assault rifle's 20mm) fires that projectile at its
+    /// speed, one shot at a time, a shot every second and two seconds to reload (the reload mod still applies:
+    /// `reload_mod`), with no fire sound of the weapon's - the projectile makes its own - except the 20mm and the two
+    /// rocket types, which have theirs.
+    /// uc: DeusExWeapon.LoadAmmo, DeusExWeapon.LoadAmmoType, DeusExWeapon.LoadAmmoClass, DeusExWeapon.CanLoadAmmoType
+    pub fn load_ammo(&mut self, ammo: &str, reload_mod: f32, mut projectile_speed_of: impl FnMut(&str) -> Option<f32>) {
+        let base = self
+            .ammo_base
+            .get_or_insert_with(|| {
+                Box::new(AmmoBase {
+                    instant: self.instant,
+                    automatic: self.automatic,
+                    shot_time: self.shot_time,
+                    reload_time: self.reload_time / (1.0 + reload_mod).max(0.01),
+                    fire: self.snd.fire.clone(),
+                    projectile_speed: self.projectile_speed,
+                })
+            })
+            .clone();
+        let i = self.ammo_names.iter().position(|n| n.eq_ignore_ascii_case(ammo));
+        let proj = i.and_then(|i| self.projectile_names.get(i)).filter(|p| !p.is_empty()).cloned();
+        match proj {
+            None => {
+                self.instant = base.instant;
+                self.automatic = base.automatic;
+                self.shot_time = base.shot_time;
+                self.reload_time = base.reload_time * (1.0 + reload_mod);
+                self.snd.fire = base.fire.clone();
+                self.projectile_speed = base.projectile_speed;
+            }
+            Some(p) => {
+                self.instant = false;
+                self.automatic = false;
+                self.shot_time = 1.0;
+                self.reload_time = 2.0 * (1.0 + reload_mod);
+                self.snd.fire = None;
+                self.projectile_speed = projectile_speed_of(&p).unwrap_or(base.projectile_speed);
+            }
+        }
+        let a = ammo.to_ascii_lowercase();
+        if a.ends_with("ammo20mm") {
+            self.snd.fire = Some("DeusExSounds.Weapons.AssaultGunFire20mm".into());
+        } else if a.ends_with("ammorocketwp") {
+            self.snd.fire = Some("DeusExSounds.Weapons.GEPGunFireWP".into());
+        } else if a.ends_with("ammorocket") {
+            self.snd.fire = Some("DeusExSounds.Weapons.GEPGunFire".into());
+        }
+        self.ammo_class = Some(ammo.to_string());
+    }
+
     /// Dev aid (DXVIEW_WEAPON_MODS): these mods on.
     pub fn scope_or(&mut self, scope: bool, laser: bool, silencer: bool) {
         self.has_scope |= scope;
@@ -417,9 +481,7 @@ impl WeaponStats {
                 .iter()
                 .position(|n| n.eq_ignore_ascii_case(a))
             {
-                if let Some(p) = self.projectile_names.get(i) {
-                    return Some(p.clone());
-                }
+                return self.projectile_names.get(i).filter(|p| !p.is_empty()).cloned();
             }
         }
         self.projectile.clone()
@@ -428,6 +490,22 @@ impl WeaponStats {
 
 fn short_class(p: &str) -> String {
     p.rsplit('.').next().unwrap_or(p).to_string()
+}
+
+/// An array property by slot: gaps stay as empty strings, so slot i lines up with another array's slot i (the
+/// assault rifle names a projectile only for its second ammo type).
+fn path_slots(p: &[Property], n: &str) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for x in p.iter().filter(|x| x.name == n) {
+        if let Value::Path(s) = &x.value {
+            let i = x.index as usize;
+            if v.len() <= i {
+                v.resize(i + 1, String::new());
+            }
+            v[i] = short_class(s);
+        }
+    }
+    v
 }
 
 fn path_array(p: &[Property], n: &str) -> Vec<String> {
@@ -470,6 +548,7 @@ pub fn weapon_stats(class: &str, p: &[Property]) -> Option<WeaponStats> {
         _ => [20.0, -10.0, -14.0],
     };
     Some(WeaponStats {
+        ammo_base: None,
         shake: [fp(p, "ShakeTime", 0.1), fp(p, "ShakeMag", 300.0), fp(p, "ShakeVert", 5.0)],
         class: class.to_string(),
         kind: crate::tnmweapon::canon(class).to_string(),
@@ -521,7 +600,7 @@ pub fn weapon_stats(class: &str, p: &[Property]) -> Option<WeaponStats> {
         item: (!class.starts_with("Weapon") || class.starts_with("WeaponMod"))
             && class != "POVCorpse",
         ammo_names: path_array(p, "AmmoNames"),
-        projectile_names: path_array(p, "ProjectileNames"),
+        projectile_names: path_slots(p, "ProjectileNames"),
         area_of_effect: match find(p, "AreaOfEffect") {
             Some(Value::Byte(b)) => *b,
             _ => 0,
@@ -2230,7 +2309,9 @@ pub fn select_system(
                     crate::legendary::apply_stats(&mut stats, crate::legendary::mask_of(&class), false);
                 }
                 if let Some(a) = weapons.loaded_ammo.get(&class) {
-                    stats.ammo_class = Some(a.clone());
+                    let reload_mod = weapons.mods.get(&class).map_or(0.0, |m| m.reload);
+                    let speed_of = |p: &str| Some(fp(&assets.classes.defaults(p), "Speed", 0.0)).filter(|v| *v > 0.0);
+                    stats.load_ammo(&a.clone(), reload_mod, speed_of);
                 }
                 if let Ok(ch) = children.get(*root) {
                     for c in ch.iter() {
@@ -3040,6 +3121,7 @@ pub fn weapon_system(
     if !item_or_scope(&mut cx, &mut weapons, root, &mouse, &keys, locked) {
         return;
     }
+    let reload_mod = weapons.held.as_ref().and_then(|h| weapons.mods.get(&h.stats.class)).map_or(0.0, |m| m.reload);
     let Some(h) = weapons.held.as_mut() else {
         return;
     };
@@ -3050,7 +3132,7 @@ pub fn weapon_system(
     if !pulled {
         h.flame_shots = 0;
     }
-    weapon_keys(h, &mut cx, &keys, loaded, &mut pending_ammo);
+    weapon_keys(h, &mut cx, &keys, loaded, &mut pending_ammo, reload_mod);
     if locked {
         bash_start(h, &cx, &keys);
     }
@@ -3726,6 +3808,7 @@ fn weapon_keys(
     keys: &ButtonInput<KeyCode>,
     loaded: u32,
     pending_ammo: &mut Option<(String, String)>,
+    reload_mod: f32,
 ) {
     // Optional Fixes: a conversation turns the laser off (a stray dot stayed on the speakers).
     if h.lasing && crate::optfixes::fixes() && crate::consys::third_person() {
@@ -3808,7 +3891,8 @@ fn weapon_keys(
                     }
                 }
                 cx.clips.0.insert(h.stats.class.clone(), 0);
-                h.stats.ammo_class = Some(n.clone());
+                let speed_of = |p: &str| Some(fp(&cx.rt_assets.classes.defaults(p), "Speed", 0.0)).filter(|v| *v > 0.0);
+                h.stats.load_ammo(&n, reload_mod, speed_of);
                 weapons_loaded_ammo_set(pending_ammo, &h.stats.class, &n);
                 let pretty = cx.rt_assets.classes.defaults(&n);
                 let pretty = match find(&pretty, "ItemName") {
@@ -5245,5 +5329,46 @@ pub fn put_away(w: &mut Weapons) {
             h.clip = Clip::named(&h.mesh, "Down", false).unwrap_or(h.clip.clone());
             h.clip.t = 0.0;
         }
+    }
+}
+
+#[cfg(test)]
+mod ammo_tests {
+    use super::*;
+
+    fn prop(name: &str, index: u32, value: Value) -> Property {
+        Property { name: name.into(), index, value }
+    }
+
+    /// A rifle like the assault rifle: bullets, and a second ammo type that fires a grenade.
+    fn rifle() -> WeaponStats {
+        let p = vec![
+            prop("PlayerViewMesh", 0, Value::Path("X.Y".into())),
+            prop("bInstantHit", 0, Value::Bool(true)),
+            prop("bAutomatic", 0, Value::Bool(true)),
+            prop("ShotTime", 0, Value::Float(0.1)),
+            prop("ReloadTime", 0, Value::Float(3.0)),
+            prop("ReloadCount", 0, Value::Int(30)),
+            prop("AmmoNames", 0, Value::Path("DeusEx.Ammo762mm".into())),
+            prop("AmmoNames", 1, Value::Path("DeusEx.Ammo20mm".into())),
+            prop("ProjectileNames", 1, Value::Path("DeusEx.HECannister20mm".into())),
+        ];
+        weapon_stats("WeaponTestRifle", &p).expect("stats")
+    }
+
+    #[test]
+    fn grenade_ammo_fires_its_projectile_and_back() {
+        let mut w = rifle();
+        assert!(w.instant && w.automatic);
+        assert_eq!(w.projectile_names, vec![String::new(), "HECannister20mm".to_string()]);
+        w.load_ammo("Ammo20mm", 0.0, |_| Some(1000.0));
+        assert!(!w.instant && !w.automatic);
+        assert_eq!((w.shot_time, w.reload_time, w.projectile_speed), (1.0, 2.0, 1000.0));
+        assert_eq!(w.projectile_for(Some("Ammo20mm")).as_deref(), Some("HECannister20mm"));
+        assert_eq!(w.snd.fire.as_deref(), Some("DeusExSounds.Weapons.AssaultGunFire20mm"));
+        w.load_ammo("Ammo762mm", 0.0, |_| None);
+        assert!(w.instant && w.automatic);
+        assert!((w.shot_time - 0.1).abs() < 1e-6 && (w.reload_time - 3.0).abs() < 1e-6);
+        assert_eq!(w.projectile_for(Some("Ammo762mm")), None);
     }
 }
