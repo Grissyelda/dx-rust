@@ -3698,6 +3698,10 @@ fn move_body(
         }
     }
     let jump = jump && !climbing;
+    if let Some(v) = ai::take_stomp_kick() {
+        player.body.velocity = v;
+        player.body.physics = Physics::Falling;
+    }
     for i in 0..if climbing { 0 } else { steps } {
         let vz = player.body.velocity.z;
         player
@@ -3705,6 +3709,9 @@ fn move_body(
             .tick(world, params, wish, jump && i == 0, dt / steps as f64);
         if player.body.landed_speed.is_some() {
             landed = Some(vz);
+            if let Some(on) = player.body.landed_on.take() {
+                ai::stomp(on, vz, player.body.velocity);
+            }
         }
         if let Some((hr, hh)) = held {
             carry_push_out(world, player, params, fu, hr, hh, &pawns);

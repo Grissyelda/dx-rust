@@ -114,6 +114,8 @@ pub struct Character {
     pub physics: Physics,
     /// Set for one tick when the character lands (with the impact speed), for footstep/damage hooks.
     pub landed_speed: Option<f64>,
+    /// What it last landed on, when that was an actor (the world's index for it).
+    pub landed_on: Option<usize>,
     /// Actors this character ran into during the last tick (Unreal's `Bump`).
     pub bumped: Vec<usize>,
     /// Velocity the character was trying to move with this tick, before collisions cut it short. This is
@@ -131,7 +133,7 @@ fn flat_z(v: DVec3) -> DVec3 {
 
 impl Character {
     pub fn new(location: DVec3) -> Character {
-        Character { location, velocity: DVec3::ZERO, physics: Physics::Falling, landed_speed: None, bumped: Vec::new(), intended_velocity: DVec3::ZERO }
+        Character { location, velocity: DVec3::ZERO, physics: Physics::Falling, landed_speed: None, landed_on: None, bumped: Vec::new(), intended_velocity: DVec3::ZERO }
     }
 
     fn extent(p: &MoveParams) -> DVec3 {
@@ -517,7 +519,7 @@ impl Character {
             }
             if hit.normal.z > WALKABLE_Z {
                 self.velocity = v;
-                self.land();
+                self.land(hit.actor);
                 return;
             }
             // Slide along slopes and walls for the rest of the slice.
@@ -526,7 +528,7 @@ impl Character {
                 let h2 = self.try_move(w, p, slide);
                 if h2.fraction < 1.0 && h2.normal.z > WALKABLE_Z {
                     self.velocity = v;
-                    self.land();
+                    self.land(h2.actor);
                     return;
                 }
             }
@@ -629,8 +631,9 @@ impl Character {
         }
     }
 
-    fn land(&mut self) {
+    fn land(&mut self, on: Option<usize>) {
         self.landed_speed = Some(-self.velocity.z);
+        self.landed_on = on;
         self.velocity.z = 0.0;
         self.physics = Physics::Walking;
     }

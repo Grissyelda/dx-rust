@@ -2128,6 +2128,77 @@ pub struct Avoid {
     cleared: bool,
 }
 
+/// The player landed on something (the world's index for it, his falling speed, his velocity then): sorted out by
+/// `stomp_step` if it was a pawn.
+static STOMPS: std::sync::Mutex<Vec<(usize, f64, DVec3)>> = std::sync::Mutex::new(Vec::new());
+/// The hop a pawn gave the player for landing on it.
+static STOMP_KICK: std::sync::Mutex<Option<DVec3>> = std::sync::Mutex::new(None);
+
+pub fn stomp(on: usize, vz: f64, vel: DVec3) {
+    if let Ok(mut s) = STOMPS.lock() {
+        // Landings on things that aren't pawns (or on pawns not updated) are never taken: keep only the latest few.
+        if s.len() >= 8 {
+            s.remove(0);
+        }
+        s.push((on, vz, vel));
+    }
+}
+
+pub fn take_stomp_kick() -> Option<DVec3> {
+    STOMP_KICK.lock().ok()?.take()
+}
+
+/// Something landing on a pawn (the player, here). A swimming pawn is shoved by half the lander's velocity scaled by
+/// the masses (lander / pawn, each at least 1). Otherwise, when the drop times the lander's mass is past 7500, the
+/// pawn takes 1 - (lander / pawn mass) x (fall speed / 100) of 'stomped' damage at the top of its head - but people
+/// don't take it from a player they aren't hostile to. Either way the lander is thrown off: its velocity plus 25..50
+/// in a random flat direction, and 50 up.
+/// uc: ScriptedPawn.SupportActor, ScriptedPawn.WillTakeStompDamage, HumanCivilian.WillTakeStompDamage, HumanMilitary.WillTakeStompDamage, HumanThug.WillTakeStompDamage
+fn stomp_step(npc: &mut Npc, lvl: &dx_level::Level, center: DVec3, player_mass: f64, hits: &mut Vec<crate::damage::PawnHit>) {
+    let mine: Vec<(f64, DVec3)> = match STOMPS.lock() {
+        Ok(mut s) => {
+            let (m, rest): (Vec<_>, Vec<_>) = s.drain(..).partition(|x| x.0 == npc.blocker);
+            *s = rest;
+            m.into_iter().map(|(_, vz, v)| (vz, v)).collect()
+        }
+        Err(_) => return,
+    };
+    let lander = player_mass.max(1.0);
+    let me = npc.params.mass.max(1.0);
+    for (vz, vel) in mine {
+        let swimming = npc.body.as_ref().is_some_and(|b| b.physics == imsim_core::movement::Physics::Swimming);
+        if swimming {
+            if let Some(b) = npc.body.as_mut() {
+                b.velocity += vel * 0.5 * lander / me;
+            }
+        } else {
+            let damage = 1.0 - (lander / me) * (vz / 100.0);
+            let human = ["HumanCivilian", "HumanMilitary", "HumanThug"]
+                .iter()
+                .any(|c| crate::classtree::is_a(&lvl.actors[npc.actor].class, c));
+            let takes = !human || npc.hates("Player");
+            if vz * lander < -7500.0 && damage > 0.0 && takes {
+                hits.push(crate::damage::PawnHit {
+                    blocker: npc.blocker,
+                    damage: damage as f32,
+                    damage_type: "stomped",
+                    hit_loc: center + DVec3::new(0.0, 0.0, npc.params.height - 1.0),
+                    attacker: None,
+                    attacker_pos: center + DVec3::new(0.0, 0.0, npc.params.height),
+                    world: false,
+                });
+            }
+        }
+        let a = crate::sound::frand() as f64 * std::f64::consts::TAU;
+        let push = DVec3::new(a.cos(), a.sin(), 0.0) * (crate::sound::frand() as f64 * 25.0 + 25.0);
+        let mut v = push + vel;
+        v.z = 50.0;
+        if let Ok(mut k) = STOMP_KICK.lock() {
+            *k = Some(v);
+        }
+    }
+}
+
 /// The player, as what a pawn is going round.
 const AVOID_PLAYER: usize = usize::MAX - 1;
 
@@ -4122,6 +4193,12 @@ pub fn npc_system(
         lazy_init(npc, &mut deco, lvl, &mut assets, &mut blockers);
         if !ensure_walking_body(npc, &deco, lvl) {
             continue;
+        }
+
+        {
+            let at = blockers.list[npc.blocker].center;
+            let list = hits_by.entry(npc.blocker).or_default();
+            stomp_step(npc, lvl, at, player.params.mass, list);
         }
 
         // uc: ScriptedPawn.FallingState.Landed

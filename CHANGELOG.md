@@ -70,6 +70,9 @@ Classic parity, physics (read against the original engine's own code; see docs/p
   target until it ends), as in the original.
 - **Falling bodies slide with the fall**: a person killed falls forward or back and their body slides a short way
   that direction while the death animation plays, as in the original, instead of staying on the exact spot.
+- **Landing on someone's head**: jumping or dropping onto a character now throws you off with a small hop, as in
+  the original, and a hard enough drop hurts them ('stomped' damage to the head) - unless they're a person who
+  isn't hostile to you. A swimming character is shoved instead.
 - Parity tools: a ledger of every original native and physics function with its status in our code, and a trace
   mod for the original plus a matching tracer in our build (DXVIEW_TRACE) to compare the two run for run.
 
