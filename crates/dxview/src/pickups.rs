@@ -1530,6 +1530,10 @@ fn put_away(weapons: &mut crate::weapons::Weapons) {
 }
 
 /// Take a weapon (with `rounds` of its ammo). If it is already owned, only the ammo is taken, as Deus Ex does.
+/// Picking up a weapon: one you already carry gives you its rounds (on its ammo type) and the ammo pickup message.
+/// The original also keeps the better of each mod and stat between the two copies; no map places a weapon with
+/// mods of its own and pawns' weapons carry none, so that never changes anything here.
+/// uc: DeusExWeapon.HandlePickupQuery (deviation: no mod merge - nothing in the game carries one)
 pub fn give_weapon(
     inv: &mut Inventory,
     class: &str,
