@@ -140,6 +140,7 @@ impl MatchMode for Classic {
         }
     }
     fn pickup_ammo(&self, class: &str) -> Option<u32> {
+        // uc: DeusExWeapon.PostBeginPlay
         // DeusExWeapon.PostBeginPlay: PickupAmmoCount x 3 in a net game (bNeedToSetMPPickupAmmo); after a pickup
         // it is reset to Default.mpPickupAmmoCount x 3 (HandleItemPickup).
         use unreal_pkg::props::Value;

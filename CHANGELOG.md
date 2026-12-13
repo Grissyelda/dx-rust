@@ -7,6 +7,11 @@
   changed nothing about how it fired. The same rule applies to every weapon with a second ammo type.
 - **Auto reload** now reloads the moment the shot that empties the clip is fired, as in the original, instead of on
   your next trigger pull, and a gun brought up with an empty clip reloads straight away.
+- **Picking darts and throwing knives back up**: a dart or throwing knife stuck in a wall can be frobbed to get it
+  back (one dart of that kind, or the knife with one throw), as in the original.
+- **Scope after reloading**: a scoped rifle reloaded while zoomed goes back to the scope once the reload is done.
+- **Scorch marks**: rockets and other exploding projectiles leave a scorch on the surface they hit, sized by their
+  damage, as in the original.
 
 - **Fixed: crash switching from Modern to Classic** in Settings > Enhancements (or with Tab when Reflections or
   Upscaling were on): the reflection and upscaling passes now follow the image format when HDR turns off.

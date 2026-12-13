@@ -724,6 +724,8 @@ pub struct Held {
     pub racked: bool,
     /// The last shot took the clip's last round (NormalFire's auto-reload starts at once).
     pub emptied: bool,
+    /// The scope was up when a reload started: it goes back up once the reload is done.
+    pub rescope: bool,
     /// FlameThrowerOn.flameShotCount: the fire sound and firing anim come every seventh shot of a held burst.
     pub flame_shots: u32,
     /// A melee swing whose hit hasn't landed yet: the Attack animations call HandToHandAttack halfway through.
@@ -1896,6 +1898,7 @@ fn build_held(
     }
     Some(Held {
         emptied: false,
+        rescope: false,
         sight,
         scope_eye,
         shown: Vec::new(),
@@ -2320,6 +2323,8 @@ pub fn select_system(
                     crate::legendary::acquire(&mut assets.classes, &class, crate::legendary::mission(), None);
                     crate::legendary::apply_stats(&mut stats, crate::legendary::mask_of(&class), false);
                 }
+                // A weapon brought back (from another map or a save) fires the ammo it had loaded.
+                // uc: DeusExWeapon.TravelPostAccept
                 if let Some(a) = weapons.loaded_ammo.get(&class) {
                     let reload_mod = weapons.mods.get(&class).map_or(0.0, |m| m.reload);
                     let speed_of = |p: &str| Some(fp(&assets.classes.defaults(p), "Speed", 0.0)).filter(|v| *v > 0.0);
@@ -2614,6 +2619,7 @@ fn light_view_model(h: &mut Held, meshes: &mut Assets<Mesh>, level: &dx_level::L
 /// (breakable movers only get marked), decorations and pawns (GMDX Piercing against bots and security), the hit
 /// sounds by what it met; and the Melee Sweeps An Arc enhancement.
 // uc: DeusExWeapon.HandToHandAttack (TraceFire with perfect accuracy at the notify)
+// uc: DeusExWeapon.OwnerHandToHandAttack (the owner's animation notify fires the blow)
 fn melee_blow(stats: &WeaponStats, cx: &mut ShotCx, eye: DVec3, fw: DVec3, dmg_type: Option<&'static str>) {
     // The Nameless Mod's fists: the glove worn sets the blow (trestkon.rs), and a punch presses a button.
     let fist = stats.class.eq_ignore_ascii_case("WeaponFists") && crate::trestkon::active() && dmg_type.is_none();
@@ -2674,6 +2680,9 @@ fn melee_blow(stats: &WeaponStats, cx: &mut ShotCx, eye: DVec3, fw: DVec3, dmg_t
 }
 
 /// What the blow along the aim met (melee_blow).
+// A melee blow's sound by what it struck: a decoration (Misc3), a pawn (Misc1), breakable glass, a Glass-group wall
+// (BulletProofHit), anything else (Misc2).
+// uc: DeusExWeapon.SpawnEffectSounds
 fn melee_hit(stats: &WeaponStats, cx: &mut ShotCx, hit: &imsim_core::movement::Hit, eye: DVec3, fw: DVec3, base_dmg: f32, dmg_type: &'static str) {
     let at = eye + fw * stats.max_range as f64 * hit.fraction;
     if hit.actor.is_none() {
@@ -2745,7 +2754,8 @@ fn legendary_hit(stats: &WeaponStats, cx: &mut ShotCx, b: usize, dmg: f32, dmg_t
 
 /// DeusExWeapon.Tick lock-on (bCanTrack) for what's in the sights (blocker, range, a living pawn): the lock state,
 /// its beeps / held tone, and the HUD line (LockText) with its colour.
-// uc: DeusExWeapon.AcquireTarget (the first decoration or pawn along the view, 10000 out), DeusExWeapon.PlayLockSound
+// uc: DeusExWeapon.AcquireTarget (the first decoration or pawn along the view, 10000 out)
+// uc: DeusExWeapon.PlayLockSound
 // uc: DeusExWeapon.Tick (lock-on)
 // uc: DeusExWeapon.SetLockMode
 // Spec (our words): with a living pawn in the sights and within MaxRange the lock timer counts up to
@@ -3296,6 +3306,9 @@ fn use_requests(cx: &mut WeaponCx, weapons: &mut Weapons) {
 /// The weapon skill (GetWeaponSkill) and the view model's place: Weapon.SetHand / Inventory.CalcDrawOffset, Modern
 /// Aiming's sights, the Diegetic Scope's eyepiece, GMDX viewmodel inertia. Returns the scope eyepiece when the eye
 /// is in it (for the lens, placed after the pose).
+// The weapon in the player's hand sits at its PlayerViewOffset from the eye, turned with the view (pawns hold
+// theirs at the hand: npc_weapon_models).
+// uc: DeusExWeapon.CalcDrawOffset
 fn place_view_model(h: &mut Held, cx: &WeaponCx, root: &mut Transform) -> Option<ScopeEye> {
     let (cam, zoom, dt) = (cx.cam, &cx.zoom, cx.dt);
     // GetWeaponSkill: the governing skill's value plus the Targeting aug's.
@@ -3580,7 +3593,7 @@ fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
 /// a shot, an automatic weapon fires on while the trigger is held, others wait for their animation; a melee weapon
 /// that uses ammo and has none left is gone (throwing knives); then the weapon idles, playing one of its fidgets
 /// (Idle1 / 2 / 3, a tenth of the time each) every three seconds.
-/// uc: DeusExWeapon.Active:Begin, DeusExWeapon.NormalFire.AnimEnd, DeusExWeapon.NormalFire:Done, DeusExWeapon.FinishFire:Begin, DeusExWeapon.Idle:Begin, DeusExWeapon.Idle.Timer, DeusExWeapon.Idle.AnimEnd, DeusExWeapon.PlayIdleAnim
+/// uc: DeusExWeapon.Finish, DeusExWeapon.Active:Begin, DeusExWeapon.NormalFire.AnimEnd, DeusExWeapon.NormalFire:Done, DeusExWeapon.FinishFire:Begin, DeusExWeapon.Idle:Begin, DeusExWeapon.Idle.Timer, DeusExWeapon.Idle.AnimEnd, DeusExWeapon.PlayIdleAnim
 fn advance_state(h: &mut Held, cx: &mut WeaponCx, loaded: u32) -> bool {
     match h.state {
         WState::Selecting if h.clip.done() => {
@@ -3792,6 +3805,7 @@ fn item_or_scope(
         // uc: DeusExWeapon.ScopeToggle
         // uc: DeusExWeapon.ScopeOn
         // uc: DeusExWeapon.ScopeOff
+        // uc: DeusExWeapon.RefreshScopeDisplay (the scope view follows bScopeOn at its ScopeFOV)
         // ScopeToggle ('[' in the default keys): only from Idle; reloading or switching takes the scope off.
         if (keys.just_pressed(KeyCode::BracketLeft) || keys.just_pressed(KeyCode::KeyZ))
             && h.state == WState::Idle
@@ -3806,7 +3820,19 @@ fn item_or_scope(
         if env_on!("DXVIEW_FORCE_SCOPE") && h.state == WState::Idle && cx.zoom.0.is_none() {
             cx.zoom.0 = Some(h.stats.scope_fov);
         }
+        // A reload takes the scope down and, once done, puts it back up if it was up (Reload: bWasZoomed).
+        // uc: DeusExWeapon.Reload:Begin
+        if h.state == WState::Reloading && cx.zoom.0.is_some() {
+            h.rescope = true;
+        }
+        if h.state == WState::Idle && h.rescope {
+            h.rescope = false;
+            cx.zoom.0 = Some(h.stats.scope_fov);
+        }
         if !matches!(h.state, WState::Idle | WState::Firing) {
+            if h.state != WState::Reloading {
+                h.rescope = false;
+            }
             cx.zoom.0 = None;
         }
         // Looking through the scope (the original's picture, or the diegetic lens: its tube rings the glass) the
@@ -3840,6 +3866,7 @@ fn weapon_keys(
     // ToggleLaser (']'): only with a laser mod fitted.
     if keys.just_pressed(KeyCode::BracketRight) && h.stats.has_laser {
         // uc: DeusExWeapon.LaserToggle (LaserOn / LaserOff: only with bHasLaser)
+        // uc: DeusExWeapon.LaserOn, DeusExWeapon.LaserOff
         h.lasing = !h.lasing;
         cx.hud.text = if h.lasing {
             "Laser sight on".into()
@@ -4815,6 +4842,7 @@ pub struct MuzzleFlashPart {
     pub mats: Vec<Handle<StandardMaterial>>,
 }
 
+/// uc: DeusExWeapon.SwapMuzzleFlashTexture
 /// DeusExWeapon.SwapMuzzleFlashTexture: weapons with a muzzle flash have a translucent, unlit slot (BlackMaskTex,
 /// so invisible) that shows FlatFXTex34 or FlatFXTex37 for a tenth of a second per shot. We draw a second copy
 /// of that part with the flash texture and show it when firing. Returns the flash entity.
@@ -5354,6 +5382,8 @@ mod bash_tests {
 }
 
 /// Put the item in hand away (PutInHand(None)): it lowers and nothing comes up after it.
+/// Putting the weapon away (DownWeapon: the scope off, its Down animation, then nothing in hand).
+/// uc: DeusExWeapon.DownWeapon:Begin
 pub fn put_away(w: &mut Weapons) {
     if let Some(h) = w.held.as_mut() {
         if h.state != WState::Lowering {

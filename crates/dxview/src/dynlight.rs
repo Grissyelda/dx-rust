@@ -50,6 +50,7 @@ impl Spec {
     }
 }
 
+/// uc: DeusExWeapon.MuzzleFlashLight
 /// DeusExWeapon.MuzzleFlashLight: MuzzleFlash (hue 28, saturation 160, brightness 255, radius 3, 0.1 s).
 pub const MUZZLE_FLASH: Spec = Spec::new(28, 160, 255, 3.0);
 /// A lit flare: hue 16, saturation 96, brightness 255, radius 8 (LE_TorchWaver).

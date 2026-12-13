@@ -3,6 +3,7 @@
 //! - WeaponDrawn (DeusExWeapon.BringUp: AIStartEvent while a weapon is out) -> HandleWeapon (bHateWeapon, bFearWeapon),
 //! - MegaFutz (a lock being picked or a device bypassed: AIStartEvent while it lasts) -> HandleHacking,
 //! - Futz (frobbing or shooting something bOwned: AISendEvent once) -> HandleFutz (a futz bark).
+// uc: DeusExWeapon.BringUp
 
 use glam::DVec3;
 use std::sync::Mutex;
@@ -25,6 +26,8 @@ fn with(f: impl FnOnce(&mut Stimuli)) {
     }
 }
 
+/// The player's weapon out or away: putting it down ends the 'weapon drawn' event pawns react to.
+/// uc: DeusExWeapon.PutDown, DeusExWeapon.Idle.PutDown, DeusExWeapon.Active.PutDown, DeusExWeapon.DownWeapon.PutDown
 pub fn set_weapon_drawn(on: bool) {
     with(|s| s.weapon_drawn = on);
 }

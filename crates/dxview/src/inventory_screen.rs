@@ -376,6 +376,7 @@ pub(crate) fn label(s: &str) -> String {
     s.replace("|&", "")
 }
 
+/// uc: DeusExWeapon.FormatFloatString
 /// DeusExWeapon.FormatFloatString.
 fn fmt_float(value: f32, precision: f32) -> String {
     let mut s = format!("{}", value as i32);
@@ -388,6 +389,7 @@ fn fmt_float(value: f32, precision: f32) -> String {
     }
     s
 }
+/// uc: DeusExWeapon.BuildPercentString
 /// DeusExWeapon.BuildPercentString.
 fn pct(value: f32) -> String {
     let n = (value * 100.0).abs() as i32;
@@ -532,7 +534,10 @@ fn item_info(key: &str, view: &View, assets: &mut RuntimeAssets) -> (String, Vec
     }
 }
 
-/// DeusExWeapon.UpdateInfo.
+/// uc: DeusExWeapon.UpdateInfo
+/// DeusExWeapon.UpdateInfo. Its ammo part: the loaded type and every other type the weapon takes, n/a for melee
+/// weapons and ones without a clip.
+/// uc: DeusExWeapon.UpdateAmmoInfo
 fn weapon_info(
     class: &str,
     d: &[Property],

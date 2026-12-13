@@ -26,6 +26,7 @@ use unreal_pkg::props::{find, Value};
 #[derive(Clone, Copy, PartialEq)]
 pub enum Source {
     /// A weapon (the player's or a pawn's): TraceHitSpawner with its bPenetrating / bHandToHand.
+    /// uc: DeusExWeapon.SpawnEffects, DeusExWeapon.SelectiveSpawnEffects (single player: straight to SpawnEffects)
     Weapon { penetrating: bool, hand_to_hand: bool },
     /// An AutoTurret (its own SpawnEffects).
     Turret,

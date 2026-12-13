@@ -405,6 +405,28 @@ pub fn frob_system(
     let level = &level.0;
     let wall = level.collision.trace(eye, end, small).fraction;
     let ray = FrobRay { eye, dir, end, small, wall };
+    // A dart or throwing knife stuck in a wall, before anything else on the ray (DeusExProjectile.Frob).
+    if !only_tool && !punch_only {
+        if let Some((class, weapon)) = crate::projectiles::grab(eye, dir, 112.0 * wall, 12.0) {
+            if weapon {
+                let d = assets.classes.defaults(&class);
+                let _ = give_weapon(&mut inv.0, &class, &d, 1, &mut assets);
+            } else {
+                match inv.0.ammo.iter_mut().find(|x| x.0 == class) {
+                    Some(x) => x.1 += 1,
+                    None => inv.0.ammo.push((class.clone(), 1)),
+                }
+            }
+            let d = assets.classes.defaults(&class);
+            let name = match find(&d, "ItemName") {
+                Some(Value::Str(n)) => n.clone(),
+                _ => class.clone(),
+            };
+            hud.text = format!("You picked up a {name}");
+            hud.time_left = 3.0;
+            return;
+        }
+    }
 
     let best = nearest_target(level, &blockers, &mv, ray, &items, &bodies, &grenades);
     let best = narrow_target(best, level, &blockers, &hacking, ray, tool, only_tool, with_body);

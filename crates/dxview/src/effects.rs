@@ -1,6 +1,7 @@
 //! Hit effects. DeusExWeapon.SpawnBlood: a penetrating weapon hitting a (non-robot) pawn makes a BloodSpurt
 //! (the 'Spurt' mesh animation, half a second, facing along the shot) and one or two BloodDrops (fragments thrown
 //! at VRand * 100 that fall and stay a while).
+// uc: DeusExWeapon.SpawnBlood
 
 use crate::destruct::Loose;
 use crate::weapons::{spawn_mesh_parts, RuntimeAssets};

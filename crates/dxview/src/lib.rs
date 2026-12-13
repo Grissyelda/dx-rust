@@ -944,6 +944,7 @@ fn add_core_plugins(app: &mut App, level: Level, root: &String) {
             ..default()
         }).set(threads::task_pools())
         .set(bevy::render::RenderPlugin { render_creation: gpuinit::wgpu_settings().into(), ..default() })
+        // uc: DeusExWeapon.GetWallMaterial
         // Not used: gamepads are read by our own gilrs / HID code (gamepad.rs), characters are animated by our own
         // systems (actors.rs, gpuanim.rs, skeletal.rs). Bevy's would poll and tick for nothing every frame.
         .disable::<bevy::gilrs::GilrsPlugin>()
