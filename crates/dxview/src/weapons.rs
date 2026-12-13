@@ -334,6 +334,8 @@ impl WeaponStats {
 
     // uc: DeusExWeapon.GetShotTime (player)
     /// GetShotTime for the player: Combat Strength makes melee swings faster.
+    /// The player's time between shots: ShotTime, a melee weapon's divided by the Combat Strength aug's level.
+    /// uc: DeusExWeapon.NormalFire.GetShotTime
     pub fn player_shot_time(&self) -> f32 {
         match (self.hand_to_hand, crate::abilities::aug("AugCombat")) {
             (true, Some(v)) if v > 0.0 => self.shot_time / v,
@@ -720,6 +722,8 @@ pub struct Held {
     pub beep_timer: f32,
     /// The sawed-off's Shoot animation notify (SawedOffCockSound at 40%) has fired for this shot.
     pub racked: bool,
+    /// The last shot took the clip's last round (NormalFire's auto-reload starts at once).
+    pub emptied: bool,
     /// FlameThrowerOn.flameShotCount: the fire sound and firing anim come every seventh shot of a held burst.
     pub flame_shots: u32,
     /// A melee swing whose hit hasn't landed yet: the Attack animations call HandToHandAttack halfway through.
@@ -1891,6 +1895,7 @@ fn build_held(
         crate::sound::play_player(snd, stats.snd.volume, 1024.0);
     }
     Some(Held {
+        emptied: false,
         sight,
         scope_eye,
         shown: Vec::new(),
@@ -3950,13 +3955,20 @@ fn reload_or_fire(
     // uc: DeusExWeapon.ReloadAmmo
     // Spec (our words): a reloadable weapon may reload when it has fired from its clip and reserve ammo remains
     // (our `pool` is the reserve, the original's AmmoAmount minus what's loaded); an empty clip with reserve reloads.
-    // Reload on R, or automatically when the clip is empty and ammo remains.
+    // Reload on R, or automatically when the clip is empty and ammo remains: at once after the shot that emptied it
+    // (NormalFire's Begin with bAutoReload), or on the next pull.
+    // uc: DeusExWeapon.NormalFire:Begin (deviation: no switch back to the first ammo type when the loaded one runs out)
     let can_reload =
         h.stats.reload_count > 0 && (loaded < h.stats.reload_count || crate::tnmmode::option("bParanoidReload")) && pool.unwrap_or(0) > 0;
+    if h.emptied && !can_reload {
+        // Nothing to reload with: the weapon just goes idle (ammo picked up later doesn't reload it by itself).
+        h.emptied = false;
+    }
     if h.state == WState::Idle
         && can_reload
-        && (keys.just_pressed(KeyCode::KeyR) || crate::tnmaugs::take_reload() || (loaded == 0 && locked && pulled && crate::settings::auto_reload()))
+        && (keys.just_pressed(KeyCode::KeyR) || crate::tnmaugs::take_reload() || (loaded == 0 && (h.emptied || (locked && pulled)) && crate::settings::auto_reload()))
     {
+        h.emptied = false;
         h.state = WState::Reloading;
         if let Some(s) = &h.stats.snd.reload_begin {
             crate::sound::play_player(s, 1.0, 1024.0);
@@ -4049,6 +4061,7 @@ fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<&mut Muzzle
         // Legendary: a Resourceful weapon's shot costs nothing one time in ten.
         if !crate::legendary::free_shot(h.stats.legendary) {
             cx.clips.0.insert(h.stats.class.clone(), loaded - 1);
+            h.emptied = loaded == 1;
         }
     }
     h.state = WState::Firing;
