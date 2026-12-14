@@ -626,3 +626,94 @@ DeusEx.ScriptedPawn.RubbingEyes.BeginState	replaced	ai.rs	State entry / exit boo
 DeusEx.ScriptedPawn.RubbingEyes.EndState	replaced	ai.rs	State entry / exit bookkeeping: standing up from a seat, drawing or holstering the weapon (SetupWeapon), the reactions this state listens for (imsim-core reactions), whether it can be talked to, the stuck watchdog (EnableCheckDestLoc) and the far-away sleep (bStasis); ours sets these where the state begins and reads them per state.
 DeusEx.ScriptedPawn.Stunned.BeginState	replaced	ai.rs	State entry / exit bookkeeping: standing up from a seat, drawing or holstering the weapon (SetupWeapon), the reactions this state listens for (imsim-core reactions), whether it can be talked to, the stuck watchdog (EnableCheckDestLoc) and the far-away sleep (bStasis); ours sets these where the state begins and reads them per state.
 DeusEx.ScriptedPawn.Stunned.EndState	replaced	ai.rs	State entry / exit bookkeeping: standing up from a seat, drawing or holstering the weapon (SetupWeapon), the reactions this state listens for (imsim-core reactions), whether it can be talked to, the stuck watchdog (EnableCheckDestLoc) and the far-away sleep (bStasis); ours sets these where the state begins and reads them per state.
+DeusEx.ScriptedPawn.RunningTo.Bump	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.RunningTo.Touch	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.RunningTo:Begin	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.RunningTo:Pause	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.GoingTo.Bump	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.GoingTo.Touch	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.GoingTo:Begin	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.GoingTo:Pause	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.WaitingFor.Bump	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.WaitingFor.Touch	replaced	ai.rs	Reaching (bumping or touching) the actor it was sent to counts as arriving; ours ends the leg by distance to the order actor in the same orders code.
+DeusEx.ScriptedPawn.WaitingFor:Begin	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.WaitingFor:Pause	replaced	ai.rs	The walk / run to the order actor and the wait there; ours does it in this order's orders function.
+DeusEx.ScriptedPawn.Wandering.Bump	replaced	ai.rs	Bumped by another pawn: step aside (AvoidingPawn) when it accepts bumps; ours steers round people in steer_round and startle_check.
+DeusEx.ScriptedPawn.Shadowing.Bump	replaced	ai.rs	Bumped by another pawn: step aside (AvoidingPawn) when it accepts bumps; ours steers round people in steer_round and startle_check.
+DeusEx.ScriptedPawn.Alerting.Bump	replaced	ai.rs	Bumped by another pawn: step aside (AvoidingPawn) when it accepts bumps; ours steers round people in steer_round and startle_check.
+DeusEx.ScriptedPawn.Sitting.Bump	replaced	ai.rs	Bumped by another pawn: step aside (AvoidingPawn) when it accepts bumps; ours steers round people in steer_round and startle_check.
+DeusEx.ScriptedPawn.Wandering:Begin	replaced	ai.rs	orders_wander.
+DeusEx.ScriptedPawn.Wandering:WanderInternal	replaced	ai.rs	orders_wander picks the next wander point.
+DeusEx.ScriptedPawn.Standing:Begin	replaced	ai.rs	Standing orders: hold home position and facing (do_orders Standing).
+DeusEx.ScriptedPawn.Standing:DoNothing	replaced	ai.rs	Standing orders idle.
+DeusEx.ScriptedPawn.Standing.Tick	replaced	ai.rs	Standing: the per-frame idle checks run in our npc_system.
+DeusEx.ScriptedPawn.Patrolling:Begin	replaced	ai.rs	orders_patrol.
+DeusEx.ScriptedPawn.Following:Begin	replaced	ai.rs	orders_following.
+DeusEx.ScriptedPawn.Idle:Begin	replaced	ai.rs	Idle orders stand still (parsed as Standing).
+DeusEx.ScriptedPawn.Idle:Idle	replaced	ai.rs	Idle orders stand still (parsed as Standing).
+DeusEx.ScriptedPawn.Paralyzed:Begin	replaced	ai.rs	Paralyzed orders stand still (parsed as Standing).
+DeusEx.ScriptedPawn.StartUp:Start	replaced	ai.rs	The first tick: ours builds the pawn and follows its orders straight away (lazy_init).
+DeusEx.ScriptedPawn.StartUp.Tick	replaced	ai.rs	The first tick: ours builds the pawn and follows its orders straight away (lazy_init).
+DeusEx.ScriptedPawn.HandlingEnemy:Begin	replaced	ai.rs	Passes straight on to the attack decision; ours goes there directly (handle_enemy).
+DeusEx.ScriptedPawn.Shadowing.AnimEnd	replaced	ai.rs	Back to the waiting pose; our animation picker does it.
+DeusEx.ScriptedPawn.OpeningDoor:Begin	replaced	ai.rs	door_wait_step.
+DeusEx.ScriptedPawn.OpeningDoor.HitWall	replaced	ai.rs	door_wait_step backs off a door that swings into it.
+DeusEx.ScriptedPawn.OpeningDoor.FocusDirection	replaced	ai.rs	door_wait_step faces the door.
+DeusEx.ScriptedPawn.Burning:Begin	replaced	ai.rs	burning_state.
+DeusEx.ScriptedPawn.Burning:NewEnemy	replaced	ai.rs	burning_state keeps running for water or away.
+DeusEx.ScriptedPawn.RubbingEyes:Begin	replaced	ai.rs	The RubbingEyes state's animation and timer in act_state.
+DeusEx.ScriptedPawn.RubbingEyes.TakeDamage	replaced	ai.rs	Hits while rubbing its eyes are still taken (apply_hits); no new reaction.
+DeusEx.ScriptedPawn.Stunned.TakeDamage	replaced	ai.rs	Hits while stunned are taken (apply_hits) at the stunned multiplier.
+DeusEx.ScriptedPawn.TakingHit.Landed	replaced	ai.rs	Landing while flinching: tick_body's landing.
+DeusEx.ScriptedPawn.FallingState:PlayFall	replaced	ai.rs	The falling pose (animate_pawn, ScriptedPawn.PlayFalling).
+DeusEx.Animal.RubbingEyes:Begin	replaced	ai.rs	Animals rubbing their eyes: the same RubbingEyes handling.
+DeusEx.ScriptedPawn.BackingOff.PickDestination	replaced	ai.rs	Two pawns stuck nose to nose: one backs off to a random nearby spot and waits. Deviation: ours steers round the other pawn in steer_round instead of a separate back-off state.
+DeusEx.ScriptedPawn.BackingOff.HandleTurn	replaced	ai.rs	Two pawns stuck nose to nose: one backs off to a random nearby spot and waits. Deviation: ours steers round the other pawn in steer_round instead of a separate back-off state.
+DeusEx.ScriptedPawn.BackingOff:Begin	replaced	ai.rs	Part of backing off from a blocking pawn; deviation: ours steers round it in steer_round.
+DeusEx.ScriptedPawn.BackingOff:MoveAway	replaced	ai.rs	Part of backing off from a blocking pawn; deviation: ours steers round it in steer_round.
+DeusEx.ScriptedPawn.BackingOff:Pause	replaced	ai.rs	Part of backing off from a blocking pawn; deviation: ours steers round it in steer_round.
+DeusEx.ScriptedPawn.BackingOff:Done	replaced	ai.rs	Part of backing off from a blocking pawn; deviation: ours steers round it in steer_round.
+DeusEx.ScriptedPawn.BackOff	replaced	ai.rs	Starts backing off; ours steers round the blocker (steer_round).
+DeusEx.ScriptedPawn.SetState	replaced	ai.rs	Next-state bookkeeping (where to return after a transient state); ours returns to the pawn's orders when a transient state ends.
+DeusEx.ScriptedPawn.SetNextState	replaced	ai.rs	Next-state bookkeeping; ours returns to the pawn's orders when a transient state ends.
+DeusEx.ScriptedPawn.ClearNextState	replaced	ai.rs	Next-state bookkeeping; ours returns to the pawn's orders when a transient state ends.
+DeusEx.ScriptedPawn.HasNextState	replaced	ai.rs	Next-state bookkeeping; ours returns to the pawn's orders when a transient state ends.
+DeusEx.ScriptedPawn.GotoNextState	replaced	ai.rs	Next-state bookkeeping; ours returns to the pawn's orders when a transient state ends.
+DeusEx.ScriptedPawn.StartFalling	replaced	ai.rs	Starting a fall from a state: ours lets physics fall the body without leaving the state.
+DeusEx.ScriptedPawn.SetFall	replaced	ai.rs	Ours keeps the state while the body falls.
+DeusEx.ScriptedPawn.Falling	replaced	ai.rs	Engine event when walking off a ledge; tick_body's physics takes over.
+DeusEx.ScriptedPawn.LongFall	replaced	ai.rs	Engine event for a long drop; tick_body's physics and landing damage.
+DeusEx.ScriptedPawn.EnableShadow	replaced	ai.rs	The blob shadow; shadows.rs draws one under each pawn.
+DeusEx.ScriptedPawn.CreateShadow	replaced	ai.rs	The blob shadow; shadows.rs.
+DeusEx.ScriptedPawn.KillShadow	replaced	ai.rs	The blob shadow removed with the pawn; shadows.rs.
+DeusEx.ScriptedPawn.EnableCloak	not needed	ai.rs	No pawn in the game has bHasCloak set (class defaults or maps), so cloaking never happens.
+DeusEx.ScriptedPawn.PostPostBeginPlay	replaced	ai.rs	Start-up hookup (alliances, orders); ours does it in Npc::new and lazy_init.
+DeusEx.ScriptedPawn.Destroyed	replaced	ai.rs	Clean-up when the pawn goes; ours despawns the entity and zeroes its blocker.
+DeusEx.ScriptedPawn.ClearHomeBase	replaced	ai.rs	Home base reset; ours keeps npc.home / home_extent and clears them with the orders.
+DeusEx.ScriptedPawn.GetDefaultCollisionHeight	replaced	ai.rs	Ours keeps stand_height from the class defaults.
+DeusEx.ScriptedPawn.EnableCollision	replaced	ai.rs	Collision on / off for out-of-world pawns; ours zeroes the blocker (OutOfWorld).
+DeusEx.ScriptedPawn.IsPointInCylinder	replaced	ai.rs	A point-in-cylinder test; ours has the same test in its geometry helpers.
+DeusEx.ScriptedPawn.LoopAnimPivot	replaced	ai.rs	Animation helper; our animation picker / set_anim.
+DeusEx.ScriptedPawn.TweenAnimPivot	replaced	ai.rs	Animation helper; our animation picker / set_anim.
+DeusEx.ScriptedPawn.StopBlendAnims	replaced	ai.rs	Animation helper; ours has no blended head/torso channels on vertex meshes.
+DeusEx.ScriptedPawn.ShouldPlayTurn	replaced	ai.rs	Animation choice; our animation picker.
+DeusEx.ScriptedPawn.ShouldPlayWalk	replaced	ai.rs	Animation choice (walk vs run by speed); our animation picker.
+DeusEx.ScriptedPawn.PlayBodyThud	not needed	ai.rs	Empty in ScriptedPawn.
+DeusEx.ScriptedPawn.Gasp	not needed	ai.rs	Empty in ScriptedPawn.
+DeusEx.ScriptedPawn.PlayChallenge	not needed	ai.rs	Empty in ScriptedPawn.
+DeusEx.ScriptedPawn.SetMovementPhysics	replaced	ai.rs	Walking vs swimming physics by zone; ours sets the body's physics in tick_body.
+DeusEx.ScriptedPawn.PreSetMovement	replaced	ai.rs	Movement abilities (can swim, open doors) from class defaults; ours reads them in Npc::new.
+DeusEx.ScriptedPawn.ChangedWeapon	not needed	ai.rs	Empty.
+DeusEx.ScriptedPawn.EncroachedBy	not needed	ai.rs	Leftover from Unreal (telefrag); nothing in single player triggers it.
+DeusEx.ScriptedPawn.JumpOffPawn	not needed	ai.rs	Deus Ex people never jump.
+DeusEx.ScriptedPawn.CheckWaterJump	not needed	ai.rs	Deus Ex people never jump.
+DeusEx.ScriptedPawn.JumpOutOfWater	not needed	ai.rs	Deus Ex people never jump.
+DeusEx.ScriptedPawn.HearNoise	not needed	ai.rs	Empty; Deus Ex uses AI events instead (hear_noises).
+DeusEx.ScriptedPawn.SeePlayer	not needed	ai.rs	Empty; Deus Ex uses AI events instead (sight_check).
+DeusEx.ScriptedPawn.Trigger	not needed	ai.rs	Empty in ScriptedPawn.
+DeusEx.ScriptedPawn.GetSwimPivot	not needed	ai.rs	Animation pivot for swimming poses.
+DeusEx.ScriptedPawn.BaseChange	replaced	ai.rs	Landing on something: tick_body's landing.
+DeusEx.ScriptedPawn.Killed	replaced	ai.rs	Kill notification; ours handles kills in pawn_died and the takedown log.
+DeusEx.Animal.GetSwimPivot	not needed		Animation pivot for swimming poses.
+DeusEx.Karkian.GetSwimPivot	not needed		Animation pivot for swimming poses.
+DeusEx.Greasel.GetSwimPivot	not needed		Animation pivot for swimming poses.

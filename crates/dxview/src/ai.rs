@@ -3206,10 +3206,12 @@ fn orders_following(level: &dx_level::Level, npc: &mut Npc, me: DVec3, dt: f32, 
 
 /// Standing: back to where we were placed, then face the way we were facing.
 /// uc: ScriptedPawn.Standing:MoveToBase, ScriptedPawn.Standing:StartStand, ScriptedPawn.Standing:Stand
-// uc: ScriptedPawn.Dancing.Begin
-// uc: ScriptedPawn.Dancing.MoveToBase
-// uc: ScriptedPawn.Dancing.StartDance
-// uc: ScriptedPawn.Dancing.Dance
+// uc: ScriptedPawn.Dancing:Begin
+// uc: ScriptedPawn.Dancing:MoveToBase
+// uc: ScriptedPawn.Dancing:StartDance
+// uc: ScriptedPawn.Dancing:Dance
+// uc: ScriptedPawn.Dancing:Spin
+// uc: ScriptedPawn.Dancing:DoNothing
 // Spec (our words): go home and face the home direction (as Standing), dance there (PlayDancing: Dance looped at
 // 0.9..1.1 speed, Tread in water); every 5..10 s, half the time, turn all the way round in quarter turns (either way)
 // and end facing home again.
@@ -6364,6 +6366,11 @@ fn tick_body(
 }
 
 /// After the move: HitWall -> CheckOpenDoor, the stall watchdog, and facing the way we walk. Returns the speed
+/// (The watchdog stands in for the destination check: a pawn that keeps wanting to move without covering ground
+/// gives up the leg.)
+/// uc: ScriptedPawn.CheckDestLoc
+/// uc: ScriptedPawn.ResetDestLoc
+/// uc: ScriptedPawn.EnableCheckDestLoc
 /// the animation goes by (ground actually covered).
 /// uc: ScriptedPawn.HitWall
 #[allow(clippy::too_many_arguments)]
@@ -9324,6 +9331,7 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
                 }
                 continue;
             }
+            // uc: ScriptedPawn.ShieldDamage
             // Class overrides of ShieldDamage / ModifyDamage / IgnoreDamageType (bosses and commandos).
             let mut h = h;
             {
@@ -11108,6 +11116,15 @@ const DEFAULT_BODY_RADIUS: f64 = 20.0;
 // uc: Animal.PlayStopEating
 // uc: Animal.PlayPauseWhenEating
 // uc: Animal.PlayEatingSound
+// uc: Animal.Eating.Tick
+// uc: Animal.Eating.EndState
+// uc: Karkian.PlayEatingSound
+// uc: Karkian.GetChompPosition
+// uc: Karkian.PlayPauseWhenEating
+// uc: Greasel.PlayEating
+// uc: Greasel.PlayEatingSound
+// uc: Greasel.GetChompPosition
+// uc: Greasel.SpewBlood
 fn eat_step(npc: &mut Npc, an: &mut Animated, lvl: &dx_level::Level, me: &Cylinder, blood: &mut crate::effects::BloodFx, dt: f32) -> DVec3 {
     let clip_len = |name: &str| {
         lvl.mesh_actors[an.mesh_actor]
