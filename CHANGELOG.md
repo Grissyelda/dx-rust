@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Women and boys cry out in their own voices** when hurt or killed: civilians and thugs played the male cries
+  their class defaults name, as the original overrides those at start.
+- Dobermans and mutts bark now and then.
+- Agents and augmented bosses who blow themselves up on death now make a noise the whole area hears and leave a
+  scorch mark on the floor.
 - Two people can share a couch: a seated pawn takes the free seat nearest to where it was placed, instead of
   claiming the whole couch.
 - **Blasts knock people back**: rockets and thrown grenades now shove anyone caught in them away from the

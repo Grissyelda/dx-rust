@@ -984,6 +984,7 @@ pub struct Npc {
     /// Rat: every second, a 5% chance to squeak.
     pub squeak_timer: f32,
     pub food_scan: f32,
+    pub dog_timer: f32,
     /// Damage a body has taken (bites); at the body's limit it comes apart.
     pub body_damage: f32,
     pub service_shown: bool,
@@ -1442,6 +1443,7 @@ impl Npc {
             startle_timer: 0.0,
             squeak_timer: 0.0,
             food_scan: 0.0,
+            dog_timer: 0.0,
             body_damage: 0.0,
             service_shown: false,
             can_crouch: flag(p, "bCanCrouch"),
@@ -4727,7 +4729,7 @@ fn puppet_dies(
         }
         Some(crate::netplay::PawnFx::Died { hit, from, damage, vel }) => {
             crate::ragdoll::request(crate::ragdoll::Death { blocker: npc.blocker, hit, from, damage, vel });
-            if let Some(snd) = crate::sound::prop(&lvl.actors[npc.actor].props, "Die") {
+            if let Some(snd) = voice(&lvl.actors[npc.actor], "Die") {
                 crate::sound::play(&snd, center, 1.0, 0.0, crate::sound::random_pitch());
             }
         }
@@ -5676,6 +5678,30 @@ fn animal_tick(npc: &mut Npc, cx: &ReactCx, player_vel: DVec3, dt: f32) {
         startle_check(npc, lvl, &me, cx.pawns, player_move, dt);
     }
     look_for_food(npc, lvl, &me, cx.pawns, cx.player_center, cx.now, dt);
+    // Dogs bark now and then: once a second a one-in-twenty chance, one of two barks of their breed.
+    // uc: Dog.Tick
+    // uc: Doberman.PlayDogBark
+    // uc: Mutt.PlayDogBark
+    if npc.state != NpcState::Dead {
+        let class = &lvl.actors[npc.actor].class;
+        let barks = if crate::classtree::is_a(class, "Doberman") {
+            Some(["DeusExSounds.Animal.DogLargeBark2", "DeusExSounds.Animal.DogLargeBark3"])
+        } else if crate::classtree::is_a(class, "Mutt") {
+            Some(["DeusExSounds.Animal.DogSmallBark2", "DeusExSounds.Animal.DogSmallBark3"])
+        } else {
+            None
+        };
+        if let Some(b) = barks {
+            npc.dog_timer += dt;
+            if npc.dog_timer > 1.0 {
+                npc.dog_timer = 0.0;
+                if crate::sound::frand() < 0.05 {
+                    let snd = if crate::sound::frand() < 0.5 { b[0] } else { b[1] };
+                    crate::sound::play(snd, me.center, 1.0, 0.0, 1.0);
+                }
+            }
+        }
+    }
     if crate::tnmpawn::kind(&lvl.actors[npc.actor].class) == "Rat" && npc.state != NpcState::Dead {
         npc.squeak_timer += dt;
         if npc.squeak_timer > 1.0 {
@@ -9391,6 +9417,22 @@ fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &crate::damag
     // out bodies stay): 100 damage over 256, LoudNoise, explosions, scorch, rock and flesh chips.
     let self_destruct = crate::pawnclass::explodes_on_death(cls) && !(knocked_out || stunned);
     if self_destruct {
+        // Agents and augmented bosses blow themselves up: heard right across the map, a scorch on the floor under
+        // them (as big as the blast allows), and their remains thrown about by the gib code below.
+        // uc: MIB.Explode
+        // uc: WIB.Explode
+        // uc: AnnaNavarre.Explode
+        // uc: GuntherHermann.Explode
+        new_noises.push(Noise {
+            pos: center,
+            volume: 1.0,
+            radius: 256.0 * 16.0,
+            maker: Some(Target::Pawn(npc.blocker)),
+            instigator: Some(Target::Pawn(npc.blocker)),
+            kind: NoiseKind::Loud,
+        });
+        let floor = center - DVec3::Z * npc.params.height;
+        crate::impacts::mark(floor + DVec3::Z, DVec3::Z, "DeusExItems.Skins.FlatFXTex38", 3.0);
         crate::sound::play("DeusExSounds.Generic.LargeExplosion1", center, 1.0, 256.0 * 16.0, 1.0);
         booms.0.push(crate::explosion::Boom { world: true,
             pos: center,
@@ -9613,7 +9655,7 @@ fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &crate::damag
     }
     // PlayDyingSound: the Die cry, a LoudNoise and a Distress call (bEmitDistress; friends only answer it if this
     // pawn had an enemy it had seen, so a silent takedown from behind stays silent).
-    if let Some(snd) = crate::sound::prop(&lvl.actors[npc.actor].props, "Die") {
+    if let Some(snd) = voice(&lvl.actors[npc.actor], "Die") {
         crate::sound::play_owned(
             crate::sound::npc_owner(npc.blocker),
             crate::sound::slot::PAIN,
@@ -9717,7 +9759,7 @@ fn pawn_hurt(npc: &mut Npc, an: &mut Animated, aff: &mut Afflictions, h: &crate:
         };
         // The Nameless Mod's LookAtThisDood cheat: TNMPawn.PlayTakeHitSound plays its bruhSound instead (volume 3).
         // uc: TNMPawn.PlayTakeHitSound
-        let snd = if crate::tnmcheats::bruh() { Some("TNM.BruhSound".to_string()) } else { crate::sound::prop(props, which) };
+        let snd = if crate::tnmcheats::bruh() { Some("TNM.BruhSound".to_string()) } else { voice(&lvl.actors[npc.actor], which) };
         if let Some(snd) = snd {
             let vol = crate::sound::fprop(props, "TransientSoundVolume", 1.0)
                 .max(2.0);
@@ -11267,4 +11309,32 @@ fn slot_dist(level: &dx_level::Level, seat: usize, sp: [f32; 3], to: DVec3) -> f
         (l[2] + ax[0][2] * sp[0] + ax[1][2] * sp[1] + ax[2][2] * sp[2]) as f64,
     );
     w.distance(to)
+}
+
+/// A pawn's pain / death cry (HitSound1, HitSound2, Die). Civilians and thugs set their voice at start: women
+/// get the female cries, boys the child's, whatever their class defaults say (Female2's are the male ones).
+/// uc: HumanCivilian.PostBeginPlay
+/// uc: HumanThug.PostBeginPlay
+fn voice(a: &dx_level::actors::ActorInfo, which: &str) -> Option<String> {
+    let civilian = crate::classtree::is_a(&a.class, "HumanCivilian");
+    let thug = crate::classtree::is_a(&a.class, "HumanThug");
+    if civilian || thug {
+        let female = matches!(find(&a.props, "bIsFemale"), Some(Value::Bool(true)));
+        let kind = if female {
+            Some("Female")
+        } else if civilian && crate::classtree::is_a(&a.class, "ChildMale") {
+            Some("Child")
+        } else {
+            None
+        };
+        if let Some(k) = kind {
+            let tail = match which {
+                "HitSound1" => "PainMedium",
+                "HitSound2" => "PainLarge",
+                _ => "Death",
+            };
+            return Some(format!("DeusExSounds.Player.{k}{tail}"));
+        }
+    }
+    crate::sound::prop(&a.props, which)
 }

@@ -552,3 +552,19 @@ DeusEx.CleanerBot.Wandering.SetFall	replaced	ai.rs	Starting to fall switches to 
 DeusEx.CleanerBot.Wandering.HitWall	replaced	ai.rs	Bumping a wall checks whether it's a door to open (CheckOpenDoor); ours does that in check_open_door when the pawn walks into a mover.
 DeusEx.CleanerBot.Wandering:ContinueWander	replaced	ai.rs	Resume point used after a fall, a door or a hit; ours keeps its place in the state, so there is nothing to jump back to.
 DeusEx.CleanerBot.Wandering:ContinueFromDoor	replaced	ai.rs	Resume point after the pawn stops to open a door; ours resumes the same orders when door_wait_step ends.
+DeusEx.MilitaryBot.BeginPlay	replaced	dx-level skincolor.rs	Picks the skin by SkinColor; our skincolor module reads every such class's choice from the player's own package at run time.
+DeusEx.SecurityBot2.BeginPlay	replaced	dx-level skincolor.rs	Picks the skin by SkinColor; our skincolor module reads every such class's choice from the player's own package at run time.
+DeusEx.SecurityBot3.BeginPlay	replaced	dx-level skincolor.rs	Picks the skin by SkinColor; our skincolor module reads every such class's choice from the player's own package at run time.
+DeusEx.MilitaryBot.PlayDisabled	replaced	ai.rs	Picks a shut-down pose; our animation picker plays the robot's disabled sequence.
+DeusEx.SecurityBot2.PlayDisabled	replaced	ai.rs	Picks a shut-down pose; our animation picker plays the robot's disabled sequence.
+DeusEx.Animal.PlayIdleSound	not needed		Empty in Animal; the creatures that cry override it (ours: Creature::cry).
+DeusEx.Animal.PlaySearchingSound	not needed		Empty in Animal.
+DeusEx.Animal.PlayScanningSound	not needed		Empty in Animal; the creatures that cry override it (ours: Creature::cry).
+DeusEx.Animal.PlayTargetAcquiredSound	not needed		Empty in Animal; the creatures that cry override it (ours: Creature::cry).
+DeusEx.Animal.PlayTargetLostSound	not needed		Empty in Animal.
+DeusEx.Animal.PlayGoingForAlarmSound	not needed		Empty in Animal.
+DeusEx.Animal.PlayOutOfAmmoSound	not needed		Empty in Animal.
+DeusEx.Animal.PlayCriticalDamageSound	not needed		Empty in Animal; the creatures that cry override it (ours: Creature::cry).
+DeusEx.Animal.PlayAreaSecureSound	not needed		Empty in Animal.
+DeusEx.MedicalBot.PostBeginPlay	not needed		Multiplayer refresh time and network relevance only.
+DeusEx.RepairBot.PostBeginPlay	not needed		Multiplayer charge numbers and network relevance only.
