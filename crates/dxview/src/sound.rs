@@ -1328,6 +1328,7 @@ pub fn sound_system(
 
 /// DeusExPlayer.PlayFootStep / ScriptedPawn.PlayFootStep: the step sound for a floor texture group.
 /// Returns (sound, volumeMultiplier for the AI noise).
+/// uc: ScriptedPawn.GetFloorMaterial
 pub fn footstep_sound(group: Option<&str>, water: bool) -> (String, f32) {
     let (snd, mult) = footstep_sound_base(group, water);
     if setting!("SurfaceFootsteps") <= 0.5 {

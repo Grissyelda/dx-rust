@@ -3087,6 +3087,7 @@ pub fn consys_system(
                 && !n.knocked_out
                 && blockers.list.get(n.blocker).is_some_and(|c| c.radius > 0.0);
             a.hostile = n.hates("Player");
+            // uc: ScriptedPawn.CanConverseWithPlayer
             // ScriptedPawn.CanConverse / CanConverseWithPlayer: every state takes a conversation except the ones
             // that clear bInterruptState (TakingHit, Stunned, RubbingEyes, Dying) and Fleeing from a live enemy that
             // isn't the player (the cowering subway hostages are Fleeing, and talk once the terrorists are dead).

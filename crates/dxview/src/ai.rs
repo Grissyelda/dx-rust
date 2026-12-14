@@ -2205,6 +2205,8 @@ pub enum WorldReq {
     /// HealthTorso = 0, Health = 0, TakeDamage(1, self, 'Shot'): dies with what it carries.
     KillShot(Sel),
     /// GuntherHermann state KillswitchActivated: convulses, then explodes.
+    /// uc: GuntherHermann.KillswitchActivated.BeginState
+    /// uc: GuntherHermann.KillswitchActivated:Begin
     Killswitch(Sel),
     /// DesiredRotation = Rotator(spot - Location).
     Face(Sel, DVec3),
