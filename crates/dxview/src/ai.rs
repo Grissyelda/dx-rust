@@ -985,6 +985,14 @@ pub struct Npc {
     pub squeak_timer: f32,
     pub food_scan: f32,
     pub dog_timer: f32,
+    /// Leaving orders (or done fleeing with bLeaveAfterFleeing): gone once nobody has seen it for 5 seconds.
+    pub disappear: bool,
+    /// bLeaveAfterFleeing, and whether it has been fleeing.
+    pub leave_after_fleeing: bool,
+    pub fled: bool,
+    pub vanishing: bool,
+    /// Orders given during a conversation, held until it ends.
+    pub conv_orders: Option<(String, String)>,
     /// Damage a body has taken (bites); at the body's limit it comes apart.
     pub body_damage: f32,
     pub service_shown: bool,
@@ -1169,6 +1177,17 @@ impl Npc {
             "ORDERS {} ({}) -> {} {} state {:?}",
             self.bind_name, lvl.actors[self.actor].class, orders, orders_tag, self.state
         );
+        // Orders given while it's in a conversation wait for the conversation to end (unless it's a forced one,
+        // a cut scene, which wants them at once); then the pawn follows them.
+        // uc: ScriptedPawn.Conversation.SetOrders
+        // uc: ScriptedPawn.Conversation.FollowOrders
+        // uc: ScriptedPawn.FirstPersonConversation.SetOrders
+        // uc: ScriptedPawn.FirstPersonConversation.FollowOrders
+        // uc: ScriptedPawn.ResetConvOrders
+        if self.in_con && !crate::consys::forced() {
+            self.conv_orders = Some((orders.to_string(), orders_tag.to_string()));
+            return;
+        }
         // A robot knocked out by EMP takes no orders.
         // uc: Robot.SetOrders
         if self.hp_body.robot && self.emp_hp <= 0.0 {
@@ -1198,6 +1217,9 @@ impl Npc {
                 }
             }
             o => {
+                if o == "leaving" {
+                    self.disappear = true;
+                }
                 self.orders = match o {
                     "patrolling" => Orders::Patrolling,
                     "wandering" => Orders::Wandering,
@@ -1266,6 +1288,7 @@ impl Npc {
         params.accel_rate = fv(p, "AccelRate", 500.0) as f64;
         params.max_step_height = fv(p, "MaxStepHeight", 25.0) as f64;
 
+        let disappear = name_of(p, "Orders").eq_ignore_ascii_case("Leaving");
         let orders = match name_of(p, "Orders").to_ascii_lowercase().as_str() {
             "patrolling" => Orders::Patrolling,
             "wandering" => Orders::Wandering,
@@ -1444,6 +1467,11 @@ impl Npc {
             squeak_timer: 0.0,
             food_scan: 0.0,
             dog_timer: 0.0,
+            disappear,
+            leave_after_fleeing: matches!(find(p, "bLeaveAfterFleeing"), Some(Value::Bool(true))),
+            fled: false,
+            vanishing: false,
+            conv_orders: None,
             body_damage: 0.0,
             service_shown: false,
             can_crouch: flag(p, "bCanCrouch"),
@@ -2154,6 +2182,8 @@ impl Sel {
 #[derive(Debug, Clone)]
 pub enum WorldReq {
     Enter(Sel),
+    /// A Leaving pawn nobody has seen for a while: gone (by blocker).
+    Vanish(usize),
     Destroy(Sel),
     Kill(Sel),
     /// Location, yaw (Unreal units): SetLocation, SetRotation, SetOrders('Standing'), SetHomeBase.
@@ -2537,6 +2567,14 @@ pub fn world_system(
                         crate::scriptworld::mark_hidden(npc.actor, false);
                         println!("ENTERWORLD {}", npc.bind_name);
                     }
+                }
+                WorldReq::Vanish(b) if *b == npc.blocker && !dead => {
+                    if let Some(c) = blockers.list.get_mut(npc.blocker) {
+                        c.radius = 0.0;
+                        c.height = 0.0;
+                    }
+                    npc.state = NpcState::Dead;
+                    commands.entity(e).despawn();
                 }
                 WorldReq::Destroy(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
                     if let Some(c) = blockers.list.get_mut(npc.blocker) {
@@ -4303,6 +4341,11 @@ pub fn npc_system(
             continue;
         }
         let (con_look, con_hold) = conversation_face(npc, &mut an, dt);
+        if !npc.in_con {
+            if let Some((o, t)) = npc.conv_orders.take() {
+                npc.set_orders(lvl, &o, &t, player_center, now);
+            }
+        }
         // OrdersTrigger / AllianceTrigger (and conversations' triggers) for pawns tagged so.
         if !pawn_orders.is_empty() {
             apply_pawn_orders(npc, lvl, &pawn_orders, &busy_tags, player_center, now);
@@ -4357,6 +4400,22 @@ pub fn npc_system(
         let me = blockers.list[npc.blocker];
         let my_eye = eye_of(&me);
         let (check_other, check_player) = render_check(npc, lvl, &me, &cam, _player_eye, player_center, now, dt);
+        // Leaving (or done fleeing, for a pawn told to leave after it): it goes once unseen for five seconds.
+        // uc: ScriptedPawn.Leaving.BeginState
+        // uc: ScriptedPawn.Fleeing.EndState
+        // uc: ScriptedPawn.Tick
+        if npc.state == NpcState::Fleeing {
+            npc.fled = true;
+        } else if std::mem::take(&mut npc.fled) && npc.leave_after_fleeing {
+            npc.disappear = true;
+        }
+        if npc.disappear && npc.state != NpcState::Dead && now - npc.last_rendered > 5.0 && now > 5.0 {
+            if !npc.vanishing {
+                npc.vanishing = true;
+                world_req(WorldReq::Vanish(npc.blocker));
+                println!("DISAPPEAR {}", npc.bind_name);
+            }
+        }
         let world = World { level: lvl, blockers: &blockers.list, ignore: Some(npc.blocker), pushable: None, movers: Some(&mv.rt) };
         pawn_timers(npc, &mut ph, &world, &me, player_center, dt);
         let npc_class: &str = &lvl.actors[npc.actor].class;
@@ -5054,7 +5113,7 @@ fn render_check(
     // Only when something asks (bTickVisibleOnly beyond 600 units - kept up from 450 so it is fresh there - and
     // the IAMWARREN field): no traces for pawns nothing would ask about.
     let dist_player = (me.center - player_center).length();
-    let wanted = (npc.tick_visible && dist_player > 450.0) || crate::eggs::warren_on();
+    let wanted = (npc.tick_visible && dist_player > 450.0) || npc.disappear || crate::eggs::warren_on();
     if npc.render_check <= 0.0 && wanted {
         // About every 0.2 s, each pawn on a slightly different period so they don't all trace on one frame.
         npc.render_check = 0.18 + 0.04 * ((npc.blocker as f32 * 0.618_034).fract());

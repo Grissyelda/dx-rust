@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **People told to leave now leave**: pawns with Leaving orders (and ones set to leave after fleeing) disappear
+  once nobody has seen them for five seconds, as in the original, instead of patrolling forever.
+- Orders a conversation gives someone now wait until the conversation is over before they act on them (cut
+  scenes still apply them at once), so nobody walks off mid-sentence.
 - People thrown off their feet or dropping from a ledge now hold their falling pose in the air.
 - **Women and boys cry out in their own voices** when hurt or killed: civilians and thugs played the male cries
   their class defaults name, as the original overrides those at start.
