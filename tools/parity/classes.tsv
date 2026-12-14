@@ -568,3 +568,16 @@ DeusEx.Animal.PlayCriticalDamageSound	not needed		Empty in Animal; the creatures
 DeusEx.Animal.PlayAreaSecureSound	not needed		Empty in Animal.
 DeusEx.MedicalBot.PostBeginPlay	not needed		Multiplayer refresh time and network relevance only.
 DeusEx.RepairBot.PostBeginPlay	not needed		Multiplayer charge numbers and network relevance only.
+DeusEx.ScriptedPawn.FallingState.AdjustJump	not needed		Jump planning left from Unreal; Deus Ex people never jump.
+DeusEx.ScriptedPawn.FallingState:Ducking	not needed		Part of the jump handling; Deus Ex people never jump.
+DeusEx.ScriptedPawn.FallingState.BeginState	replaced	ai.rs	Falling keeps the pawn's state in ours; the body falls under physics in tick_body and lands with fall damage.
+DeusEx.ScriptedPawn.FallingState.EndState	replaced	ai.rs	Nothing to undo: ours never leaves the pawn's own state to fall.
+DeusEx.ScriptedPawn.FallingState:Begin	replaced	ai.rs	The fall itself: tick_body moves a falling body by physics and waits for it to land (WaitForLanding).
+DeusEx.ScriptedPawn.FallingState:Landed	replaced	ai.rs	Landing: fall speed is turned into damage by the landing code in tick_body.
+DeusEx.ScriptedPawn.FallingState:FastLanded	replaced	ai.rs	A hard landing: the same landing code, with its damage.
+DeusEx.ScriptedPawn.FallingState:LongFall	replaced	ai.rs	A long drop: the body keeps falling under physics; landing damage covers the rest.
+DeusEx.ScriptedPawn.FallingState:Done	replaced	ai.rs	Back to its state: ours never left it.
+DeusEx.ScriptedPawn.FallingState:Splash	replaced	splash.rs	Falling into water: splash.rs makes the splash when the pawn's feet enter a water zone.
+DeusEx.ScriptedPawn.FallingState.ZoneChange	replaced	splash.rs	Entering water while falling; splash.rs handles the zone change.
+DeusEx.ScriptedPawn.FallingState.PlayFall	replaced	ai.rs	The falling pose; our animation picker plays the falling sequence while airborne.
+DeusEx.ScriptedPawn.FallingState.BaseChange	replaced	ai.rs	Landing on something: tick_body's landing handles the new floor.

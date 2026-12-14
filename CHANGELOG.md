@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- People thrown off their feet or dropping from a ledge now hold their falling pose in the air.
 - **Women and boys cry out in their own voices** when hurt or killed: civilians and thugs played the male cries
   their class defaults name, as the original overrides those at start.
 - Dobermans and mutts bark now and then.

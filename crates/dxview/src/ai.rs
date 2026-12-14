@@ -6493,6 +6493,16 @@ fn animate_pawn(
     if matches!(npc.state, NpcState::TakingHit(_)) {
         return;
     }
+    // In the air (knocked off its feet, walked off a ledge): the jump pose until it lands.
+    // uc: ScriptedPawn.PlayFalling
+    if npc.state != NpcState::Dead
+        && !npc.sitting
+        // (not the moment's drop off a stair step)
+        && npc.body.as_ref().is_some_and(|b| b.physics == imsim_core::movement::Physics::Falling && (b.velocity.z < -250.0 || b.velocity.z > 60.0))
+    {
+        set_anim(an, level, npc, "Jump", "BreatheLight", 1.0);
+        return;
+    }
     if let Some(m) = npc.meal.as_ref().filter(|_| npc.state == NpcState::Idle) {
         if let Some(seq) = m.phase.anim() {
             set_anim(an, level, npc, seq, "BreatheLight", 1.0);
