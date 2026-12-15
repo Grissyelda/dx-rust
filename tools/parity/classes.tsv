@@ -886,3 +886,436 @@ DeusEx.Skill.Use	replaced	abilities.rs	Using a skill: each system asks abilities
 DeusEx.SkillManager.IsSkilled	replaced	abilities.rs	Whether a skill is at a level: abilities::skill_level.
 DeusEx.WeaponMod.PostBeginPlay	not needed		Multiplayer set-up only.
 DeusEx.AugmentationCannister.Pickup.BeginState	not needed		Only passes on to the base class.
+DeusEx.DeusExPlayer.DumpInventoryGrid	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.Summon	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.SpawnMass	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.WinStats	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ToggleWinStats	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.WinFrames	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ToggleWinFrames	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowClass	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowEyes	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowArea	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowCylinder	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowMesh	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowZone	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowLOS	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowVisibility	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowData	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowEnemyResponse	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowER	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowState	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowEnemy	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowInstigator	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowBase	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowLight	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowDist	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowBindName	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowPos	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowHealth	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowPhysics	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowMass	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowVelocity	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowAcceleration	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.EditFlags	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.InvokeConWindow	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.LoadMap	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.Walk	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.Fly	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.Ghost	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelAdd	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelDestroy	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelPlay	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelLoop	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelBlendPlay	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelBlendStop	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ViewModelGiveWeapon	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMA	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMD	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMP	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VML	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMBP	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMBS	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.VMGW	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.Trig	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.UnTrig	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.SetState	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.DXDumpInfo	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.DebugCommand	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.SetDebug	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.GetDebug	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.LogMsg	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.MoveActor	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.WhereActor	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowPlayerPawnList	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.NoteAdd	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.GoalAdd	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.GoalSetPrimary	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.DamagePart	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.DamageAll	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.GiveNanoKey	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.RemoveNanoKey	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.PutInHand	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.ShowRGBDialog	not needed		A developer console command; ours has its own debug menu (Debug Mode) and dev aids instead.
+DeusEx.DeusExPlayer.AllHealth	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllEnergy	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllCredits	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllSkills	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllSkillPoints	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllAugs	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AllImages	replaced	spawnmenu.rs cheats	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.AugAdd	replaced	spawnmenu.rs	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.Tantalus	replaced	spawnmenu.rs	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.OpenSesame	replaced	spawnmenu.rs	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.Legend	replaced	spawnmenu.rs	A cheat; ours offers it in the debug menu (Debug Mode).
+DeusEx.DeusExPlayer.DualmapF3	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF4	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF5	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF6	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF7	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF8	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF9	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF10	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF11	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DualmapF12	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.TeamSay	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.KillerProfile	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ShowScores	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DisconnectPlayer	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ServerSetAutoReload	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.StartListenGame	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.StartMultiplayerGame	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.NewMultiplayerMatch	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ShowMultiplayerWin	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.SpawnEMPSparks	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.UpdateWarrenEMPField	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ServerUpdateLean	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientTurnOffScores	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.MultiplayerDeathMsg	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ServerConditionalNotifyMsg	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.MultiplayerNotifyMsg	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.CreateKillerProfile	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientDeath	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientPlayAnimation	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientSpawnProjectile	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientSpawnHits	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.MultiplayerTick	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ClientPossessed	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.SetServerTimeDiff	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.PostNetBeginPlay	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ReceiveFirstOptionSync	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ReceiveSecondOptionSync	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.NintendoImmunityEffect	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.PlayerIsListenClient	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.PlayerIsRemoteClient	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.PlayerIsClient	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.CreatePlayerTracker	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.ForceDisconnect	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.DrawInvulnShield	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.VerifyConsole	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.VerifyRootWindow	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.FailRootWindowCheck	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.FailConsoleCheck	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.Possess	not needed		Original multiplayer / network plumbing; ours has its own multiplayer (netplay.rs, deathmatch.rs).
+DeusEx.DeusExPlayer.RestartLevel	replaced	menus.rs / loader.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.LoadGame	replaced	save.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.QuickLoad	replaced	save.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.QuickLoadConfirmed	replaced	save.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.StartNewGame	replaced	menus.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.PlayMusicWindow	replaced	jukebox.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleWalk	replaced	lib.rs (walk key)	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleScope	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleLaser	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowHud	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleObjectBelt	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleHitDisplay	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleAmmoDisplay	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleAugDisplay	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleCompass	replaced	classic_hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ToggleCrosshair	replaced	hud.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowInventoryWindow	replaced	inventory_screen.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowSkillsWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowHealthWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowImagesWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowConversationsWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowAugmentationsWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowGoalsWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowLogsWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowAugmentationAddWindow	replaced	persona.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ActivateBelt	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.NextBeltItem	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.PrevBeltItem	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ShowMainMenu	replaced	menus.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.Fire	replaced	weapons.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ParseLeftClick	replaced	weapons.rs / pickups.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ParseRightClick	replaced	pickups.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.NextHUDColorTheme	replaced	menuui.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.NextMenuColorTheme	replaced	menuui.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.SetHUDBordersVisible	replaced	settings.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.SetHUDBorderTranslucency	replaced	settings.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.SetHUDBackgroundTranslucency	replaced	settings.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.SetMenuTranslucency	replaced	settings.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.ActivateAllAugs	replaced	abilities.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.DeactivateAllAugs	replaced	abilities.rs	A key or menu command; ours binds the same action to the same default key or menu entry.
+DeusEx.DeusExPlayer.PostBeginPlay	replaced	lib.rs, loader.rs	Player start-up: ours builds the player in make_player.
+DeusEx.DeusExPlayer.InitializeSubSystems	replaced	abilities.rs, consys.rs	Skills, augs, key ring and conversation state built at start-up.
+DeusEx.DeusExPlayer.PostPostBeginPlay	replaced	loader.rs	Late start-up: first-frame setup in the level loader.
+DeusEx.DeusExPlayer.PreTravel	replaced	travel.rs, save.rs	Before travel: the session hand-off keeps inventory, flags and state.
+DeusEx.DeusExPlayer.UpdateTimePlayed	replaced	save.rs	Time played, kept with the save.
+DeusEx.DeusExPlayer.RestoreScopeView	replaced	weapons.rs	The scope comes back after a reload (Held.rescope).
+DeusEx.DeusExPlayer.RefreshChargedPickups	replaced	charged.rs	Powered pickups keep running across travel.
+DeusEx.DeusExPlayer.GetLevelInfo	replaced	dx-level	DeusExLevelInfo lookup: Level::level_info.
+DeusEx.DeusExPlayer.BuySkillSound	replaced	persona.rs	The upgrade sound on the skills screen.
+DeusEx.DeusExPlayer.StartTrainingMission	replaced	menus.rs	Training from the main menu.
+DeusEx.DeusExPlayer.ShowIntro	replaced	menus.rs, cinematic.rs	The intro from a new game.
+DeusEx.DeusExPlayer.PostIntro	replaced	loader.rs	After the intro the first map loads.
+DeusEx.DeusExPlayer.ResetPlayerToDefaults	replaced	loader.rs, travel.rs	New game: player state from the class defaults.
+DeusEx.DeusExPlayer.CreateKeyRing	replaced	keys.rs	The key ring.
+DeusEx.DeusExPlayer.CreateNanoKeyInfo	replaced	keys.rs	A key's id and description on the ring.
+DeusEx.DeusExPlayer.GiveInitialInventory	replaced	lib.rs	The start kit.
+DeusEx.DeusExPlayer.PlayMusic	replaced	sound.rs	Music by LevelInfo song and section.
+DeusEx.DeusExPlayer.MaintainEnergy	replaced	abilities.rs	Bioelectric energy drain from active augs.
+DeusEx.DeusExPlayer.RefreshSystems	replaced	abilities.rs	Aug and skill state refreshed each tick.
+DeusEx.DeusExPlayer.RepairInventory	replaced	save.rs	Inventory fixed up after a load: ours restores it from the save as written.
+DeusEx.DeusExPlayer.Bleed	replaced	ai.rs PlayerHealth	Bleeding drips when hurt.
+DeusEx.DeusExPlayer.UpdatePoison	replaced	ai.rs PlayerHealth	Poison ticks.
+DeusEx.DeusExPlayer.StopPoison	replaced	ai.rs PlayerHealth	Poison cured (cure_poison).
+DeusEx.DeusExPlayer.PopHealth	replaced	ai.rs PlayerHealth	Health parts set from the body total.
+DeusEx.DeusExPlayer.GenerateTotalHealth	replaced	ai.rs PlayerHealth	The body total from the parts.
+DeusEx.DeusExPlayer.HealPart	replaced	ai.rs PlayerHealth	Heal one part (heal_part).
+DeusEx.DeusExPlayer.CalculateSkillHealAmount	replaced	weapons.rs	Medkit heal x the Medicine skill.
+DeusEx.DeusExPlayer.RestoreAllHealth	replaced	ai.rs PlayerHealth	Full health (med bot, cheats).
+DeusEx.DeusExPlayer.DXReduceDamage	replaced	ai.rs, charged.rs	Armour, aug and difficulty damage reduction.
+DeusEx.DeusExPlayer.Died	replaced	death.rs	The player's death.
+DeusEx.DeusExPlayer.Timer	replaced	ai.rs PlayerHealth	The player's timed effects (poison, fire, drugs).
+DeusEx.DeusExPlayer.ExtinguishFire	replaced	effects.rs, swim.rs	Putting the player out (water, extinguisher).
+DeusEx.DeusExPlayer.SpawnBlood	replaced	effects.rs	Blood when hit.
+DeusEx.DeusExPlayer.PlayDXTakeDamageHit	replaced	ai.rs PlayerHealth	Pain sound and flash when hurt.
+DeusEx.DeusExPlayer.PlayHit	replaced	ai.rs PlayerHealth	Hit reaction.
+DeusEx.DeusExPlayer.PlayDeathHit	replaced	death.rs	Death reaction.
+DeusEx.DeusExPlayer.AddDamageDisplay	replaced	classic_hud.rs	Damage direction icons (DamageHUDDisplay).
+DeusEx.DeusExPlayer.SetDamagePercent	replaced	classic_hud.rs	Absorbed-damage percentage on the damage display.
+DeusEx.DeusExPlayer.IncreaseClientFlashLength	replaced	explosion.rs	Screen flash length.
+DeusEx.DeusExPlayer.ViewFlash	replaced	explosion.rs	Screen flash dynamics (ScreenFlash).
+DeusEx.DeusExPlayer.SpawnCarcass	replaced	death.rs	The player's body on death.
+DeusEx.DeusExPlayer.PlayBodyThud	not needed		Nothing calls it.
+DeusEx.DeusExPlayer.AddAugmentationDisplay	replaced	classic_hud.rs	Aug icon column.
+DeusEx.DeusExPlayer.RemoveAugmentationDisplay	replaced	classic_hud.rs	Aug icon column.
+DeusEx.DeusExPlayer.ClearAugmentationDisplay	replaced	classic_hud.rs	Aug icon column.
+DeusEx.DeusExPlayer.UpdateAugmentationDisplayStatus	replaced	classic_hud.rs	Aug icon column.
+DeusEx.DeusExPlayer.AddChargedDisplay	replaced	classic_hud.rs	Powered pickup icons.
+DeusEx.DeusExPlayer.RemoveChargedDisplay	replaced	classic_hud.rs	Powered pickup icons.
+DeusEx.DeusExPlayer.UsingChargedPickup	replaced	charged.rs	Whether a powered pickup is on.
+DeusEx.DeusExPlayer.GetAugPriority	replaced	classic_hud.rs	Aug icon order.
+DeusEx.DeusExPlayer.RestoreSkillPoints	replaced	save.rs	Skill points kept across travel.
+DeusEx.DeusExPlayer.SaveSkillPoints	replaced	save.rs	Skill points kept across travel.
+DeusEx.DeusExPlayer.RemoveInventoryType	replaced	missions.rs PlayerReq	A script taking items away.
+DeusEx.DeusExPlayer.ActivateKeypadWindow	replaced	menus.rs	Keypad window.
+DeusEx.DeusExPlayer.KeypadRunUntriggers	replaced	devices.rs	Keypad events.
+DeusEx.DeusExPlayer.KeypadRunEvents	replaced	devices.rs	Keypad events.
+DeusEx.DeusExPlayer.InvokeComputerScreen	replaced	computers.rs	Computer screens.
+DeusEx.DeusExPlayer.CloseThisComputer	replaced	computers.rs	Computer screens.
+DeusEx.DeusExPlayer.CloseComputerScreen	replaced	computers.rs	Computer screens.
+DeusEx.DeusExPlayer.SetComputerHackTime	replaced	computers.rs	Hack time.
+DeusEx.DeusExPlayer.SetTurretState	replaced	security.rs control	Turret settings from a terminal.
+DeusEx.DeusExPlayer.MakeCameraAlly	replaced	security.rs control	Camera settings from a terminal.
+DeusEx.DeusExPlayer.PunishDetection	replaced	computers.rs	Detected while hacking.
+DeusEx.DeusExPlayer.MakePlayerIgnored	replaced	computers.rs	Ignored while logged in (player_ignored).
+DeusEx.DeusExPlayer.InvokeUIScreen	replaced	menus.rs, inventory_screen.rs	Opening a screen.
+DeusEx.DeusExPlayer.GetWallMaterial	replaced	lib.rs	Footstep surface (wall_group).
+DeusEx.DeusExPlayer.SupportActor	replaced	lib.rs	Standing on someone: stomp damage.
+DeusEx.DeusExPlayer.IsLeaning	replaced	lib.rs	Lean state.
+DeusEx.DeusExPlayer.SetBasedPawnSize	replaced	lib.rs	Crouch / seat collision size.
+DeusEx.DeusExPlayer.ResetBasedPawnSize	replaced	lib.rs	Crouch / seat collision size.
+DeusEx.DeusExPlayer.GetDefaultCollisionHeight	replaced	lib.rs	Standing height.
+DeusEx.DeusExPlayer.GetCurrentGroundSpeed	replaced	lib.rs	Ground speed with skills, wounds, augs.
+DeusEx.DeusExPlayer.PlayerCalcView	replaced	lib.rs	The view: eye height, bob, lean.
+DeusEx.DeusExPlayer.PlayerInput	replaced	keybinds.rs	Input.
+DeusEx.DeusExPlayer.RestrictInput	replaced	consys.rs	No moving during conversations and cut scenes.
+DeusEx.DeusExPlayer.MoveDrone	replaced	abilities.rs	The spy drone.
+DeusEx.DeusExPlayer.DroneExplode	replaced	abilities.rs	The spy drone's EMP blast.
+DeusEx.DeusExPlayer.ForceDroneOff	replaced	abilities.rs	The spy drone ends.
+DeusEx.DeusExPlayer.RenderOverlays	replaced	weapons.rs, hud.rs	Overlays: view model and scopes.
+DeusEx.DeusExPlayer.CalculatePlayerVisibility	replaced	stealth.rs	How visible the player is (light, crouch, camo).
+DeusEx.DeusExPlayer.UpdateTranslucency	replaced	abilities.rs	Cloaking: enemies can't see the player while the cloak runs. Deviation: ours doesn't fade the player's own view model or third-person body while cloaked.
+DeusEx.DeusExPlayer.Reloading	replaced	weapons.rs	Reload state.
+DeusEx.DeusExPlayer.DoneReloading	replaced	weapons.rs	Reload state.
+DeusEx.DeusExPlayer.PlayPickupAnim	replaced	weapons.rs	Pick-up animation.
+DeusEx.DeusExPlayer.HandleItemPickup	replaced	pickups.rs	Picking things up.
+DeusEx.DeusExPlayer.UpdateBeltText	replaced	classic_hud.rs	Belt labels.
+DeusEx.DeusExPlayer.UpdateAmmoBeltText	replaced	classic_hud.rs	Belt ammo labels.
+DeusEx.DeusExPlayer.SetInHand	replaced	weapons.rs	Item in hand.
+DeusEx.DeusExPlayer.SetInHandPending	replaced	weapons.rs	Item in hand.
+DeusEx.DeusExPlayer.UpdateInHand	replaced	weapons.rs	Item in hand.
+DeusEx.DeusExPlayer.UpdateCarcassEvent	replaced	carry.rs	Carried body events.
+DeusEx.DeusExPlayer.IsEmptyItemSlot	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.IsEmptyItemSlotXY	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.SetInvSlots	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.PlaceItemInSlot	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.RemoveItemFromSlot	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.ClearInventorySlots	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.FindInventorySlot	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.FindInventorySlotXY	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.ClearPosition	replaced	imsim-core inventory	Grid slots.
+DeusEx.DeusExPlayer.ClearBelt	replaced	imsim-core inventory	Belt.
+DeusEx.DeusExPlayer.RemoveObjectFromBelt	replaced	imsim-core inventory	Belt.
+DeusEx.DeusExPlayer.AddObjectToBelt	replaced	imsim-core inventory	Belt.
+DeusEx.DeusExPlayer.GetWeaponOrAmmo	replaced	weapons.rs	Weapon or ammo lookup.
+DeusEx.DeusExPlayer.PutCarriedDecorationInHand	replaced	carry.rs	Carrying a decoration.
+DeusEx.DeusExPlayer.DropDecoration	replaced	carry.rs	Dropping it.
+DeusEx.DeusExPlayer.RemoveItemDuringConversation	replaced	consys.rs	TransferObject.
+DeusEx.DeusExPlayer.AddInventory	replaced	imsim-core inventory	Adding an item.
+DeusEx.DeusExPlayer.DeleteInventory	replaced	imsim-core inventory	Removing an item.
+DeusEx.DeusExPlayer.IsHighlighted	replaced	frobui.rs	Frob highlight.
+DeusEx.DeusExPlayer.IsFrobbable	replaced	frobui.rs	Frob highlight.
+DeusEx.DeusExPlayer.GetSkillInfoFromProj	replaced	ai.rs	Which skill a projectile counts for.
+DeusEx.DeusExPlayer.GetWeaponName	replaced	weapons.rs	Weapon names.
+DeusEx.DeusExPlayer.InConversation	replaced	consys.rs	Conversation state.
+DeusEx.DeusExPlayer.CanStartConversation	replaced	consys.rs	Conversation start rules.
+DeusEx.DeusExPlayer.EndConversation	replaced	consys.rs	Conversation end.
+DeusEx.DeusExPlayer.ResumeDataLinks	replaced	consys.rs	Queued infolinks.
+DeusEx.DeusExPlayer.AbortConversation	replaced	consys.rs	Conversation abort.
+DeusEx.DeusExPlayer.GetActiveConversation	replaced	consys.rs	Conversation state.
+DeusEx.DeusExPlayer.CheckConversationInvokeRadius	replaced	consys.rs	Radius invocation.
+DeusEx.DeusExPlayer.CheckConversationHeightDifference	replaced	consys.rs	Radius invocation.
+DeusEx.DeusExPlayer.CanActorSeePlayer	replaced	consys.rs	Radius invocation (SIGHT).
+DeusEx.DeusExPlayer.CheckActiveConversationRadius	replaced	consys.rs	Walking away ends it.
+DeusEx.DeusExPlayer.CheckActorDistances	replaced	consys.rs	Walking away ends it.
+DeusEx.DeusExPlayer.CheckFlagRefs	replaced	consys.rs	Conversation flag checks.
+DeusEx.DeusExPlayer.GetActiveDataLink	replaced	consys.rs	Infolink state.
+DeusEx.DeusExPlayer.AddNote	replaced	consys.rs	Notes.
+DeusEx.DeusExPlayer.GetNote	replaced	consys.rs	Notes.
+DeusEx.DeusExPlayer.DeleteNote	replaced	consys.rs	Notes.
+DeusEx.DeusExPlayer.DeleteAllNotes	replaced	consys.rs	Notes.
+DeusEx.DeusExPlayer.FindGoal	replaced	consys.rs	Goals.
+DeusEx.DeusExPlayer.DeleteGoal	replaced	consys.rs	Goals.
+DeusEx.DeusExPlayer.DeleteAllGoals	replaced	consys.rs	Goals.
+DeusEx.DeusExPlayer.ResetGoals	replaced	mission.rs	Goals reset at a new mission.
+DeusEx.DeusExPlayer.AddLog	replaced	classic_hud.rs	Log lines.
+DeusEx.DeusExPlayer.SetLogTimeout	replaced	classic_hud.rs	Log timeout.
+DeusEx.DeusExPlayer.GetLogTimeout	replaced	classic_hud.rs	Log timeout.
+DeusEx.DeusExPlayer.SetMaxLogLines	replaced	classic_hud.rs	Log length.
+DeusEx.DeusExPlayer.GetMaxLogLines	replaced	classic_hud.rs	Log length.
+DeusEx.DeusExPlayer.ResetConversationHistory	replaced	mission.rs	At a new mission.
+DeusEx.DeusExPlayer.ShowProgress	replaced	loader.rs	Loading screen.
+DeusEx.DeusExPlayer.GetHUDBordersVisible	replaced	settings.rs	HUD option.
+DeusEx.DeusExPlayer.GetHUDBorderTranslucency	replaced	settings.rs	HUD option.
+DeusEx.DeusExPlayer.GetHUDBackgroundTranslucency	replaced	settings.rs	HUD option.
+DeusEx.DeusExPlayer.GetMenuTranslucency	replaced	settings.rs	Menu option.
+DeusEx.DeusExPlayer.Destroyed	replaced	loader.rs	Player removed with the map.
+DeusEx.DeusExPlayer.DrawShield	replaced	ai.rs	The shield effect when protection soaks damage. Deviation: ours flashes it on pawns only, not round the player.
+DeusEx.DeusExPlayer.KillShadow	replaced	shadows.rs	Blob shadow.
+DeusEx.DeusExPlayer.CreateShadow	replaced	shadows.rs	Blob shadow.
+DeusEx.DeusExPlayer.LocalLog	not needed		Debug log.
+DeusEx.DeusExPlayer.ShowDemoSplash	not needed		Demo builds only.
+DeusEx.DeusExPlayer.PlayerWalking.ZoneChange	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.PlayerTick	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.BeginState	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.GrabDecoration	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.TakeDamage	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.Fire	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.ShowMainMenu	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.PlayerCalcView	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.InterpolateEnd	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.LoopHeadConvoAnim	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking.EndState	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking:Begin	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerWalking:Letterbox	replaced	lib.rs	Walking: the per-frame move (fly / walk_move), zone changes for water entry.
+DeusEx.DeusExPlayer.PlayerFlying.ZoneChange	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.PlayerTick	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.BeginState	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.GrabDecoration	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.TakeDamage	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.Fire	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.ShowMainMenu	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.PlayerCalcView	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.InterpolateEnd	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.LoopHeadConvoAnim	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying.EndState	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying:Begin	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerFlying:Letterbox	replaced	lib.rs	Flying (debug fly / ladders): the per-frame move.
+DeusEx.DeusExPlayer.PlayerSwimming.ZoneChange	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.PlayerTick	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.BeginState	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.GrabDecoration	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.TakeDamage	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.Fire	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.ShowMainMenu	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.PlayerCalcView	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.InterpolateEnd	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.LoopHeadConvoAnim	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming.EndState	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming:Begin	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.PlayerSwimming:Letterbox	replaced	lib.rs, swim.rs	Swimming: 3D movement, breath, water jumps, zone changes.
+DeusEx.DeusExPlayer.Dying.ZoneChange	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.PlayerTick	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.BeginState	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.GrabDecoration	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.TakeDamage	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.Fire	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.ShowMainMenu	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.PlayerCalcView	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.InterpolateEnd	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.LoopHeadConvoAnim	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying.EndState	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying:Begin	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Dying:Letterbox	replaced	death.rs	Death: the death camera, fade, Enter to load, no damage while dead.
+DeusEx.DeusExPlayer.Interpolating.ZoneChange	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.PlayerTick	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.BeginState	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.GrabDecoration	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.TakeDamage	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.Fire	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.ShowMainMenu	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.PlayerCalcView	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.InterpolateEnd	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.LoopHeadConvoAnim	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating.EndState	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating:Begin	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Interpolating:Letterbox	replaced	cinematic.rs	Riding a camera path (cut scenes, transit): no damage, Fire skips, path end.
+DeusEx.DeusExPlayer.Paralyzed.ZoneChange	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.PlayerTick	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.BeginState	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.GrabDecoration	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.TakeDamage	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.Fire	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.ShowMainMenu	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.PlayerCalcView	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.InterpolateEnd	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.LoopHeadConvoAnim	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed.EndState	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed:Begin	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Paralyzed:Letterbox	replaced	cinematic.rs	Cut scene hold with letterbox bars.
+DeusEx.DeusExPlayer.Conversation.ZoneChange	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.PlayerTick	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.BeginState	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.GrabDecoration	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.TakeDamage	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.Fire	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.ShowMainMenu	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.PlayerCalcView	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.InterpolateEnd	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.LoopHeadConvoAnim	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation.EndState	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation:Begin	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.DeusExPlayer.Conversation:Letterbox	replaced	consys.rs	Third-person conversation: the player held, head animation, end.
+DeusEx.Human.IsFiring	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.HasTwoHandedWeapon	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayTurning	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.TweenToWalking	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayWalking	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.TweenToRunning	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayRunning	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.TweenToWaiting	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayWaiting	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlaySwimming	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.TweenToSwimming	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayInAir	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayRising	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayCrawling	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayFiring	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.PlayWeaponSwitch	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.UpdateAnimRate	replaced	mirror.rs	The player body's animation choice; mirror_body_system picks the same Human sequences for the third-person and mirror body.
+DeusEx.Human.RandomPitch	replaced	sound.rs	A random pitch for voices; our player sounds vary the pitch.
+DeusEx.Human.Gasp	replaced	swim.rs	Coming up for air: the gasp.
+DeusEx.Human.PreBeginPlay	not needed		Multiplayer numbers only.
