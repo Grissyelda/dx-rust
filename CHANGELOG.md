@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Classic movement checked against the original game, sample by sample, in eight scripted test runs:
+  - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
+    about 2 units too high.
+  - Crouching now lowers you by the same amount as the original, and the view settles at the same height.
+  - Jumping into a wall no longer carries you up and over it: gravity keeps pulling at its full rate while you
+    slide along the wall.
 - A decoration resting on a desk or floor no longer sinks a little each time a save is loaded.
 - Thrown bottles (wine, liquor, 40oz) shatter into glass when they hit something hard, as in the original.
 - A lit flare that lands in water goes out.

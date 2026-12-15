@@ -3412,7 +3412,9 @@ fn crouch_step(
     }
     // (Downed in multiplayer: on the floor.)
     let want_duck = duck_key || legless || player.swimming || crate::downed::is_down() || crate::tnmaugs::aimbot_duck();
-    let duck_h = 16.0;
+    // Traced against the original: ducking lowers the body by 27 (47.5 -> 20.5 tall) and the eye settles at 13, 7.5
+    // under the top as when standing. Swimming keeps the 16 of PlayerSwimming.BeginState (not traced yet).
+    let duck_h = if player.swimming { 16.0 } else { 20.5 };
     let (stand_h, stand_eye) = (player.stand_height, player.stand_eye);
     let delta_eye = stand_h - stand_eye;
     if (want_duck || player.force_duck) && !player.crouched {

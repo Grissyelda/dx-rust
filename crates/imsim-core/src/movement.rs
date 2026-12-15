@@ -333,13 +333,14 @@ impl Character {
 
     // native: Pawn.physWalking (floor distance)
     // Spec (our words): after a walking move the pawn looks down MaxStepHeight + 2 units for a walkable floor
-    // (normal Z of 0.7 or more). A walking pawn never touches it: a gap of 1.9 to 2.4 units is left alone, any other
-    // gap is set to 2.1 (moving up or down). No floor in reach means falling.
+    // (normal Z of 0.7 or more). A walking pawn rests a hair above it: a gap of 0.1 to 0.5 units is left alone, any
+    // other gap is set to 0.3 (moving up or down). No floor in reach means falling. (Traced against the original:
+    // standing pawns and the player sit 0.1 to 0.3 above the floor.)
     /// Step down onto ground within `down` (+ 2 units); false if there is no walkable floor there.
     fn step_to_ground(&mut self, w: &dyn CollisionWorld, p: &MoveParams, down: DVec3) -> bool {
-        const MIN_GAP: f64 = 1.9;
-        const MAX_GAP: f64 = 2.4;
-        const GAP: f64 = 2.1;
+        const MIN_GAP: f64 = 0.1;
+        const MAX_GAP: f64 = 0.5;
+        const GAP: f64 = 0.3;
         let len = down.length() + 2.0;
         let reach = -DVec3::Z * len;
         let h = w.trace(self.location, self.location + reach, Self::extent(p));
@@ -505,7 +506,6 @@ impl Character {
                 }
             }
             self.intended_velocity = v;
-            let start = self.location;
             let delta = (v + zv) * tick;
             let hit = self.try_move(w, p, delta);
             if hit.fraction >= 1.0 {
@@ -532,9 +532,11 @@ impl Character {
                     return;
                 }
             }
-            let mut out = (self.location - start) / tick - zv;
-            // Keep falling speed when sliding down a wall instead of floating.
-            out.z = out.z.min(v.z.max(out.z));
+            // Leave with the end-of-slice velocity minus whatever pushed into the surface: gravity keeps acting at
+            // its full rate along a wall (traced: a running jump into a wall loses 95 units/s of upward speed per
+            // 0.1 s, the same as in the open).
+            let end = v * 2.0 - v0;
+            let mut out = end - hit.normal * end.dot(hit.normal).min(0.0);
             if out.length() > p.terminal_velocity {
                 out = out.normalize() * p.terminal_velocity;
             }
@@ -821,6 +823,6 @@ mod tests {
         }
         assert_eq!(c.physics, Physics::Walking);
         let gap = c.location.z - p.height;
-        assert!((1.9..=2.4).contains(&gap), "gap {}", gap);
+        assert!((0.1..=0.5).contains(&gap), "gap {}", gap);
     }
 }
