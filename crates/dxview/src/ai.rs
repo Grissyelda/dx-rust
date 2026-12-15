@@ -995,6 +995,8 @@ pub struct Npc {
     pub conv_orders: Option<(String, String)>,
     /// Never the *2H poses (Anna, MJ12 commandos).
     pub no_two_handed: bool,
+    /// Hostile to the player last frame (for the calming-down bark).
+    pub hostile_to_player: bool,
     /// Cowering: seconds to the next think, a short scurry under way, the crouch-down played, time into it.
     pub cower_t: f32,
     pub cower_move: Option<DVec3>,
@@ -1480,6 +1482,7 @@ impl Npc {
             vanishing: false,
             conv_orders: None,
             no_two_handed: false,
+            hostile_to_player: false,
             cower_t: 3.0,
             cower_move: None,
             cower_begun: false,
@@ -4394,6 +4397,14 @@ pub fn npc_system(
             continue;
         }
         let (con_look, con_hold) = conversation_face(npc, &mut an, dt);
+        // A friend who turned on the player calms down (the agitation drained): while still facing him in a fight
+        // it says so (its friendly-again bark) and the attack ends as the player stops being an enemy.
+        // uc: ScriptedPawn.PlayAllianceFriendlySound
+        let hostile_now = npc.hates("Player");
+        if npc.hostile_to_player && !hostile_now && npc.state == NpcState::Attacking && npc.target == Some(Target::Player) {
+            crate::consys::bark(npc.blocker, crate::consys::BarkMode::AllianceFriendly);
+        }
+        npc.hostile_to_player = hostile_now;
         if !npc.in_con {
             if let Some((o, t)) = npc.conv_orders.take() {
                 npc.set_orders(lvl, &o, &t, player_center, now);

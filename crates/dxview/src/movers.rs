@@ -442,6 +442,14 @@ fn encroach(
             }
             _ => {}
         }
+        // A door swinging or sliding into a person: the person frobs it, so it turns back (unless it's locked to
+        // them, as any frob).
+        // uc: ScriptedPawn.EncroachedByMover
+        if let Encroached::Pawn(b) = what {
+            if info.is_door && info.num_keys > 1 && movers.rt[i].interpolating && movers.rt[i].frobbable.unwrap_or(info.frobbable) {
+                pawn_door(PawnDoor::Frob(i, b));
+            }
+        }
         if env_on!("DXVIEW_ENCROACHLOG") {
             println!("ENCROACH {} type {} at {:.0},{:.0},{:.0}", info.name, info.encroach, at.x, at.y, at.z);
         }

@@ -772,3 +772,4 @@ DeusEx.ScriptedPawn.FirstPersonConversation.BeginState	replaced	consys.rs	First-
 DeusEx.ScriptedPawn.FirstPersonConversation.EndState	replaced	consys.rs	First-person conversation over (or aborted when the pawn turns hostile): back to its orders.
 DeusEx.ScriptedPawn.FirstPersonConversation:Begin	replaced	consys.rs	Holding still and facing the player while it speaks.
 DeusEx.ScriptedPawn.FirstPersonConversation.LoopHeadConvoAnim	replaced	actors.rs	Speaking animation (lip sync and gestures).
+DeusEx.CleanerBot.Wandering:GoHome	replaced	ai.rs	The start of a cleaning leg (walking pose, wait to be on the floor); orders_cleaner_wander starts its legs the same way. Nothing jumps here.

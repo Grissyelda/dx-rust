@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A friend who turned on you and calms down now says so before the fight ends.
+- People no longer let a door close on them: one that swings or slides into someone turns back.
 - **Cowering civilians** now drop into a crouch, hold it, and every few seconds may scurry a short way to another
   spot before cowering again, instead of freezing on one pose.
 - **Karkians and Grays fall their own way** when they die: a Karkian rolls over sideways, a Gray pitches forward
