@@ -16,7 +16,10 @@ exit /b 0
 
 :run
 echo Tracing %1 on %2 ...
-if exist "%DXGAME%\System\DeusEx.log" del "%DXGAME%\System\DeusEx.log"
-start "" /wait "%DXGAME%\System\DeusEx.exe" "%2.dx?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=%1" -skipdialog
-powershell -NoProfile -Command "Get-Content -LiteralPath '%DXGAME%\System\DeusEx.log' | ForEach-Object { $i=$_.IndexOf('DXTRACE '); if ($i -ge 0) { $_.Substring($i+8) } } | Set-Content -LiteralPath '%HERE%parity_private\trace\orig_%1.log'"
+if exist "%DXGAME%\System\DXTrace.log" del "%DXGAME%\System\DXTrace.log"
+rem -localdata keeps the launcher on the game's own System\DeusEx.ini (vanilla package paths, no mod folders);
+rem LOG= names the log so it can't be confused with a normal session's.
+start "" /wait "%DXGAME%\System\DeusEx.exe" "%2.dx?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=%1" -skipdialog -localdata LOG=DXTrace.log
+if not exist "%DXGAME%\System\DXTrace.log" (echo No DXTrace.log for %1 & exit /b 0)
+powershell -NoProfile -Command "Get-Content -LiteralPath '%DXGAME%\System\DXTrace.log' | ForEach-Object { $i=$_.IndexOf('DXTRACE '); if ($i -ge 0) { $_.Substring($i+8) } } | Set-Content -LiteralPath '%HERE%parity_private\trace\orig_%1.log'"
 exit /b 0
