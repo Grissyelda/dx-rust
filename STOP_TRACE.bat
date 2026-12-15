@@ -1,4 +1,4 @@
 @echo off
-rem Stops a running TRACE_ORIGINAL.bat loop and the game it started.
-taskkill /f /fi "WINDOWTITLE eq *TRACE_ORIGINAL*" >nul 2>&1
+rem Stops a running TRACE_ORIGINAL.bat loop (found by its command line) and the game it started.
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*TRACE_ORIGINAL*' -or $_.CommandLine -like '*TRACE_ONE*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }"
 taskkill /f /im DeusEx.exe >nul 2>&1
