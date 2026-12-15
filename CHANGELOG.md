@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Cowering civilians** now drop into a crouch, hold it, and every few seconds may scurry a short way to another
+  spot before cowering again, instead of freezing on one pose.
+- **Karkians and Grays fall their own way** when they die: a Karkian rolls over sideways, a Gray pitches forward
+  or back further than a person.
+- Anna and the MJ12 commandos no longer use two-handed poses (their meshes don't have them).
+- Shields (bosses and commandos taking reduced damage) now flash round them when hit.
+- A friend you hurt who turns on you now says so as the fight starts.
+- Robots already shut down by EMP are no longer scrambled by a scramble grenade.
 - **People told to leave now leave**: pawns with Leaving orders (and ones set to leave after fleeing) disappear
   once nobody has seen them for five seconds, as in the original, instead of patrolling forever.
 - Orders a conversation gives someone now wait until the conversation is over before they act on them (cut

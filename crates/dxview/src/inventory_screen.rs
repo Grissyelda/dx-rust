@@ -1872,6 +1872,7 @@ fn persona_input(cx: &mut InvCx, fr: &InvFrame, wheel: &mut MessageReader<MouseW
 /// uc: RepairBot.GetRefreshTimeRemaining
 /// uc: RepairBot.StandStill
 /// uc: RepairBot.ActivateRepairBotScreens
+/// uc: RepairBot.GetAvailableCharge
 fn bot_view(cx: &mut InvCx, npcs: &mut Query<&mut crate::ai::Npc>) -> Option<crate::persona::BotView> {
     let InvCx { st, assets, .. } = cx;
     st.bot.and_then(|(e, medic)| {

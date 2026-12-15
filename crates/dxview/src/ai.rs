@@ -993,6 +993,13 @@ pub struct Npc {
     pub vanishing: bool,
     /// Orders given during a conversation, held until it ends.
     pub conv_orders: Option<(String, String)>,
+    /// Never the *2H poses (Anna, MJ12 commandos).
+    pub no_two_handed: bool,
+    /// Cowering: seconds to the next think, a short scurry under way, the crouch-down played, time into it.
+    pub cower_t: f32,
+    pub cower_move: Option<DVec3>,
+    pub cower_begun: bool,
+    pub cower_since: f32,
     /// Damage a body has taken (bites); at the body's limit it comes apart.
     pub body_damage: f32,
     pub service_shown: bool,
@@ -1472,6 +1479,11 @@ impl Npc {
             fled: false,
             vanishing: false,
             conv_orders: None,
+            no_two_handed: false,
+            cower_t: 3.0,
+            cower_move: None,
+            cower_begun: false,
+            cower_since: 0.0,
             body_damage: 0.0,
             service_shown: false,
             can_crouch: flag(p, "bCanCrouch"),
@@ -1754,6 +1766,11 @@ impl Npc {
         if matches!(self.state, NpcState::Idle | NpcState::Seeking) {
             if matches!(t, Target::Player) {
                 crate::missions::player_detected(self.actor);
+                // Turned on the player by his own provocation (a friend he hurt): the "you asked for it" line.
+                // uc: ScriptedPawn.PlayAllianceHostileSound
+                if self.alliances.agitated() {
+                    crate::consys::bark(self.blocker, crate::consys::BarkMode::AllianceHostile);
+                }
             }
             self.combat_anchor = None;
             self.stand_up();
@@ -2064,9 +2081,13 @@ impl Npc {
         self.seek = None;
     }
 
+    /// Anna and the MJ12 commandos never use the two-handed poses (their meshes have none).
     /// uc: ScriptedPawn.HasTwoHandedWeapon
+    /// uc: AnnaNavarre.HasTwoHandedWeapon
+    /// uc: MJ12Commando.HasTwoHandedWeapon
     fn two_handed(&self) -> bool {
-        self.weapon_drawn
+        !self.no_two_handed
+            && self.weapon_drawn
             && self
                 .weapon
                 .as_ref()
@@ -4002,10 +4023,38 @@ fn fleeing_state(npc: &mut Npc, _an: &mut Animated, cx: &mut ActCx) -> (DVec3, b
             &blockers.list,
         );
         // bCower: crouch and cover up where it stands, facing the danger (Fleeing's Cower label).
+        // Every few seconds it may get up and scurry a short way to another spot, then cower again.
+        // uc: ScriptedPawn.Fleeing:CowerContinue
+        // uc: ScriptedPawn.Fleeing:Surprise
         if npc.cower {
             npc.route = None;
-            let to = enemy_pos - me.center;
-            npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64);
+            npc.cower_t -= dt;
+            if let Some(spot) = npc.cower_move {
+                let to = (spot - me.center).truncate();
+                if to.length() < 16.0 || npc.cower_t < -3.0 {
+                    npc.cower_move = None;
+                    npc.cower_begun = false;
+                    npc.cower_t = 3.0 + crate::sound::frand() * 4.0;
+                } else {
+                    wish = to.extend(0.0).normalize();
+                    running = true;
+                    npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64);
+                }
+            } else {
+                let to = enemy_pos - me.center;
+                npc.yaw = turn_toward(npc.yaw, to.y.atan2(to.x), npc.yaw_rate * dt as f64);
+                if npc.cower_t <= 0.0 {
+                    npc.cower_t = 3.0 + crate::sound::frand() * 4.0;
+                    if crate::sound::frand() < 0.3 {
+                        let ang = crate::sound::frand() as f64 * std::f64::consts::TAU;
+                        let reach = 60.0 + crate::sound::frand() as f64 * 140.0;
+                        let dir = DVec3::new(ang.cos(), ang.sin(), 0.0) * reach;
+                        if let Some(d) = direction_reachable_v(lvl, me.center, &npc.params, dir, 40.0, reach) {
+                            npc.cower_move = Some(d);
+                        }
+                    }
+                }
+            }
         } else {
         let seen = now - npc.last_seen < 0.6;
         let arrived = npc
@@ -6495,6 +6544,8 @@ fn place_pawn(npc: &Npc, deco: &mut Deco, tf: &mut Transform, blockers: &mut Blo
 /// usual collision radius in all, over the animation less its last five frames (half of it, falling forward, or
 /// nine tenths, falling back, when it has five frames or fewer). Robots and animals don't slide.
 /// uc: ScriptedPawn.Dying.MoveFallingBody, ScriptedPawn.ComputeFallDirection
+/// uc: Robot.ComputeFallDirection
+/// uc: Animal.ComputeFallDirection
 fn death_slide(npc: &Npc, clip: &Clip, back: bool) -> Option<(DVec3, f32)> {
     if clip.rate <= 0.0 {
         return None;
@@ -6613,9 +6664,20 @@ fn animate_pawn(
         // uc: ScriptedPawn.PlayDancing (Dance at 0.9..1.1 of its speed; each dancer keeps its own)
         let rate = 0.9 + (npc.actor.wrapping_mul(2654435761) % 1000) as f32 / 5000.0;
         set_anim(an, level, npc, "Dance", "BreatheLight", rate);
-    } else if npc.state == NpcState::Fleeing && npc.cower {
-        // PlayCowering.
-        set_anim(an, level, npc, "CowerStill", "BreatheLight", 1.0);
+    } else if npc.state == NpcState::Fleeing && npc.cower && npc.cower_move.is_none() {
+        // PlayCowerBegin once (it drops into the crouch), then PlayCowering.
+        // uc: ScriptedPawn.PlayCowerBegin
+        // uc: ScriptedPawn.PlayCowering
+        let begin_len = an.clip.as_ref().filter(|_| npc.anim == "CowerBegin").map(|c| c.frames as f32 / c.rate.max(1.0));
+        if !npc.cower_begun {
+            npc.cower_begun = true;
+            npc.cower_since = 0.0;
+            set_anim(an, level, npc, "CowerBegin", "CowerStill", 1.0);
+        } else if npc.anim == "CowerBegin" && begin_len.is_some_and(|l| npc.cower_since < l) {
+            npc.cower_since += dt;
+        } else {
+            set_anim(an, level, npc, "CowerStill", "BreatheLight", 1.0);
+        }
     } else if npc.state == NpcState::Burning {
         // PlayPanicRunning.
         set_anim(an, level, npc, "Panic", "Run", run_m);
@@ -6755,6 +6817,7 @@ fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut
         npc.inited = true;
         let a = &lvl.actors[npc.actor];
         npc.nightmare = crate::tnmmode::difficulty().is_some_and(|d| d.nightmare) && crate::classtree::is_a(&a.class, "TNMPawn");
+        npc.no_two_handed = crate::classtree::is_a(&a.class, "AnnaNavarre") || crate::classtree::is_a(&a.class, "MJ12Commando");
         // InitializeInventory: Count copies of each entry; ammo adds Count x AmmoAmount; a weapon whose AmmoName
         // isn't carried gets a default box of it.
         for x in a.props.iter().filter(|x| x.name == "InitialInventory") {
@@ -9341,6 +9404,11 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
                 if scale <= 0.0 {
                     continue;
                 }
+                // A shield that soaks part of a hit flashes round the pawn.
+                // uc: ScriptedPawn.DrawShield
+                if scale < 1.0 && h.damage > 0.0 {
+                    crate::missions::fx(crate::missions::Fx::Shield(center));
+                }
                 h.damage *= scale;
             }
             // A wound mark on a rebuilt body where the shot went in (bodyfx.rs).
@@ -9370,6 +9438,12 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
                         // Its own hum stops: the ambient loop no longer plays it.
                         crate::sound::own_ambient(npc.actor);
                         npc.emp_hp = 0.0;
+                        // Disabled for good: stands where it is, holds its shut-down pose (Disabled1), reacts to
+                        // nothing and can't be talked to (consys treats a disabled robot as busy).
+                        // uc: Robot.Disabled.BeginState
+                        // uc: Robot.Disabled.EndState
+                        // uc: Robot.Disabled:Begin
+                        // uc: Robot.Disabled:Disabled
                         npc.state = NpcState::Stunned(1.0e9);
                         npc.target = None;
                         npc.anim = "";
@@ -9432,7 +9506,11 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
             }
             // Robot.TakeDamageBase, NanoVirus (scramble grenade): CrazedTimer += damage / 2 - its alliances are
             // reversed until it runs out.
-            if npc.hp_body.robot && h.damage_type == "NanoVirus" {
+            // Only a robot still running is scrambled; dropping its target makes it pick the best enemy afresh
+            // from its reversed alliances on the next look (the new-target sound hook is empty).
+            // uc: Robot.ReactToInjury
+            // uc: ScriptedPawn.PlayNewTargetSound
+            if npc.hp_body.robot && h.damage_type == "NanoVirus" && npc.emp_hp > 0.0 {
                 npc.crazed += 0.5 * h.damage;
                 npc.target = None;
                 println!("PAWN {} scrambled for {:.0} s", lvl.actors[npc.actor].name, npc.crazed);
@@ -9698,8 +9776,12 @@ fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &crate::damag
         };
         an.clip = Clip::named(&anim.mesh, name, false);
         an.time = 0.0;
-        if let Some(c) = an.clip.as_ref().filter(|_| !npc.hp_body.robot && !npc.animal) {
-            npc.death_slide = death_slide(npc, c, name == "DeathBack");
+        if let Some(c) = an.clip.as_ref() {
+            npc.death_slide = match npc.creature {
+                Some(k @ (Creature::Karkian | Creature::Gray)) => creature_death_slide(npc, k, c, name == "DeathBack"),
+                _ if !npc.hp_body.robot && !npc.animal => death_slide(npc, c, name == "DeathBack"),
+                _ => None,
+            };
         }
         // Animal.bPlayDying False (rats, birds...): no death animation; the carcass appears at once.
         if an.clip.is_none() {
@@ -11425,4 +11507,25 @@ fn voice(a: &dx_level::actors::ActorInfo, which: &str) -> Option<String> {
         }
     }
     crate::sound::prop(&a.props, which)
+}
+
+/// The two big creatures fall their own way. A Karkian rolls over sideways (to its left) whichever way it dies,
+/// 1.2 radii, over the first 70% of the animation; a Gray pitches forward two radii (falling forward, over 70%) or
+/// back 1.8 radii (falling back, over 65%).
+/// uc: Karkian.ComputeFallDirection
+/// uc: Gray.ComputeFallDirection
+fn creature_death_slide(npc: &Npc, kind: Creature, clip: &Clip, back: bool) -> Option<(DVec3, f32)> {
+    if clip.rate <= 0.0 {
+        return None;
+    }
+    let total = clip.frames as f32 / clip.rate;
+    let fwd = DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0);
+    let (dir, radii, frac) = match (kind, back) {
+        (Creature::Karkian, _) => (DVec3::new(-fwd.y, fwd.x, 0.0), 1.2, 0.7),
+        (Creature::Gray, false) => (fwd, 2.0, 0.7),
+        (Creature::Gray, true) => (-fwd, 1.8, 0.65),
+        _ => return None,
+    };
+    let stop = total * frac;
+    (stop > 0.0).then(|| (dir * npc.params.radius * radii / stop as f64, stop))
 }

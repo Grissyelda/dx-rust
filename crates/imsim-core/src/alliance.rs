@@ -210,6 +210,11 @@ impl AllianceTable {
         self.hostile_to(name)
     }
 
+    /// Provoked lately (the agitation is still being held up).
+    pub fn agitated(&self) -> bool {
+        self.sustain_timer > 0.0
+    }
+
     /// UpdateAgitation: after AgitationSustainTime without provocation, agitation drains at AgitationDecayRate.
     /// uc: ScriptedPawn.UpdateAgitation
     pub fn tick(&mut self, dt: f32) {

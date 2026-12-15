@@ -717,3 +717,25 @@ DeusEx.ScriptedPawn.Killed	replaced	ai.rs	Kill notification; ours handles kills 
 DeusEx.Animal.GetSwimPivot	not needed		Animation pivot for swimming poses.
 DeusEx.Karkian.GetSwimPivot	not needed		Animation pivot for swimming poses.
 DeusEx.Greasel.GetSwimPivot	not needed		Animation pivot for swimming poses.
+DeusEx.Karkian.PlayRoarSound	not needed		Nothing in the game calls it.
+DeusEx.Karkian.ReactToInjury	replaced	ai.rs	Being hurt keeps a Karkian aggressive for ten seconds, which only stops it choosing food over a fight; ours only eats when calm, so the result is the same.
+DeusEx.Robot.IsImmobile	not needed		Only the bots' multiplayer start-up asks it.
+DeusEx.Robot.Destroyed	replaced	ai.rs	Clean-up when a robot goes (its spark stream ends with it, ours times out); ours despawns it and zeroes its blocker.
+DeusEx.ScriptedPawn.Dying.BeginState	replaced	ai.rs	Death: pawn_died plays the death animation by hit side, drops what it should, sets the _Dead / _Unconscious flags and later swaps in the body.
+DeusEx.ScriptedPawn.Dying.Tick	replaced	ai.rs	The body sliding with its fall (death_slide in the dead pawn's tick).
+DeusEx.ScriptedPawn.Dying.Landed	replaced	ai.rs	A dying pawn landing: tick_body's landing.
+Engine.Pawn.Dying.BeginState	replaced	ai.rs	Overridden by ScriptedPawn's Dying (pawn_died) and the player's death (death.rs).
+Engine.Pawn.Dying.TakeDamage	replaced	ai.rs	Hits on the dying are ignored in ours (the dead pawn's tick drops them); explosions still gib bodies.
+Engine.Pawn.Dying.Timer	replaced	ai.rs	The carcass swap: ours replaces the dying pawn with its body when the death animation ends.
+Engine.Pawn.Dying.Landed	replaced	ai.rs	tick_body's landing.
+Engine.Pawn.GameEnded.BeginState	not needed		Unreal Tournament match end.
+DeusEx.ScriptedPawn.AvoidingPawn:Begin	replaced	ai.rs	startle_check: stepping clear of a pawn heading its way.
+DeusEx.ScriptedPawn.AvoidingPawn:Pause	replaced	ai.rs	startle_check: the short wait once clear.
+DeusEx.ScriptedPawn.AvoidingPawn:Done	replaced	ai.rs	startle_check: back to its orders.
+DeusEx.ScriptedPawn.Attacking.IsHandToHand	replaced	ai.rs	Whether the weapon in hand is a melee one: WeaponStats.hand_to_hand.
+DeusEx.ScriptedPawn.Attacking.Reloading	replaced	ai.rs	Reloading during an attack: reload_timer in attack_classic (fire waits, cover-to-reload with Smarter AI).
+DeusEx.ScriptedPawn.Alerting.Tick	replaced	ai.rs	alerting_state runs each frame.
+DeusEx.CleanerBot.Wandering.Bump	replaced	ai.rs	Bumped while cleaning: it gets out of the way (startle_check / AvoidingPawn).
+DeusEx.CleanerBot.Wandering.BeginState	replaced	ai.rs	orders_cleaner_wander takes over.
+DeusEx.CleanerBot.Wandering.EndState	replaced	ai.rs	Nothing to undo in ours.
+DeusEx.ScriptedPawn.Fleeing.InSeat	replaced	ai.rs	Whether it's sitting where a seat is; ours keeps Npc.seat and stands it up before fleeing.

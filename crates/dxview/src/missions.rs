@@ -197,6 +197,8 @@ pub enum Fx {
     Sphere(DVec3, f32),
     /// Mission15 UC spawn flash: ExplosionLight, EllipseEffect, SphereEffect size 4 and four 1 s electricity arcs.
     SpawnFlash(DVec3),
+    /// The shield flash on a pawn whose shield soaked part of a hit (an ellipse round it for a second).
+    Shield(DVec3),
     /// A fragment of another class (Rockchip falling from a cave ceiling): DrawScale.
     Debris(DVec3, &'static str, f32),
 }
@@ -2296,6 +2298,9 @@ pub fn mission_fx_system(
             Fx::Sphere(at, size) => {
                 crate::explosion::spawn_mesh_fx(&mut commands, &mut assets, &mut images, &mut meshes, &mut materials, "SphereEffect", at, [0, 0, 0], size);
                 crate::dynlight::explosion(at, 8.0, 16, 192);
+            }
+            Fx::Shield(at) => {
+                crate::explosion::spawn_mesh_fx(&mut commands, &mut assets, &mut images, &mut meshes, &mut materials, "EllipseEffect", at, [0, 0, 0], 1.0);
             }
             Fx::SpawnFlash(at) => {
                 crate::dynlight::explosion(at, 4.0, 16, 192);
