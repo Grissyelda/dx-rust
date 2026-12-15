@@ -19,6 +19,7 @@ pub const VARIANTS: [[&str; 2]; 9] = [
     ["AugTarget", "AugVision"],
 ];
 
+/// uc: AugmentationCannister.GetAugmentation
 /// The canisters carried, in inventory order: what each holds.
 pub fn list(inv: &PlayerInventory) -> Vec<[String; 2]> {
     inv.0

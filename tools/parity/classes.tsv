@@ -862,3 +862,27 @@ DeusEx.AugTarget.Active:Begin	replaced	abilities.rs	Turning the aug on (its soun
 DeusEx.AugVision.Deactivate	replaced	abilities.rs	Switching off: the vision mode switched off (augdisplay reads the aug only while it is on).
 DeusEx.AugVision.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
 DeusEx.Augmentation.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugmentationManager.SetPlayer	not needed		Links the manager to its player; ours keeps one global ability state.
+DeusEx.SkillManager.SetPlayer	not needed		Links the manager to its player; ours keeps one global ability state.
+DeusEx.NanoKeyRing.GetPlayer	not needed		Owner lookup; ours keeps one global key ring.
+DeusEx.AugmentationManager.RefreshAugDisplay	replaced	classic_hud.rs	Redraws the aug icons column; our HUD redraws it from the ability state each time it changes.
+DeusEx.AugmentationManager.ActivateAll	not needed		Only a cheat / debug command switches every aug on.
+DeusEx.Augmentation.UsingMedBot	not needed		An empty hook.
+DeusEx.Augmentation.IsAlwaysActive	replaced	imsim-core augs.rs	Augs like the light and IFF that are always on: AugDef.always_active.
+DeusEx.Skill.GetCurrentLevelString	replaced	persona.rs	The level's name on the skills screen.
+DeusEx.SkillRadioBox.InitWindow	replaced	persona.rs	The skills screen's level buttons.
+DeusEx.AugLight.PreTravel	replaced	dynlight.rs	The beam is put out on leaving a map; ours rebuilds lights per map and keeps the aug's on / off in the save.
+DeusEx.Binoculars.RefreshScopeDisplay	replaced	hud.rs	The binocular view overlay (ScopePart) while they're up.
+DeusEx.Binoculars.DeActivated.BeginState	replaced	hud.rs	Putting the binoculars down closes the overlay and the zoom.
+DeusEx.DeusExPickup.UpdateBeltText	replaced	classic_hud.rs	The stack count under a belt icon.
+DeusEx.DeusExPickup.BaseChange	replaced	destruct.rs	Losing what it rested on: a loose item falls again.
+DeusEx.FireExtinguisher.Timer	replaced	weapons.rs	The spray ends after its time (Halon cloud).
+DeusEx.Flare.Pickup.Frob	replaced	pickups.rs	Picking a flare up like any other pickup.
+DeusEx.Liquor40oz.BeginPlay	replaced	dx-level skincolor.rs	Picks the bottle's skin; skincolor reads it from the player's own package.
+DeusEx.MedKit.NoPrintMustBeUsed	not needed		An empty hook.
+DeusEx.NanoKey.BeginPlay	replaced	keys.rs	A placed key's description comes from its KeyID; keys::give takes the placed key's description.
+DeusEx.NanoKeyRing.RemoveKey	not needed		No single-player script takes one key off the ring.
+DeusEx.Skill.Use	replaced	abilities.rs	Using a skill: each system asks abilities::skill() for its value when it acts.
+DeusEx.SkillManager.IsSkilled	replaced	abilities.rs	Whether a skill is at a level: abilities::skill_level.
+DeusEx.WeaponMod.PostBeginPlay	not needed		Multiplayer set-up only.
+DeusEx.AugmentationCannister.Pickup.BeginState	not needed		Only passes on to the base class.

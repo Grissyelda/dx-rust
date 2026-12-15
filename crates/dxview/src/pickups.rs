@@ -874,6 +874,10 @@ fn hud_no_room(msg: &str, def: &imsim_core::inventory::ItemDef) -> bool {
     msg.starts_with(&imsim_core::inventory::no_room(def))
 }
 
+/// uc: DeusExPickup.HandlePickupQuery
+/// uc: AugmentationCannister.Pickup.Frob
+/// uc: AugmentationCannister.SpawnCopy
+/// uc: SkilledTool.PickupFunction
 /// False when it stays where it is (no room).
 fn take_pickup(
     inv: &mut PlayerInventory,

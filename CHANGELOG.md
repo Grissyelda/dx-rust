@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Thrown bottles (wine, liquor, 40oz) shatter into glass when they hit something hard, as in the original.
+- A lit flare that lands in water goes out.
 - Cage lights (567 placed across the game) now switch on and off when something triggers them.
 - A friend who turned on you and calms down now says so before the fight ends.
 - People no longer let a door close on them: one that swings or slides into someone turns back.

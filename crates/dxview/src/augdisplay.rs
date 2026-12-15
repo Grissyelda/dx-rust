@@ -231,6 +231,7 @@ pub fn augdisplay_system(
         }
     }
 
+    // uc: AugTarget.SetTargetingAugStatus
     // ---- the targeting aug
     let target_level = crate::abilities::aug_level("AugTarget");
     let target_on = target_level.is_some() && !busy;
@@ -595,6 +596,8 @@ pub struct HeatCam;
 #[derive(Component)]
 pub struct IrTint;
 
+/// uc: AugVision.Activate
+/// uc: AugVision.SetVisionAugStatus
 /// DrawVisionAugmentation, level 2 and up (visionLevel >= 1): the screen outside the middle box goes dark red
 /// ("IRAmp Active" over the box) and heat sources - pawns and bodies - within LevelValue (320 / 800 units; 0 at
 /// level 2 itself) are drawn over everything, walls or not (a camera of their own after the world, depth
@@ -744,6 +747,8 @@ pub struct AugText;
 /// range in feet (and "BEHIND" when it's out of view) in red, centred over the projectile the defense aug is
 /// tracking, and while it detonates a dotted red line from the screen centre that crawls toward it (Interpolate).
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
+/// uc: AugDefense.TriggerDefenseAugHUD
+/// uc: AugDefense.SetDefenseAugStatus
 pub fn aug_text_system(
     mut commands: Commands,
     time: Res<Time>,

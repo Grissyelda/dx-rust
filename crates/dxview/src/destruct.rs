@@ -100,6 +100,10 @@ pub fn burst(b: Burst) {
     }
 }
 
+/// A pickup that shatters when it hits something hard (the bottles).
+#[derive(Component)]
+pub struct Breakable;
+
 /// DeusExFragment's bounce sounds (ImpactSound or MiscSound, half the time each).
 #[derive(Component)]
 pub struct LooseSound(pub [Option<String>; 2]);
@@ -108,6 +112,9 @@ pub struct LooseSound(pub [Option<String>; 2]);
 /// Inventory.PlayLandingSound: a dropped item's LandSound when it hits the ground falling at 200+ (radius 768,
 /// TransientSoundVolume), also a LoudNoise for the AI.
 #[derive(Component)]
+/// uc: DeusExPickup.PlayLandingSound
+/// uc: DeusExAmmo.PlayLandingSound
+/// uc: DeusExPickup.Pickup.Landed
 pub struct LandSound(pub String, pub f32);
 
 /// Thrown (or dropped) by the player: with the Thrown Objects Make Noise enhancement its bounces are heard.
@@ -747,7 +754,7 @@ pub fn loose_physics(
     time: Res<Time>,
     level: Res<LevelRes>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut q: Query<(Entity, &mut Loose, &mut Transform, Option<&LooseSound>, Option<&LandSound>, Has<ThrownByPlayer>)>,
+    mut q: Query<(Entity, &mut Loose, &mut Transform, Option<&LooseSound>, Option<&LandSound>, Has<ThrownByPlayer>, Has<Breakable>)>,
     mut noises: ResMut<crate::stealth::Noises>,
     mut relight_t: Local<f32>,
 ) {
@@ -760,7 +767,7 @@ pub fn loose_physics(
     if relight_tick {
         *relight_t = 0.1;
     }
-    for (e, mut l, mut tf, lsnd, land, thrown) in &mut q {
+    for (e, mut l, mut tf, lsnd, land, thrown, breakable) in &mut q {
         if let Some(t) = l.life.as_mut() {
             *t -= dt as f32;
             if *t <= 0.0 {
@@ -794,6 +801,7 @@ pub fn loose_physics(
         {
             l.vel.z -= 950.0 * dt;
             let mut remaining = dt;
+            let mut smashed = false;
             for _ in 0..3 {
                 if remaining <= 0.0 {
                     break;
@@ -819,6 +827,23 @@ pub fn loose_physics(
                         instigator: Some(crate::ai::Target::Player),
                         kind: crate::stealth::NoiseKind::Alert,
                     });
+                }
+                // A bottle hitting anything faster than 400 shatters: a small glass break, glass pieces the size
+                // of the bottle, and it's gone.
+                // uc: DeusExPickup.BreakItSmashIt
+                // uc: DeusExPickup.HitWall
+                if breakable && l.vel.length() > 400.0 {
+                    crate::sound::play("DeusExSounds.Generic.GlassBreakSmall", l.pos, 1.0, 768.0, 1.0);
+                    burst(Burst {
+                        class: "GlassFragment".into(),
+                        pos: l.pos,
+                        count: 5,
+                        spread: 60.0,
+                        scale: ((l.extent.x + l.extent.z) / 2.0 / 10.0).clamp(0.2, 1.0) as f32,
+                        skin: None,
+                    });
+                    smashed = true;
+                    break;
                 }
                 if let Some(LandSound(snd, vol)) = land {
                     if n.z > 0.7 && l.vel.z <= -200.0 {
@@ -860,6 +885,10 @@ pub fn loose_physics(
                     l.rot[2] = 0.0;
                     break;
                 }
+            }
+            if smashed {
+                commands.entity(e).despawn();
+                continue;
             }
             if !l.resting {
                 for k in 0..3 {
@@ -1113,6 +1142,9 @@ pub fn weapon_drop_system(
                     commands.entity(ent).insert(LandSound(snd.clone(), vol));
                 }
             }
+            if flag(&d, "bBreakable") {
+                commands.entity(ent).insert(Breakable);
+            }
             commands.entity(ent).insert(PickupItem {
                 actor: None,
                 class: class.clone(),
@@ -1225,6 +1257,13 @@ pub fn flare_system(
             commands.entity(e).despawn();
             continue;
         };
+        // A flare that lands in water goes out at once.
+        // uc: Flare.Activated.ZoneChange
+        // uc: Flare.Pickup.ZoneChange
+        // uc: Flare.ExtinguishFlare
+        if crate::actors::water_at(&level.0, l.pos).is_some() {
+            g.life = 0.0;
+        }
         if g.life <= 0.0 {
             commands.entity(e).despawn();
             continue;

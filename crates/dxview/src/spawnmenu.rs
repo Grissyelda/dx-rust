@@ -398,6 +398,9 @@ pub fn spawn_menu_system(
                 }
                 if b.0 == "ALLAUGS" {
                     crate::rlach::casual("cheats");
+                    // uc: AugmentationManager.AddAllAugs
+                    // uc: AugmentationManager.SetAllAugsToMaxLevel
+                    // uc: AugmentationManager.IncreaseAllAugs
                     for aug in AUGS {
                         let _ = crate::abilities::give_aug(&mut assets.classes, aug, true);
                     }

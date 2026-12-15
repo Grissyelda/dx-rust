@@ -763,6 +763,11 @@ pub fn relight_system(
     });
 }
 
+/// uc: AugLight.SetBeamLocation
+/// uc: AugLight.SetGlowLocation
+/// uc: AugLight.Active.Tick
+/// uc: AugLight.Active.BeginState
+/// uc: AugLight.Deactivate
 /// AugLight, the flashlight augmentation JC starts with (F12 through `abilities`, which also drains its 10 energy
 /// units a minute). Two Beam lights: one 64 units short of where the view meets something (up to 1024 away), its
 /// radius growing with distance (4 + 5.12 x dist / 1024); one small glow at the player's shoulders.

@@ -273,6 +273,18 @@ pub fn apply_mods(w: &mut WeaponStats, m: &ModState) {
 /// at 0.5 (the reload mod counts down to -0.5).
 /// uc: DeusExWeapon.HasReloadMod, DeusExWeapon.HasMaxReloadMod, DeusExWeapon.HasClipMod, DeusExWeapon.HasMaxClipMod, DeusExWeapon.HasRangeMod, DeusExWeapon.HasMaxRangeMod, DeusExWeapon.HasAccuracyMod, DeusExWeapon.HasMaxAccuracyMod, DeusExWeapon.HasRecoilMod, DeusExWeapon.HasMaxRecoilMod
 /// WeaponMod.CanUpgradeWeapon + ApplyMod bookkeeping. Returns false if this mod doesn't fit or is maxed out (0.5).
+/// uc: WeaponModAccuracy.CanUpgradeWeapon
+/// uc: WeaponModClip.CanUpgradeWeapon
+/// uc: WeaponModRange.CanUpgradeWeapon
+/// uc: WeaponModRecoil.CanUpgradeWeapon
+/// uc: WeaponModReload.CanUpgradeWeapon
+/// uc: WeaponModLaser.CanUpgradeWeapon
+/// uc: WeaponModScope.CanUpgradeWeapon
+/// uc: WeaponModSilencer.CanUpgradeWeapon
+/// uc: WeaponModLaser.ApplyMod
+/// uc: WeaponModScope.ApplyMod
+/// uc: WeaponModSilencer.ApplyMod
+/// uc: WeaponMod.DestroyMod
 pub fn fit_mod(mod_class: &str, w: &WeaponStats, m: &mut ModState) -> bool {
     let ok = fit_mod_inner(mod_class, w, m);
     if ok {
@@ -3454,6 +3466,24 @@ fn track_target(h: &mut Held, cx: &WeaponCx, pawn_health: &PawnHealth) -> Option
     Some(lock_on(h, target, cx.dt))
 }
 
+/// uc: NanoKeyRing.UseIt:Begin
+/// uc: NanoKeyRing.UseIt.PutDown
+/// uc: NanoKeyRing.StopIt:Begin
+/// uc: NanoKeyRing.StopIt.PutDown
+/// uc: SkilledTool.UseIt:Begin
+/// uc: SkilledTool.UseIt.PutDown
+/// uc: SkilledTool.StopIt:Begin
+/// uc: SkilledTool.StopIt.PutDown
+/// uc: SkilledTool.DownItem:Begin
+/// uc: SkilledTool.DownItem.PutDown
+/// uc: SkilledTool.Idle:Begin
+/// uc: SkilledTool.Idle:DontPlaySelect
+/// uc: SkilledTool.Idle.Timer
+/// uc: SkilledTool.PlayUseAnim
+/// uc: SkilledTool.StopUseAnim
+/// uc: SkilledTool.PlayIdleAnim
+/// uc: SkilledTool.BringUp
+/// uc: SkilledTool.PutDown
 /// Tool animations: NanoKeyRing.UseIt (UseBegin -> UseEnd -> idle) and SkilledTool UseBegin / UseLoop / UseEnd
 /// while picking or hacking, with the tool's use loop sound.
 fn tool_anims(h: &mut Held, picking: &crate::movers::Picking, hacking: &crate::devices::Hacking) {
@@ -4148,6 +4178,11 @@ fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<&mut Muzzle
         );
     }
     if !h.stats.hand_to_hand {
+        // uc: Ammo10mm.UseAmmo
+        // uc: Ammo762mm.UseAmmo
+        // uc: Ammo3006.UseAmmo
+        // uc: AmmoShell.UseAmmo
+        // uc: AmmoSabot.UseAmmo
         if let Some(class) = crate::destruct::shell_for(
             h.stats.ammo_class.as_deref(),
             h.stats.silenced || h.stats.noise_level < 0.1,
@@ -4932,6 +4967,7 @@ fn weapons_can_fire(w: &WeaponStats) -> bool {
     w.class != "POVCorpse" && !w.item
 }
 
+/// uc: MedKit.GetHealAmount
 /// MedKit.healAmount (30) - kept simple: the medkit is the only pickup with a class-specific amount.
 
 #[cfg(test)]

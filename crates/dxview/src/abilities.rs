@@ -191,6 +191,9 @@ fn base_name(classes: &mut unreal_pkg::classes::ClassDb, class: &str, kind: &str
 
 /// Build the player's skills and augs from SkillManager.skillClasses / AugmentationManager.augClasses, give the
 /// default augs (Light, IFF, Infolink) and the player's starting skill points.
+/// uc: AugmentationManager.ResetAugmentations
+/// uc: SkillManager.ResetSkills
+/// uc: SkillManager.AddSkill
 pub fn build(classes: &mut unreal_pkg::classes::ClassDb) -> Abilities {
     // The Nameless Mod's Trestkon has his own managers: tnmSkillManager (a Fists skill, its own pistol / demolition /
     // medicine skills, no swimming) and tnmaugmentationmanager (its augmentations, slots and default three).
@@ -373,6 +376,7 @@ pub fn give_aug(
     })
 }
 
+/// uc: AugmentationManager.ActivateAugByKey
 /// Keys F3..F12 (ActivateAugmentation 0..9).
 pub const AUG_KEYS: [KeyCode; 10] = [
     KeyCode::F3,

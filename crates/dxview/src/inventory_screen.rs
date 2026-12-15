@@ -476,6 +476,15 @@ fn mod_fits(mod_class: &str, w: &WeaponStats, m: Option<&ModState>) -> bool {
 }
 
 /// The info panel for a selected item (Inventory.UpdateInfo and its overrides).
+/// uc: DeusExPickup.UpdateInfo
+/// uc: DeusExAmmo.UpdateInfo
+/// uc: ChargedPickup.UpdateInfo
+/// uc: MedKit.UpdateInfo
+/// uc: BioelectricCell.UpdateInfo
+/// uc: WeaponMod.UpdateInfo
+/// uc: AugmentationCannister.UpdateInfo
+/// uc: AugmentationUpgradeCannister.UpdateInfo
+/// uc: Skill.UpdateInfo
 fn item_info(key: &str, view: &View, assets: &mut RuntimeAssets) -> (String, Vec<Row>) {
     let class = class_of(key);
     let d = assets.classes.defaults(class);
