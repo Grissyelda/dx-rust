@@ -807,6 +807,8 @@ pub struct Npc {
     pub tick_visible: bool,
     /// Game time this pawn was last on screen (LastRenderTime), checked every 0.2 s.
     pub last_rendered: f32,
+    /// Seconds left before a newly placed pawn first follows its orders (0 once it has started).
+    pub start_in: f32,
     pub render_check: f32,
     pub fov_cos: f64,
     /// Pawn.AspectRatio (horizontal / vertical): the vertical field of view is AIHorizontalFov / AspectRatio
@@ -1340,6 +1342,7 @@ impl Npc {
             sight_radius: fv(p, "SightRadius", 2500.0) as f64,
             tick_visible: !matches!(find(p, "bTickVisibleOnly"), Some(Value::Bool(false))),
             last_rendered: -1.0e9,
+            start_in: 0.0,
             render_check: 0.0,
             fov_cos: (fv(p, "AIHorizontalFov", 160.0) as f64 / 2.0)
                 .to_radians()
@@ -6009,7 +6012,15 @@ fn act_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, con_look: Option<
                         .trace(my_eye, player_center, DVec3::ZERO)
                         .fraction
                         >= 1.0;
-                if npc.meal.is_some() {
+                // uc: ScriptedPawn.StartUp.Tick
+                // Spec (our words): still starting up, the pawn stands where it was placed; being seen on screen
+                // within the last second starts it at once.
+                if npc.start_in > 0.0 && cx.now - npc.last_rendered <= 1.0 {
+                    npc.start_in = 0.0;
+                }
+                if npc.start_in > 0.0 {
+                    npc.start_in -= dt;
+                } else if npc.meal.is_some() {
                     wish = eat_step(npc, an, lvl, &me, cx.blood, dt);
                 } else {
                     let (w, run) = do_orders(lvl, npc, me.center, dt, player_center, sees);
@@ -6827,6 +6838,10 @@ fn idle_anim(npc: &mut Npc, an: &mut Animated, level: &LevelRes, two: bool, dt: 
 fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut RuntimeAssets, blockers: &mut Blockers) {
     if !npc.inited {
         npc.inited = true;
+        // uc: ScriptedPawn.StartUp:Begin
+        // Spec (our words): a pawn coming into the level holds still for a random 0.2 to 1.2 s before it first
+        // follows its orders (traced: patrols on Liberty Island set off about 1.5 s after the map loads).
+        npc.start_in = 0.2 + npc.rand();
         let a = &lvl.actors[npc.actor];
         npc.nightmare = crate::tnmmode::difficulty().is_some_and(|d| d.nightmare) && crate::classtree::is_a(&a.class, "TNMPawn");
         npc.no_two_handed = crate::classtree::is_a(&a.class, "AnnaNavarre") || crate::classtree::is_a(&a.class, "MJ12Commando");

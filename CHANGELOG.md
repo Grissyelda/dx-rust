@@ -8,6 +8,8 @@
   - Crouching now lowers you by the same amount as the original, and the view settles at the same height.
   - Jumping into a wall no longer carries you up and over it: gravity keeps pulling at its full rate while you
     slide along the wall.
+  - People and robots placed in a level now wait a moment (0.2 to 1.2 seconds) before they start their patrols and
+    other orders, as in the original. One you can already see starts at once.
 - A decoration resting on a desk or floor no longer sinks a little each time a save is loaded.
 - Thrown bottles (wine, liquor, 40oz) shatter into glass when they hit something hard, as in the original.
 - A lit flare that lands in water goes out.
