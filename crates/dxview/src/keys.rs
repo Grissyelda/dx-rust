@@ -13,11 +13,13 @@ static RING: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 /// Keys pawns carry: (pawn tag, KeyID, Description).
 static CARRIED: Mutex<Vec<(String, String, String)>> = Mutex::new(Vec::new());
 
+/// uc: NanoKeyRing.HasKey
 pub fn has(id: &str) -> bool {
     RING.lock().is_ok_and(|r| r.iter().any(|(k, _)| k.eq_ignore_ascii_case(id)))
 }
 
 /// The keys on the ring (for the inventory screen).
+/// uc: NanoKeyRing.GetKeyCount
 pub fn list() -> Vec<(String, String)> {
     RING.lock().map(|r| r.clone()).unwrap_or_default()
 }
@@ -38,6 +40,8 @@ pub fn restore(ring: &[(String, String)], carried: &[(String, String, String)]) 
 }
 
 /// KeyRing.GiveKey + DeusExPlayer.PickupNanoKey: the "%s added to Nano Key Ring" message.
+/// uc: NanoKeyRing.GiveKey
+/// uc: NanoKey.HandlePickupQuery
 pub fn give(id: &str, desc: &str) -> String {
     if let Ok(mut r) = RING.lock() {
         if !r.iter().any(|(k, _)| k.eq_ignore_ascii_case(id)) {
@@ -95,6 +99,7 @@ pub fn drop_world(id: &str, desc: &str, at: glam::DVec3) {
 }
 
 /// A new map is going in (loader.rs): this module's state of the map being left.
+/// uc: NanoKeyRing.RemoveAllKeys
 pub fn reset_level() {
     if let Ok(mut v) = RING.lock() {
         v.clear();

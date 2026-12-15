@@ -27,6 +27,7 @@ pub struct ActiveCharged(pub Vec<Charged>);
 /// Extra charge to take off an active pickup (GMDX Blast Padding: the armour pays for the blast it soaks up).
 static DRAIN: std::sync::Mutex<Vec<(String, f32)>> = std::sync::Mutex::new(Vec::new());
 
+/// uc: ChargedPickup.CalcChargeDrain
 pub fn drain(class: &str, amount: f32) {
     if let Ok(mut d) = DRAIN.lock() {
         d.push((class.to_string(), amount));
@@ -150,6 +151,18 @@ pub fn spawn_goggles(
 }
 
 #[allow(clippy::too_many_arguments)]
+/// uc: ChargedPickup.ChargedPickupBegin
+/// uc: ChargedPickup.ChargedPickupEnd
+/// uc: ChargedPickup.ChargedPickupUpdate
+/// uc: ChargedPickup.UsedUp
+/// uc: ChargedPickup.GetCurrentCharge
+/// uc: ChargedPickup.IsActive
+/// uc: ChargedPickup.Activated.Timer
+/// uc: ChargedPickup.Activated.BeginState
+/// uc: ChargedPickup.Activated.EndState
+/// uc: ChargedPickup.Activated.Activate
+/// uc: TechGoggles.ChargedPickupBegin
+/// uc: TechGoggles.ChargedPickupEnd
 pub fn charged_system(
     time: Res<Time>,
     mut active: ResMut<ActiveCharged>,
