@@ -62,3 +62,111 @@ at 2.2 strafe -1
 at 3.2 view 32768 0
 at 4.2 strafe 0
 at 5 end
+
+# Every NPC, mover and flag on each main map for 10 s with the player standing still: start-up, patrols, seats,
+# idle animations and anything that moves on its own (subsystems 1, 3, 4).
+
+scenario idle_00_training 00_Training
+at 10 end
+
+scenario idle_00_trainingcombat 00_TrainingCombat
+at 10 end
+
+scenario idle_00_trainingfinal 00_TrainingFinal
+at 10 end
+
+scenario idle_01_nyc_unatcohq 01_NYC_UNATCOHQ
+at 10 end
+
+scenario idle_02_nyc_batterypark 02_NYC_BatteryPark
+at 10 end
+
+scenario idle_02_nyc_street 02_NYC_Street
+at 10 end
+
+scenario idle_02_nyc_warehouse 02_NYC_Warehouse
+at 10 end
+
+scenario idle_02_nyc_bar 02_NYC_Bar
+at 10 end
+
+scenario idle_02_nyc_hotel 02_NYC_Hotel
+at 10 end
+
+scenario idle_02_nyc_underground 02_NYC_Underground
+at 10 end
+
+scenario idle_02_nyc_freeclinic 02_NYC_FreeClinic
+at 10 end
+
+scenario idle_02_nyc_smug 02_NYC_Smug
+at 10 end
+
+scenario idle_03_nyc_airfield 03_NYC_Airfield
+at 10 end
+
+scenario idle_03_nyc_airfieldhelibase 03_NYC_AirfieldHeliBase
+at 10 end
+
+scenario idle_03_nyc_brooklynbridgestation 03_NYC_BrooklynBridgeStation
+at 10 end
+
+scenario idle_03_nyc_molepeople 03_NYC_MolePeople
+at 10 end
+
+scenario idle_03_nyc_hangar 03_NYC_Hangar
+at 10 end
+
+scenario idle_04_nyc_nsfhq 04_NYC_NSFHQ
+at 10 end
+
+scenario idle_04_nyc_street 04_NYC_Street
+at 10 end
+
+scenario idle_05_nyc_unatcomj12lab 05_NYC_UNATCOMJ12lab
+at 10 end
+
+scenario idle_06_hongkong_helibase 06_HongKong_Helibase
+at 10 end
+
+scenario idle_06_hongkong_tongbase 06_HongKong_TongBase
+at 10 end
+
+scenario idle_06_hongkong_wanchai_market 06_HongKong_WanChai_Market
+at 10 end
+
+scenario idle_06_hongkong_versalife 06_HongKong_VersaLife
+at 10 end
+
+scenario idle_06_hongkong_mj12lab 06_HongKong_MJ12lab
+at 10 end
+
+scenario idle_08_nyc_street 08_NYC_Street
+at 10 end
+
+scenario idle_09_nyc_dockyard 09_NYC_Dockyard
+at 10 end
+
+scenario idle_09_nyc_ship 09_NYC_Ship
+at 10 end
+
+scenario idle_10_paris_catacombs 10_Paris_Catacombs
+at 10 end
+
+scenario idle_10_paris_chateau 10_Paris_Chateau
+at 10 end
+
+scenario idle_11_paris_cathedral 11_Paris_Cathedral
+at 10 end
+
+scenario idle_12_vandenberg_cmd 12_Vandenberg_Cmd
+at 10 end
+
+scenario idle_14_oceanlab_lab 14_OceanLab_Lab
+at 10 end
+
+scenario idle_15_area51_bunker 15_Area51_Bunker
+at 10 end
+
+scenario idle_15_area51_entrance 15_Area51_Entrance
+at 10 end
