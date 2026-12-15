@@ -285,6 +285,7 @@ pub fn build(classes: &mut unreal_pkg::classes::ClassDb) -> Abilities {
         });
     }
     let mut augs = Augs::new(aug_defs, locs);
+    // uc: AugmentationManager.AddDefaultAugmentations
     for idx in 0..3 {
         if let Some(Value::Path(p)) = at(&am, "defaultAugs", idx) {
             augs.give(&base_name(classes, &class_name(p), "Aug"), false);
@@ -413,6 +414,8 @@ fn announce(
     if !snd.is_empty() {
         crate::sound::play_player(snd, 1.0, 0.0);
     }
+    // uc: AugCloak.Active:Begin
+    // uc: AugCloak.Deactivate
     // AugCloak plays CloakUp / CloakDown on top.
     if a.def.class == "AugCloak" {
         crate::sound::play_player(
@@ -535,6 +538,9 @@ pub fn abilities_system(
         }
     }
 
+    // uc: AugHealing.Active:Begin
+    // uc: AugHealing.Active:Loop
+    // uc: AugHealing.Deactivate
     // AugHealing: every second heal LevelValue (HealPlayer), off once at full health; a blue ClientFlash.
     if let Some(v) = ab.augs.level_value("AugHealing") {
         ticks.heal += dt;
@@ -552,6 +558,9 @@ pub fn abilities_system(
         ticks.heal = 0.0;
     }
 
+    // uc: AugHeartLung.Active:Begin
+    // uc: AugHeartLung.Active:Loop
+    // uc: AugHeartLung.Deactivate
     // AugHeartLung: BoostAugs every second while on; off takes the boost back and switches everything off.
     let heart = ab.augs.index("AugHeartLung");
     if let Some(h) = heart {
@@ -575,6 +584,7 @@ pub fn abilities_system(
     }
     // AugMuscle off: a crate too heavy to lift without it is dropped (carry.rs checks every frame).
 
+    // uc: AugDrone.Active:Begin
     // AugDrone: Active builds the drone (unless the last one is still being reconstructed); off ends it.
     let drone_i = ab.augs.index("AugDrone");
     for t in toggles.iter_mut() {
@@ -681,6 +691,11 @@ pub fn aug_defense_system(
 ) {
     let _prof = crate::prof::scope("abilities::aug_defense_system");
     let tr = crate::optfixes::fixes();
+    // uc: AugDefense.Active.Timer
+    // uc: AugDefense.Active:Begin
+    // uc: AugDefense.FindNearestProjectile
+    // uc: AugDefense.Tick
+    // uc: AugDefense.Deactivate
     let Some(range) = aug("AugDefense") else {
         *t = (0.0, 0.0);
         set_defense_target(None);

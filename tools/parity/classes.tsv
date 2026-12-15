@@ -828,3 +828,37 @@ DeusEx.SkillWeaponHeavy.PreBeginPlay	not needed		Sets multiplayer numbers only (
 DeusEx.SkillWeaponLowTech.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
 DeusEx.SkillWeaponRifle.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
 DeusEx.SkilledTool.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugAqualung.Deactivate	replaced	abilities.rs	Switching off: breath time back to normal (swim.rs reads the aug only while it is on).
+DeusEx.AugAqualung.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugBallistic.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugBallistic.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugCloak.GetEnergyRate	replaced	imsim-core augs.rs	Energy use (scaled by level for this aug); Aug::energy_rate.
+DeusEx.AugCombat.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugCombat.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugDatalink.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugDatalink.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugEMP.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugEMP.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugEnviro.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugEnviro.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugIFF.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugIFF.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugLight.Deactivate	replaced	abilities.rs	Switching off: the beam and glow removed (dynlight reads the aug only while it is on).
+DeusEx.AugLight.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugMuscle.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugPower.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugPower.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugRadarTrans.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugRadarTrans.GetEnergyRate	replaced	imsim-core augs.rs	Energy use (scaled by level for this aug); Aug::energy_rate.
+DeusEx.AugRadarTrans.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugShield.Deactivate	replaced	abilities.rs	Switching off: only the shared switch-off (its sound, energy use stops).
+DeusEx.AugShield.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugSpeed.Deactivate	replaced	abilities.rs	Switching off: run speed and jump back to normal (ours reads the aug only while it is on).
+DeusEx.AugSpeed.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugStealth.Deactivate	replaced	abilities.rs	Switching off: footsteps loud again (stealth.rs reads the aug only while it is on).
+DeusEx.AugStealth.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugTarget.Deactivate	replaced	abilities.rs	Switching off: the targeting window closed (augdisplay reads the aug only while it is on).
+DeusEx.AugTarget.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.AugVision.Deactivate	replaced	abilities.rs	Switching off: the vision mode switched off (augdisplay reads the aug only while it is on).
+DeusEx.AugVision.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
+DeusEx.Augmentation.Active:Begin	replaced	abilities.rs	Turning the aug on (its sound and loop); our toggle plays them and the aug's own system reads it while active.
