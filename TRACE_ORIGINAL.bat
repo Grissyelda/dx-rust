@@ -25,10 +25,11 @@ exit /b 0
 :run
 echo Tracing %1 on %2 ...
 if exist "%DXGAME%\System\DXTrace.log" del "%DXGAME%\System\DXTrace.log"
-rem The launcher may not pass a map URL through, so the start map goes into the game's own ini as well: [URL]
-rem LocalMap = the scenario URL, Class = the trace player. The ini is copied first and put back at the end.
+rem The game boots into its title map whatever the command line says, so for the run the game's own ini makes
+rem DXTrace.TraceGame the default game and gives it the scenario URL ([DXTrace.TraceGame] PendingURL); TraceGame
+rem then opens that URL from the title map. The ini is copied first and put back at the end.
 if not exist "%DXGAME%\System\DeusEx.ini.tracebak" copy /y "%DXGAME%\System\DeusEx.ini" "%DXGAME%\System\DeusEx.ini.tracebak" >nul
-powershell -NoProfile -Command "$p='%DXGAME%\System\DeusEx.ini'; $u='%2.dx?Game=DXTrace.TraceGame?Scenario=%1'; $s=$false; $o=foreach($l in Get-Content -LiteralPath $p){ if($l -match '^\['){ $s=($l -eq '[URL]') }; if($s -and $l -match '^LocalMap='){ 'LocalMap='+$u } elseif($s -and $l -match '^Class='){ 'Class=DXTrace.TracePlayer' } else { $l } }; Set-Content -LiteralPath $p -Value $o"
+powershell -NoProfile -Command "$p='%DXGAME%\System\DeusEx.ini'; $u='%2.dx?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=%1'; $sec=''; $o=New-Object System.Collections.Generic.List[string]; foreach($l in Get-Content -LiteralPath '%DXGAME%\System\DeusEx.ini.tracebak'){ if($l -match '^\[(.*)\]'){ $sec=$matches[1] }; if($sec -eq 'DXTrace.TraceGame'){ continue }; if($sec -eq 'Engine.Engine' -and $l -match '^DefaultGame='){ $o.Add('DefaultGame=DXTrace.TraceGame') } else { $o.Add($l) } }; $o.Add(''); $o.Add('[DXTrace.TraceGame]'); $o.Add('PendingURL='+$u); Set-Content -LiteralPath $p -Value $o"
 rem -localdata keeps the launcher on the game's own System\DeusEx.ini (vanilla package paths, no mod folders);
 rem LOG= names the log so it can't be confused with a normal session's.
 start "" /wait "%DXGAME%\System\DeusEx.exe" "%2.dx?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=%1" -skipdialog -localdata LOG=DXTrace.log
