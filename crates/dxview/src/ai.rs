@@ -6917,7 +6917,11 @@ fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut
             npc.weapon = Some(w);
             npc.switch_to_best_weapon(None);
         }
-        if npc.orders == Orders::Sitting {
+        // uc: ScriptedPawn.Sitting:Begin
+        // Spec (our words): a pawn ordered to sit starts where the map placed it and walks over to its seat like any
+        // other trip, sitting down on arrival (traced: Liberty Island's seated pawns walk ~130 units to their
+        // chairs once their start-up wait is over). orders_back_to_seat does the walk and sets `reseat`.
+        if env_on!("DXVIEW_SEAT_AT_START") && npc.orders == Orders::Sitting {
             sit_down(lvl, npc, deco, &a.props);
             if npc.sitting {
                 blockers.list[npc.blocker].height = npc.params.height;

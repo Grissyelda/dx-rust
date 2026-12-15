@@ -104,16 +104,17 @@ def compare(orig, ours, key, pos_tol, vel_tol):
     return worst_p, worst_v, first
 
 
-def best_shift(orig, ours, span=0.5, step=0.01):
-    """The time shift for our trace (within +-span) that makes the player's path closest to the original's."""
-    if "player" not in orig or "player" not in ours:
+def best_shift(orig, ours, span=0.5, step=0.01, key="player"):
+    """The time shift for our trace (within +-span) that makes one track's path (the player's by default) closest to
+    the original's."""
+    if key not in orig or key not in ours:
         return 0.0
-    o = orig["player"]
+    o = orig[key]
     best, best_err = 0.0, None
     n = int(span / step)
     for k in range(-n, n + 1):
         d = k * step
-        u = [(t + d, f) for t, f in ours["player"]]
+        u = [(t + d, f) for t, f in ours[key]]
         err, cnt = 0.0, 0
         for t, f in o:
             pa, pb = vec(f, 0), at(u, t, 0)
@@ -133,6 +134,11 @@ def main():
     ap.add_argument("--vel", type=float, default=40.0, help="velocity tolerance, units/s")
     ap.add_argument("--report")
     ap.add_argument("--no-align", action="store_true", help="don't shift our times to line up the player's path")
+    ap.add_argument("--pawn-span", type=float, default=2.0,
+                    help="each NPC is also lined up on its own within this many seconds (a pawn waits a random 0.2 to "
+                         "1.2 s before it first follows its orders, so the two games' pawns set off at different "
+                         "moments, and the two clocks start from different events: the original 1 s into the level, counting "
+                         "its slow first frame, ours 1 s after the loading screen); 0 turns it off")
     a = ap.parse_args()
     orig, oflags, ometa = load(a.original)
     ours, uflags, umeta = load(a.ours)
@@ -149,13 +155,20 @@ def main():
     out.append("|---|---|---|---|---|---|")
     keys = sorted(set(orig) & set(ours), key=lambda k: (k != "player", k))
     for k in keys:
+        name = k
+        if k.startswith("pawn") and a.pawn_span > 0:
+            d = best_shift(orig, ours, span=a.pawn_span, step=0.02, key=k)
+            if d:
+                ours = dict(ours)
+                ours[k] = [(t + d, f) for t, f in ours[k]]
+                name = f"{k} ({d:+.2f} s)"
         wp, wv, first = compare(orig, ours, k, a.pos, a.vel)
         if first:
             bad += 1
             t, dp, dv, f, mine = first
-            out.append(f"| {k} | {wp:.1f} | {wv:.1f} | {t:.2f} s ({dp:.1f} / {dv:.1f}) | {' '.join(f[:9])} | {' '.join(mine[:9])} |")
+            out.append(f"| {name} | {wp:.1f} | {wv:.1f} | {t:.2f} s ({dp:.1f} / {dv:.1f}) | {' '.join(f[:9])} | {' '.join(mine[:9])} |")
         else:
-            out.append(f"| {k} | {wp:.1f} | {wv:.1f} | - | | |")
+            out.append(f"| {name} | {wp:.1f} | {wv:.1f} | - | | |")
     only_o = sorted(k for k in orig if k not in ours and not k.startswith("mover"))
     only_u = sorted(k for k in ours if k not in orig and not k.startswith("mover"))
     if only_o:
