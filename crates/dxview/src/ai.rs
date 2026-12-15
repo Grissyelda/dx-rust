@@ -5652,6 +5652,7 @@ fn react_projectiles(npc: &mut Npc, cx: &ReactCx, danger: &[(DVec3, f64, Option<
     // uc: ScriptedPawn.AvoidingProjectiles:Watch
     // uc: ScriptedPawn.AvoidingProjectiles:Done
     // uc: ScriptedPawn.IsLocationDangerous
+    // uc: ScriptedPawn.AddProjectileToList
     if npc.avoiding > 0.0 {
         npc.avoid_check -= cx.dt;
         if npc.avoid_check > 0.0 {
