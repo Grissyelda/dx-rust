@@ -2917,6 +2917,7 @@ fn spawn_gun(
     commands.entity(root).insert((
         MeshActorRef(mi),
         Deco {
+            rest_z: None,
             body: Body {
                 location: gun_pos,
                 velocity: DVec3::ZERO,

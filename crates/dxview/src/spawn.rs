@@ -284,6 +284,7 @@ pub fn spawn_system(
                 thrown_body: false,
                 push_snd: 0.0,
                 falls: true,
+                rest_z: None,
             },
         ));
         if pawn {

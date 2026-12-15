@@ -1217,6 +1217,7 @@ fn restore_level_part(world: &mut World, s: &SaveGame, l: &LevelSave) {
                 // Only what falls (PHYS_Falling decorations) settles again; a swivelling camera stays put.
                 if d.falls {
                     d.body.physics = imsim_core::body::BodyPhysics::Falling;
+                    d.rest_z = Some(p[2]);
                 }
                 d.rotation = *r;
                 d.spun = true;

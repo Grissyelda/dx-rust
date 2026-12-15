@@ -477,6 +477,9 @@ pub struct Deco {
     pub push_snd: f32,
     /// Starts in PHYS_Falling (settles under gravity when restored from a save).
     pub falls: bool,
+    /// Restored from a save at rest here: its first landing puts it back at exactly this height (the settle
+    /// step after a load would otherwise sink it a fraction of a unit each save / load).
+    pub rest_z: Option<f64>,
 }
 
 /// A PF_Environment mesh part: Unreal maps its texture from the surface normal as seen from the camera (a sphere
@@ -736,6 +739,7 @@ pub fn spawn_mesh_actors(
                 thrown_body: false,
                 push_snd: 0.0,
                 falls: physics == 2 || is_pawn,
+                rest_z: None,
             });
         }
     }
@@ -922,6 +926,11 @@ pub fn deco_physics(
             if let Some(vz) = d.body.landed_vz {
                 landed = Some(vz);
                 landed_flat = before.truncate();
+                if let Some(z) = d.rest_z.take() {
+                    if (0.0..0.5).contains(&(z - d.body.location.z)) {
+                        d.body.location.z = z;
+                    }
+                }
             }
         }
         // ZoneChange: buoyant things in water start floating; out of it they stop.

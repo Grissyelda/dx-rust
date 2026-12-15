@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A decoration resting on a desk or floor no longer sinks a little each time a save is loaded.
 - Thrown bottles (wine, liquor, 40oz) shatter into glass when they hit something hard, as in the original.
 - A lit flare that lands in water goes out.
 - Cage lights (567 placed across the game) now switch on and off when something triggers them.
