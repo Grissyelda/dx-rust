@@ -773,3 +773,9 @@ DeusEx.ScriptedPawn.FirstPersonConversation.EndState	replaced	consys.rs	First-pe
 DeusEx.ScriptedPawn.FirstPersonConversation:Begin	replaced	consys.rs	Holding still and facing the player while it speaks.
 DeusEx.ScriptedPawn.FirstPersonConversation.LoopHeadConvoAnim	replaced	actors.rs	Speaking animation (lip sync and gestures).
 DeusEx.CleanerBot.Wandering:GoHome	replaced	ai.rs	The start of a cleaning leg (walking pose, wait to be on the floor); orders_cleaner_wander starts its legs the same way. Nothing jumps here.
+DeusEx.LaserTrigger.Touch	not needed		Lasers aren't set off by touch; it only passes on to the base class.
+DeusEx.BeamTrigger.Touch	not needed		Beams aren't set off by touch; it only passes on to the base class.
+DeusEx.SenseTrigger.Touch	not needed		No map places a SenseTrigger.
+DeusEx.Mission00.PreTravel	not needed		Only passes on to MissionScript.PreTravel (ours: pre_travel_current).
+DeusEx.Mission01.PreTravel	not needed		Only passes on to MissionScript.PreTravel (ours: pre_travel_current).
+DeusEx.Mission11.FirstFrame	not needed		Only passes on to MissionScript.FirstFrame.

@@ -537,6 +537,20 @@ fn set_flag(flags: &mut imsim_core::flags::FlagBase, name: &str, v: bool, expira
 }
 
 /// A touch by the player (`by_player`) or a pawn of a class.
+/// Each trigger class's touch rule (relevance first, then its own action).
+// uc: AllianceTrigger.Touch
+// uc: ConversationTrigger.Touch
+// uc: DataLinkTrigger.Touch
+// uc: FadeViewTrigger.Touch
+// uc: FlagTrigger.Touch
+// uc: GoalCompleteTrigger.Touch
+// uc: OrdersTrigger.Touch
+// uc: ShakeTrigger.Touch
+// uc: SkillAwardTrigger.Touch
+// uc: UnTrigger.Touch
+// uc: DataLinkTrigger.EvaluateFlag
+// uc: AllianceTrigger.SetAlliances
+// uc: OrdersTrigger.StartPatrolling
 fn touch(
     t: &mut Trig,
     by_player: bool,
@@ -718,6 +732,9 @@ fn start_fade(t: &mut Trig) {
     }
 }
 
+/// Leaving a trigger: bWhileStandingOnly flags reset, DataLinkTrigger's own untouch.
+// uc: FlagTrigger.UnTouch
+// uc: DataLinkTrigger.UnTouch
 fn untouch(t: &mut Trig, by_player: bool, flags: &mut imsim_core::flags::FlagBase, out: &mut Out) {
     match t.kind.clone() {
         Kind::DataLink { .. } => {
@@ -796,6 +813,19 @@ fn relevant(t: &Trig, by_player: bool) -> bool {
 }
 
 /// Being triggered by an event (the class's Trigger function).
+/// Each trigger class answering an event (Trigger / UnTrigger).
+// uc: AllianceTrigger.Trigger
+// uc: ConversationTrigger.Trigger
+// uc: DataLinkTrigger.Trigger
+// uc: FadeViewTrigger.Trigger
+// uc: FlagTrigger.Trigger
+// uc: GoalCompleteTrigger.Trigger
+// uc: OrdersTrigger.Trigger
+// uc: ShakeTrigger.Trigger
+// uc: SkillAwardTrigger.Trigger
+// uc: UnTrigger.Trigger
+// uc: FlagTrigger.UnTrigger
+// uc: LogicTrigger.Trigger
 fn triggered(
     t: &mut Trig,
     on: bool,
@@ -1109,6 +1139,7 @@ pub fn trigger_system(
             touch(t, true, fl, now, &mut out);
         }
     }
+    // uc: DataLinkTrigger.DatalinkFinished
     // Infolinks that finished: DatalinkFinished -> Trigger.Touch (fires Event, collision off).
     for a in crate::consys::take_finished_triggers() {
         if let Some(t) = tr.list.iter_mut().find(|t| t.actor == a) {

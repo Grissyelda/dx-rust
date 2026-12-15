@@ -105,6 +105,8 @@ pub fn mission_system(
             })
             .unwrap_or(0);
         st.terrorists = lvl.actors.iter().filter(|a| a.class == "Terrorist").count();
+        // uc: MissionScript.InitStateMachine
+        // uc: MissionScript.PostPostBeginPlay
         // InitStateMachine: flags set from now on expire in the next mission unless told otherwise.
         fl.set_default_expiration(st.mission + 1);
         crate::classtree::register_level(&mut assets.classes, lvl);
@@ -170,6 +172,7 @@ pub fn mission_system(
     if !st.has_script {
         return;
     }
+    // uc: MissionScript.Timer
     // MissionScript runs on a timer (checkTime 1 s); InitStateMachine + FirstFrame on its first tick, once the
     // player's carried state (goals, history) is in place.
     st.timer += time.delta_secs();
@@ -372,6 +375,8 @@ fn lddp_first_frame(map: &str, fl: &imsim_core::flags::FlagBase) {
     }
 }
 
+// uc: MissionScript.FirstFrame
+// uc: Mission01.FirstFrame
 fn first_frame(lvl: &dx_level::Level, map: &str, fl: &mut imsim_core::flags::FlagBase) {
     match map {
         "00_TRAINING" | "00_TRAININGCOMBAT" | "00_TRAININGFINAL" => {
@@ -425,6 +430,7 @@ fn mission00_timer(
             .count()
     };
     if map == "00_TRAINING" || map == "00_TRAININGCOMBAT" {
+        // uc: Mission00.RemoveAllInventory
         // Delete the player's inventory in case he tries to keep it (RemoveAllInventory: every displayable
         // item and all ammo).
         if fl.get_bool("MunitionsTrooperReady") && (!inv.0.items.is_empty() || !inv.0.ammo.is_empty()) {

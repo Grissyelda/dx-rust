@@ -307,6 +307,9 @@ pub fn logic_system(
                     }
                 }
             }
+            // uc: SequenceTrigger.Trigger
+            // uc: SequenceTrigger.Touch
+            // uc: SequenceTrigger.CheckMovers
             Kind::Sequence { seq, collide, touching } => {
                 let touched = *collide && inside && !*touching;
                 *touching = *collide && inside;
@@ -314,6 +317,9 @@ pub fn logic_system(
                     seq_movers(lvl, &mut movers, &l.event, *seq);
                 }
             }
+            // uc: DamageTrigger.Timer
+            // uc: DamageTrigger.UnTouch
+            // uc: DamageTrigger.UnTrigger
             Kind::Damage { amount, interval, constant, damage_type, on, active, state, player_type, touching, damagee, timer } => {
                 // DamageTrigger.Touch: nothing while off or not relevant; else damagee = the toucher and the timer
                 // runs at damageInterval (looping with bConstantDamage).

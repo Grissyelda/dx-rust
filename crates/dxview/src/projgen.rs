@@ -313,6 +313,7 @@ pub fn projgen_system(
                         wait: 0.0,
                     });
                 }
+                // uc: AmbientSoundTriggered.PostBeginPlay
                 "AmbientSoundTriggered" => {
                     let active = bl(p, "bActive", true);
                     if !active {
@@ -362,6 +363,8 @@ pub fn projgen_system(
             g.time = 0.0;
             println!("PROJGEN {} {}", g.tag, if g.spewing { "on" } else { "off" });
         }
+        // uc: AmbientSoundTriggered.Trigger
+        // uc: AmbientSoundTriggered.UnTrigger
         for (ai, tag, active, once, hit) in st.amb.iter_mut() {
             if tag.is_empty() || !tag.eq_ignore_ascii_case(name) || (*once && *hit) {
                 continue;

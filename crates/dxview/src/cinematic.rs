@@ -122,6 +122,7 @@ pub fn fov() -> Option<f32> {
 }
 
 pub fn reset_level() {
+    // uc: MissionIntro.PreTravel
     // MissionIntro.PreTravel: the sound volume back.
     crate::sound::set_instant_sound_volume(None);
     ACTIVE.store(false, Ordering::Relaxed);
@@ -658,6 +659,8 @@ pub fn cinematic_system(
         }
     }
     let evs: Vec<String> = EXIT_EVENTS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+    // uc: InterpolateTrigger.Trigger
+    // uc: InterpolateTrigger.Touch
     // ---- InterpolateTrigger.SendActorOnPath: actors tagged with its Event ride the path named by their own Event
     {
         let pl = player.body.location;
@@ -774,6 +777,7 @@ pub fn cinematic_system(
             load_map(&level.0, &x, &mut player);
         }
     }
+    // uc: MapExit.PlayTransitionPath
     // ---- riding the camera path to the next map
     {
         let mut tg = TRANSIT.lock().unwrap_or_else(|e| e.into_inner());
@@ -806,6 +810,9 @@ pub fn cinematic_system(
     let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let Some(c) = g.as_mut() else { return };
 
+    // uc: MissionIntro.FirstFrame
+    // uc: MissionIntro.Timer
+    // uc: MissionIntro.InitStateMachine
     // MissionIntro: FirstFrame starts the Intro conversation (forced); Timer sends the player on once it's played.
     if c.intro {
         if !c.intro_started

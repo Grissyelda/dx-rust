@@ -364,6 +364,8 @@ impl Ctx<'_> {
         crate::scriptworld::push(ActorReq::Vehicle(sel, enter));
     }
     /// The first PatrolPoint / SpawnPoint (or any actor) with this Tag: (location, yaw).
+    // uc: MissionScript.GetPatrolPoint
+    // uc: MissionScript.GetSpawnPoint
     fn point(&self, class: &str, tag: &str) -> Option<(DVec3, i32)> {
         self.lvl
             .actors
@@ -389,6 +391,7 @@ impl Ctx<'_> {
             })
             .collect()
     }
+    // uc: Mission06.TeleportPawn
     /// Mission06 TeleportPawn(pawn, patrolTag, orders).
     fn teleport(&self, sel: Sel, patrol: &str, orders: &str) {
         if let Some((pos, yaw)) = self.point("PatrolPoint", patrol) {
@@ -563,6 +566,19 @@ pub fn pre_travel_current(fl: &mut FlagBase, lvl: &dx_level::Level, movers: &cra
 }
 
 /// PreTravel: flags set as the player leaves the map.
+/// Each mission's PreTravel (most only pass on to MissionScript's).
+// uc: Mission02.PreTravel
+// uc: Mission03.PreTravel
+// uc: Mission04.PreTravel
+// uc: Mission05.PreTravel
+// uc: Mission06.PreTravel
+// uc: Mission09.PreTravel
+// uc: Mission10.PreTravel
+// uc: Mission11.PreTravel
+// uc: Mission12.PreTravel
+// uc: Mission14.PreTravel
+// uc: Mission15.PreTravel
+// uc: MissionEndgame.PreTravel
 pub fn pre_travel(fl: &mut FlagBase, mission: i32, map: &str) {
     match (mission, map) {
         (2, "02_NYC_BATTERYPARK") => {
@@ -587,6 +603,7 @@ pub fn pre_travel(fl: &mut FlagBase, mission: i32, map: &str) {
 
 // =================================================================================================== Mission02
 
+// uc: Mission02.FirstFrame
 fn m02_first(c: &mut Ctx, map: &str) {
     match map {
         "02_NYC_STREET" => {
@@ -626,6 +643,7 @@ fn m02_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission02.Timer
 fn m02_timer(c: &mut Ctx, map: &str) {
     match map {
         "02_NYC_BATTERYPARK" => {
@@ -768,6 +786,7 @@ fn m02_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission03
 
+// uc: Mission03.FirstFrame
 fn m03_first(c: &mut Ctx, map: &str) {
     let lebedev = c.b("MeetLebedev_Played") || c.b("JuanLebedev_Dead");
     if !lebedev {
@@ -793,6 +812,7 @@ fn m03_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission03.Timer
 fn m03_timer(c: &mut Ctx, map: &str) {
     match map {
         "03_NYC_UNATCOHQ" => {
@@ -870,6 +890,7 @@ fn m03_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission04
 
+// uc: Mission04.FirstFrame
 fn m04_first(c: &mut Ctx, map: &str) {
     match map {
         "04_NYC_STREET" => {
@@ -891,6 +912,7 @@ fn m04_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission04.Timer
 fn m04_timer(c: &mut Ctx, map: &str) {
     if !c.b("MS_PlayerCaptured") && c.b("TalkedToPaulAfterMessage_Played") && c.player_dead {
         c.set("MS_PlayerCaptured", true, 5);
@@ -984,6 +1006,7 @@ fn m04_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission05
 
+// uc: Mission05.FirstFrame
 fn m05_first(c: &mut Ctx, map: &str) {
     match map {
         "05_NYC_UNATCOMJ12LAB" => {
@@ -1018,6 +1041,7 @@ fn m05_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission05.Timer
 fn m05_timer(c: &mut Ctx, map: &str) {
     match map {
         "05_NYC_UNATCOHQ" => {
@@ -1061,6 +1085,7 @@ fn m05_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission06
 
+// uc: Mission06.FirstFrame
 fn m06_first(c: &mut Ctx, map: &str) {
     match map {
         "06_HONGKONG_VERSALIFE" => {
@@ -1181,6 +1206,7 @@ fn m06_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission06.Timer
 fn m06_timer(c: &mut Ctx, map: &str) {
     match map {
         "06_HONGKONG_WANCHAI_STREET" => {
@@ -1340,6 +1366,7 @@ fn fire_missiles_at(c: &mut Ctx, target: &str) {
 
 // =================================================================================================== Mission08
 
+// uc: Mission08.FirstFrame
 fn m08_first(c: &mut Ctx, map: &str) {
     if c.b("SandraWentToCalifornia") {
         c.destroy(Sel::isa("SandraRenton"));
@@ -1349,6 +1376,7 @@ fn m08_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission08.Timer
 fn m08_timer(c: &mut Ctx, map: &str) {
     match map {
         "08_NYC_FREECLINIC" => {
@@ -1408,6 +1436,7 @@ fn m08_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission09
 
+// uc: Mission09.FirstFrame
 fn m09_first(c: &mut Ctx, map: &str) {
     match map {
         "09_NYC_SHIP" => {
@@ -1436,6 +1465,7 @@ fn m09_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission09.Timer
 fn m09_timer(c: &mut Ctx, map: &str) {
     match map {
         "09_NYC_SHIP" => {
@@ -1487,6 +1517,7 @@ fn m09_timer(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission09.ShipExplosionEffects
 /// Mission09.ShipExplosionEffects: random blasts shake the ship, push the player, swing hanging things, and below
 /// decks throw debris; the klaxon sounds in the player's zone.
 fn ship_explosions(c: &mut Ctx, fragments: bool) {
@@ -1528,6 +1559,7 @@ fn ship_explosions(c: &mut Ctx, fragments: bool) {
 
 // =================================================================================================== Mission10/11
 
+// uc: Mission10.FirstFrame
 fn m10_first(c: &mut Ctx, map: &str) {
     match map {
         "10_PARIS_METRO" => {
@@ -1549,6 +1581,7 @@ fn m10_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission10.Timer
 fn m10_timer(c: &mut Ctx, map: &str) {
     match map {
         "10_PARIS_CATACOMBS" => {
@@ -1612,6 +1645,7 @@ fn m10_timer(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission11.Timer
 fn m11_timer(c: &mut Ctx, map: &str) {
     match map {
         "11_PARIS_UNDERGROUND" => {
@@ -1660,6 +1694,7 @@ fn m11_timer(c: &mut Ctx, map: &str) {
 
 // =================================================================================================== Mission12/14
 
+// uc: Mission12.FirstFrame
 fn m12_first(c: &mut Ctx, map: &str) {
     match map {
         "12_VANDENBERG_CMD" => {
@@ -1679,6 +1714,7 @@ fn m12_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission12.Timer
 fn m12_timer(c: &mut Ctx, map: &str) {
     match map {
         "12_VANDENBERG_CMD" => {
@@ -1737,12 +1773,14 @@ fn m12_timer(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission14.FirstFrame
 fn m14_first(c: &mut Ctx, map: &str) {
     if map == "14_OCEANLAB_LAB" {
         c.goal("StealSub");
     }
 }
 
+// uc: Mission14.Timer
 fn m14_timer(c: &mut Ctx, map: &str) {
     match map {
         "14_VANDENBERG_SUB" => {
@@ -1806,6 +1844,7 @@ const UC_SPAWNS: [(&str, &str, &str, &str); 12] = [
     ("UC_spawn3", "Greasel", "greasel_4", "greasel4_0"),
 ];
 
+// uc: Mission15.FirstFrame
 fn m15_first(c: &mut Ctx, map: &str) {
     // Optional Fixes: if Everett's mechanic dealt with the bomb, Jock doesn't still die.
     let spared = crate::optfixes::fixes() && c.b("EverettMechanicComment");
@@ -1818,6 +1857,7 @@ fn m15_first(c: &mut Ctx, map: &str) {
     }
 }
 
+// uc: Mission15.Timer
 fn m15_timer(c: &mut Ctx, map: &str) {
     if !c.vars.inited {
         c.vars.inited = true;
@@ -1963,6 +2003,7 @@ fn m15_timer(c: &mut Ctx, map: &str) {
                 let t = c.now - c.vars.page_timer;
                 let page = c.decos.iter().find(|d| d.1.eq_ignore_ascii_case("BobPageAugmented")).map(|d| d.3);
                 if t >= 3.0 {
+                    // uc: Mission15.PageExplosionEffects
                     // PageExplosionEffects.
                     let size = (0.5 * c.rand() + 0.5) as f32;
                     c.sound(if size < 0.75 {
@@ -2012,6 +2053,7 @@ const ENDGAME_QUOTES: [&str; 6] = [
     "    -- PARADISE LOST, JOHN MILTON",
 ];
 
+// uc: MissionEndgame.FirstFrame
 fn endgame_first(c: &mut Ctx, map: &str) {
     c.vars.endgame_timer = 0.0;
     let con = match map {
@@ -2029,7 +2071,9 @@ fn endgame_first(c: &mut Ctx, map: &str) {
     player_req(PlayerReq::SoundVolume(Some(32.0)));
 }
 
+// uc: MissionEndgame.Timer
 fn endgame_timer(c: &mut Ctx) {
+    // uc: MissionEndgame.ExplosionEffects
     if c.b("EndgameExplosions")
         && c.rand() < 0.8 {
             let size = c.rand() as f32;
