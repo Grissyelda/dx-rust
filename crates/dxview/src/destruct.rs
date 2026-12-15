@@ -375,6 +375,14 @@ pub fn deco_damage_system(
     // DeusExDecoration.Trigger: a triggered explosive decoration blows up (Explode), e.g. the crates the Battery
     // Park subway's beam triggers set off.
     for tag in TRIGGERED.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        // Cage lights switch on and off when triggered (their light with them, as the fixture lamps do).
+        // Deviation: the bulb's brighter glow while on isn't drawn.
+        // uc: CageLight.Trigger
+        for (i, a) in lvl.actors.iter().enumerate() {
+            if a.class.eq_ignore_ascii_case("CageLight") && matches!(find(&a.props, "Tag"), Some(Value::Name(t)) if t.eq_ignore_ascii_case(&tag)) {
+                crate::dynlight::toggle_actor_light(i);
+            }
+        }
         for (b, c) in blockers.list.iter().enumerate() {
             let p = &lvl.actors[c.actor].props;
             if c.radius > 0.0

@@ -779,3 +779,5 @@ DeusEx.SenseTrigger.Touch	not needed		No map places a SenseTrigger.
 DeusEx.Mission00.PreTravel	not needed		Only passes on to MissionScript.PreTravel (ours: pre_travel_current).
 DeusEx.Mission01.PreTravel	not needed		Only passes on to MissionScript.PreTravel (ours: pre_travel_current).
 DeusEx.Mission11.FirstFrame	not needed		Only passes on to MissionScript.FirstFrame.
+DeusEx.CageLight.BeginPlay	replaced	dx-level skincolor.rs	Picks the cage's skin by SkinColor; the skincolor module reads it from the player's own package.
+DeusEx.CageLight.PostBeginPlay	replaced	dynlight.rs	Starts on or off; ours lights it from the map's light settings.
