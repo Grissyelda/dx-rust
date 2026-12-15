@@ -51,6 +51,7 @@ pub struct Aug {
 }
 
 impl Aug {
+    /// uc: Augmentation.GetEnergyRate
     pub fn energy_rate(&self) -> f32 {
         if self.def.rate_scales {
             self.def.energy_rate * self.def.values[self.level.min(3)]
@@ -58,10 +59,12 @@ impl Aug {
             self.def.energy_rate
         }
     }
+    /// uc: Augmentation.GetCurrentLevel
     pub fn value(&self) -> f32 {
         self.def.values[self.level.min(3)]
     }
     /// F-key slot 0..9 (F3..F12), if any.
+    /// uc: Augmentation.GetHotKey
     pub fn key(&self) -> Option<usize> {
         let k = self.hotkey - 3;
         (0..=9).contains(&k).then_some(k as usize)
@@ -105,6 +108,7 @@ pub struct Augs {
 }
 
 impl Augs {
+    /// uc: AugmentationManager.CreateAugmentations
     pub fn new(defs: Vec<AugDef>, locs: [LocInfo; 7]) -> Augs {
         Augs {
             list: defs
@@ -115,6 +119,7 @@ impl Augs {
         }
     }
 
+    /// uc: AugmentationManager.FindAugmentation
     pub fn index(&self, class: &str) -> Option<usize> {
         self.list.iter().position(|a| a.def.class.eq_ignore_ascii_case(class))
     }
@@ -124,21 +129,25 @@ impl Augs {
     }
 
     /// GetAugLevelValue: the active aug's value, None when it's missing or off.
+    /// uc: AugmentationManager.GetAugLevelValue
     pub fn level_value(&self, class: &str) -> Option<f32> {
         self.get(class).filter(|a| a.has && a.active).map(|a| a.value())
     }
 
     /// GetClassLevel: the active aug's level (0..3), None when missing or off.
+    /// uc: AugmentationManager.GetClassLevel
     pub fn class_level(&self, class: &str) -> Option<usize> {
         self.get(class).filter(|a| a.has && a.active).map(|a| a.level)
     }
 
     /// NumAugsActive (always-active ones don't count).
+    /// uc: AugmentationManager.NumAugsActive
     pub fn num_active(&self) -> usize {
         self.list.iter().filter(|a| a.has && a.active && !a.def.always_active).count()
     }
 
     /// AreSlotsFull.
+    /// uc: AugmentationManager.AreSlotsFull
     pub fn slots_full(&self, i: usize) -> bool {
         let loc = self.list[i].def.location as usize;
         let n = self
@@ -151,6 +160,7 @@ impl Augs {
     }
 
     /// GivePlayerAugmentation. `can_upgrade` says whether an upgrade canister is at hand (IncLevel's check).
+    /// uc: AugmentationManager.GivePlayerAugmentation
     pub fn give(&mut self, class: &str, can_upgrade: bool) -> Give {
         let Some(i) = self.index(class) else { return Give::Unknown };
         if self.list[i].has {
@@ -171,6 +181,7 @@ impl Augs {
     }
 
     /// Augmentation.IncLevel (deactivates first). Returns false at the maximum or without a canister.
+    /// uc: Augmentation.CanBeUpgraded
     pub fn upgrade(&mut self, i: usize, can_upgrade: bool) -> bool {
         let a = &mut self.list[i];
         if a.level >= a.def.max_level || !can_upgrade {
@@ -191,6 +202,7 @@ impl Augs {
         }
     }
 
+    /// uc: Augmentation.IsActive
     pub fn activate(&mut self, i: usize, energy: f32) -> Toggle {
         let a = &mut self.list[i];
         if !a.has || a.active || energy <= 0.0 {
@@ -200,6 +212,7 @@ impl Augs {
         Toggle::Activated(i)
     }
 
+    /// uc: Augmentation.Deactivate
     pub fn deactivate(&mut self, i: usize) -> Toggle {
         let a = &mut self.list[i];
         if !a.has || !a.active || a.def.always_active {
@@ -210,11 +223,13 @@ impl Augs {
     }
 
     /// DeactivateAll: the indices turned off.
+    /// uc: AugmentationManager.DeactivateAll
     pub fn deactivate_all(&mut self) -> Vec<usize> {
         (0..self.list.len()).filter(|&i| matches!(self.deactivate(i), Toggle::Deactivated(_))).collect()
     }
 
     /// CalcEnergyUse: units used over `dt` seconds by everything active, times the Power Recirculator's value.
+    /// uc: AugmentationManager.CalcEnergyUse
     pub fn energy_use(&self, dt: f32) -> f32 {
         let mut used = 0.0;
         let mut mult = 1.0;
@@ -229,6 +244,7 @@ impl Augs {
 
     /// BoostAugs (Synthetic Heart): every other active aug below its maximum gains a level while the heart is on;
     /// turning it off takes the boost back.
+    /// uc: AugmentationManager.BoostAugs
     pub fn boost(&mut self, on: bool, booster: usize) {
         for (i, a) in self.list.iter_mut().enumerate() {
             if i == booster {

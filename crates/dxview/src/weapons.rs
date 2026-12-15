@@ -5044,6 +5044,9 @@ pub fn activate_pickup(
         crate::tnmitems::Used::No => {}
     }
     match kind.as_str() {
+        // uc: MedKit.Activated.Activate
+        // uc: MedKit.Activated.BeginState
+        // uc: MedKit.Activated:Begin
         "MedKit" => {
             // HealPlayer(healAmount, bUseMedicineSkill): x the Medicine skill's value.
             let n = (d.unwrap_or(30.0) * crate::abilities::skill("SkillMedicine")).floor();
@@ -5066,27 +5069,45 @@ pub fn activate_pickup(
                 ph.cure_poison();
             }
         }
+        // uc: Sodacan.Activated.Activate
+        // uc: Sodacan.Activated.BeginState
+        // uc: Sodacan.Activated:Begin
         "Sodacan" => {
             heal(ph, crate::perks::food(2.0));
             crate::stamina::eat(20.0);
             crate::sound::play_player(&crate::travel::voice("DeusExSounds.Player.MaleBurp"), 1.0, 0.0);
         }
+        // uc: Candybar.Activated.Activate
+        // uc: Candybar.Activated.BeginState
+        // uc: Candybar.Activated:Begin
         "Candybar" => {
             heal(ph, crate::perks::food(2.0));
             crate::stamina::eat(30.0);
         }
+        // uc: SoyFood.Activated.Activate
+        // uc: SoyFood.Activated.BeginState
+        // uc: SoyFood.Activated:Begin
         "SoyFood" => {
             heal(ph, crate::perks::food(5.0));
             crate::stamina::eat(45.0);
         }
+        // uc: Liquor40oz.Activated.Activate
+        // uc: Liquor40oz.Activated.BeginState
+        // uc: Liquor40oz.Activated:Begin
         "Liquor40oz" => {
             heal(ph, crate::perks::food(2.0));
             ph.drug_timer += 10.0;
         }
+        // uc: WineBottle.Activated.Activate
+        // uc: WineBottle.Activated.BeginState
+        // uc: WineBottle.Activated:Begin
         "WineBottle" => {
             heal(ph, crate::perks::food(2.0));
             ph.drug_timer += 5.0;
         }
+        // uc: Cigarettes.Activated.Activate
+        // uc: Cigarettes.Activated.BeginState
+        // uc: Cigarettes.Activated:Begin
         "Cigarettes" => {
             // 5 PoisonGas to JC, and a puff of smoke in front of his face.
             ph.damage(5.0, "PoisonGas", DVec3::ZERO);
@@ -5117,6 +5138,9 @@ pub fn activate_pickup(
                 speed: None,
                 ownerless: false, legendary: 0 });
         }
+        // uc: LiquorBottle.Activated.Activate
+        // uc: LiquorBottle.Activated.BeginState
+        // uc: LiquorBottle.Activated:Begin
         "LiquorBottle" => {
             heal(ph, crate::perks::food(2.0));
             ph.drug_timer += 5.0;
@@ -5133,12 +5157,21 @@ pub fn activate_pickup(
             ph.drug_timer += 6.0;
             crate::tnmach::set_flag("USED_Zyme", 0);
         }
+        // uc: VialCrack.Activated.Activate
+        // uc: VialCrack.Activated.BeginState
+        // uc: VialCrack.Activated:Begin
         "VialCrack" => {
             // Zyme: a minute of the drug effect and 10 health off.
             ph.drug_timer += 60.0;
             ph.heal(-10.0);
         }
+        // uc: VialAmbrosia.Activated.Activate
+        // uc: VialAmbrosia.Activated.BeginState
+        // uc: VialAmbrosia.Activated:Begin
         "VialAmbrosia" => msg = "Strange...nothing happens...".into(),
+        // uc: BioelectricCell.Activated.Activate
+        // uc: BioelectricCell.Activated.BeginState
+        // uc: BioelectricCell.Activated:Begin
         "BioelectricCell" => {
             // GMDX Biogenic: PerkValue (5) more.
             let n = class_int("rechargeAmount", 25.0) + crate::perks::value_if("PerkBiogenic").unwrap_or(0.0);
@@ -5146,10 +5179,16 @@ pub fn activate_pickup(
             crate::sound::play_player("DeusExSounds.Generic.BioElectricHiss", 1.0, 256.0);
             msg = format!("Recharged {} points", n as i32);
         }
+        // uc: FireExtinguisher.Activated.Activate
+        // uc: FireExtinguisher.Activated.BeginState
+        // uc: FireExtinguisher.Activated:Begin
         "FireExtinguisher" => {
             ph.on_fire = None;
             weapons_spray = true;
         }
+        // uc: Flare.Activated.Activate
+        // uc: Flare.Activated.BeginState
+        // uc: Flare.Activated:Begin
         "Flare" => {
             // LightFlare: thrown from eye height at view x 500 + 220 up; burns for 30 s.
             let f = cam.forward().as_vec3();
@@ -5169,6 +5208,9 @@ pub fn activate_pickup(
             consumed = false;
             msg = "Augmentations arrive with the augmentation screen".into();
         }
+        // uc: Binoculars.Activated.Activate
+        // uc: Binoculars.Activated.BeginState
+        // uc: Binoculars.Activated:Begin
         "Binoculars" => {
             zoom.0 = if zoom.0.is_some() { None } else { Some(20.0) };
             consumed = false;

@@ -39,6 +39,8 @@ pub struct Skills {
 }
 
 impl Skills {
+    /// uc: SkillManager.CreateSkills
+    /// uc: SkillManager.AddAllSkills
     pub fn new(defs: Vec<SkillDef>, points: i32) -> Skills {
         Skills {
             list: defs.into_iter().map(|d| Skill { level: d.start_level.min(3), def: d }).collect(),
@@ -47,6 +49,7 @@ impl Skills {
         }
     }
 
+    /// uc: SkillManager.GetSkillFromClass
     pub fn find(&self, class: &str) -> Option<&Skill> {
         self.list.iter().find(|s| s.def.class.eq_ignore_ascii_case(class))
     }
@@ -56,11 +59,14 @@ impl Skills {
     }
 
     /// GetSkillLevelValue: 0 for a skill the player doesn't have.
+    /// uc: SkillManager.GetSkillLevelValue
     pub fn value(&self, class: &str) -> f32 {
         self.find(class).map_or(0.0, |s| s.def.values[s.level])
     }
 
     /// GetSkillLevel.
+    /// uc: SkillManager.GetSkillLevel
+    /// uc: Skill.GetCurrentLevel
     pub fn level(&self, class: &str) -> usize {
         self.find(class).map_or(0, |s| s.level)
     }
@@ -73,16 +79,19 @@ impl Skills {
     }
 
     /// GetCost: points for the next level (None at master).
+    /// uc: Skill.GetCost
     pub fn cost(&self, class: &str) -> Option<i32> {
         self.find(class).and_then(|s| s.def.cost.get(s.level).copied())
     }
 
     /// CanAffordToUpgrade.
+    /// uc: Skill.CanAffordToUpgrade
     pub fn can_upgrade(&self, class: &str) -> bool {
         self.cost(class).is_some_and(|c| c <= self.points_avail)
     }
 
     /// IncLevel with the player: pays the cost.
+    /// uc: Skill.IncLevel
     pub fn upgrade(&mut self, class: &str) -> bool {
         let avail = self.points_avail;
         let Some(s) = self.find_mut(class) else { return false };
@@ -96,6 +105,7 @@ impl Skills {
     }
 
     /// DecLevel(bGiveUserPoints): refunds the cost of the level dropped (character creation).
+    /// uc: Skill.DecLevel
     pub fn downgrade(&mut self, class: &str, refund: bool) -> bool {
         let Some(s) = self.find_mut(class) else { return false };
         if s.level == 0 {

@@ -781,3 +781,50 @@ DeusEx.Mission01.PreTravel	not needed		Only passes on to MissionScript.PreTravel
 DeusEx.Mission11.FirstFrame	not needed		Only passes on to MissionScript.FirstFrame.
 DeusEx.CageLight.BeginPlay	replaced	dx-level skincolor.rs	Picks the cage's skin by SkinColor; the skincolor module reads it from the player's own package.
 DeusEx.CageLight.PostBeginPlay	replaced	dynlight.rs	Starts on or off; ours lights it from the map's light settings.
+DeusEx.Ammo10mm.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.Ammo762mm.SimUseAmmo	not needed		Multiplayer only.
+DeusEx.AmmoDart.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AmmoShell.SimUseAmmo	not needed		Multiplayer only.
+DeusEx.AmmoShuriken.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugAqualung.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugBallistic.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugCloak.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugCombat.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugDefense.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugDrone.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugEMP.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugEnviro.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugHealing.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugMuscle.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugPower.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugRadarTrans.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugShield.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugSpeed.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugStealth.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugTarget.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.AugVision.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.BioelectricCell.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.BioelectricCell.PostBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.BioelectricCell.TestMPBeltSpot	not needed		Multiplayer only.
+DeusEx.DeusExAmmo.PostBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.Lockpick.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.Lockpick.TestMPBeltSpot	not needed		Multiplayer only.
+DeusEx.MedKit.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.MedKit.TestMPBeltSpot	not needed		Multiplayer only.
+DeusEx.Multitool.TestMPBeltSpot	not needed		Multiplayer only.
+DeusEx.Multitool.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.NanoKeyRing.GiveClientKey	not needed		Multiplayer only.
+DeusEx.NanoKeyRing.RemoveClientKey	not needed		Multiplayer only.
+DeusEx.NanoKeyRing.ClientRemoveAllKeys	not needed		Multiplayer only.
+DeusEx.Skill.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillComputer.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillDemolition.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillEnviro.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillLockpicking.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillMedicine.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillSwimming.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillTech.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillWeaponHeavy.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillWeaponLowTech.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkillWeaponRifle.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
+DeusEx.SkilledTool.PreBeginPlay	not needed		Sets multiplayer numbers only (NetMode check); single player keeps the class defaults.
