@@ -6,8 +6,8 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 set "HERE=%~dp0"
 if "%DXGAME%"=="" set "DXGAME=C:\GOG Games\Deus Ex GOTY"
-rem The traced build is GitHub main (the master copy), kept in a clone beside this folder; it builds into this
-rem folder's target so the dependencies already compiled here are reused.
+rem The traced build is GitHub main (the master copy), kept in a clone beside this folder, with its own target:
+rem sharing this folder's target let Cargo take this folder's older build of a crate of the same name as fresh.
 if "%DXSRC%"=="" set "DXSRC=%USERPROFILE%\Documents\dx-rust-git"
 if not exist "%DXSRC%\.git" (git clone https://github.com/Grissyelda/dx-rust "%DXSRC%") else (git -C "%DXSRC%" pull --ff-only)
 set "SCEN=%~1"
@@ -15,7 +15,7 @@ if "%SCEN%"=="" set "SCEN=all"
 taskkill /im dxview.exe /f >nul 2>&1
 echo === build started %date% %time% === > build.log
 pushd "%DXSRC%"
-set "CARGO_TARGET_DIR=%HERE%target"
+set "CARGO_TARGET_DIR=%DXSRC%\target"
 "%USERPROFILE%\.cargo\bin\cargo.exe" build --profile fast -p dxview >> "%HERE%build.log" 2>&1
 set BUILDERR=%errorlevel%
 popd
@@ -40,7 +40,7 @@ exit /b 0
 echo Tracing %1 ...
 set DXVIEW_TRACE=%1
 set "DXVIEW_TRACE_OUT=%~dp0parity_private\trace\ours_%1.log"
-"%~dp0target\fast\dxview.exe" "%DXGAME%" > "%~dp0test_out\trace_%1_stdout.log" 2>&1
+"%DXSRC%\target\fast\dxview.exe" "%DXGAME%" > "%~dp0test_out\trace_%1_stdout.log" 2>&1
 if exist "parity_private\trace\orig_%1.log" (
   where python >nul 2>nul && python tools\parity\tracediff.py "parity_private\trace\orig_%1.log" "parity_private\trace\ours_%1.log" --report "parity_private\trace\diff_%1.md" >nul
 )
