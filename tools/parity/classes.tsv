@@ -739,3 +739,36 @@ DeusEx.CleanerBot.Wandering.Bump	replaced	ai.rs	Bumped while cleaning: it gets o
 DeusEx.CleanerBot.Wandering.BeginState	replaced	ai.rs	orders_cleaner_wander takes over.
 DeusEx.CleanerBot.Wandering.EndState	replaced	ai.rs	Nothing to undo in ours.
 DeusEx.ScriptedPawn.Fleeing.InSeat	replaced	ai.rs	Whether it's sitting where a seat is; ours keeps Npc.seat and stands it up before fleeing.
+DeusEx.ScriptedPawn.Sitting.Tick	replaced	ai.rs	A seated pawn stays fixed to its seat each frame (Npc.seat: the seat's blocker and offset), so it rides a seat that moves.
+DeusEx.ScriptedPawn.Sitting.SitPosition	replaced	ai.rs	Where on the seat it sits: the slot's sitPoint turned by the seat (slot_dist / sit_down), raised by the sitting collision height.
+DeusEx.ScriptedPawn.Sitting.IsIntersectingSeat	replaced	ai.rs	Whether it overlaps its seat; ours places it on the seat directly.
+DeusEx.ScriptedPawn.Sitting.FollowSeatFallbackOrders	replaced	ai.rs	The seat it wanted is no good: try another seat, else its fallback orders; ours takes the nearest free seat slot, else stands.
+DeusEx.ScriptedPawn.Sitting:Begin	replaced	ai.rs	Walking to the seat and sitting down: sit_down and the Sitting orders.
+DeusEx.ScriptedPawn.Sitting.HitWall	replaced	ai.rs	Bumping a door on the way to the seat: check_open_door.
+DeusEx.ScriptedPawn.Sitting.HandleTurn	replaced	ai.rs	Meeting another pawn on the way to the seat: steer_round.
+DeusEx.ScriptedPawn.GetNextWaypoint	replaced	ai.rs	Next point on the path: our route (plan_route / follow) hands out the next nav point.
+DeusEx.ScriptedPawn.GetNextVector	replaced	ai.rs	Where to step next on the way: follow() steers along the route, straight when the line is clear.
+DeusEx.ScriptedPawn.FindOrderActor	replaced	ai.rs	The actor named by the order tag; ours resolves it into Npc.order_goal in set_orders.
+DeusEx.ScriptedPawn.InstigatorToPawn	replaced	ai.rs	Who to blame for a hit (a projectile's or decoration's instigator); ours carries the attacker as a Target on each hit.
+DeusEx.ScriptedPawn.SetDistress	replaced	ai.rs	A hurt pawn calls for help (the Distress AI event friends answer). Deviation: ours sends Distress with gunfire near friends rather than from a timer on the hurt pawn.
+DeusEx.ScriptedPawn.SetDistressTimer	replaced	ai.rs	How long the call for help lasts. Deviation: ours has no separate distress timer (see SetDistress).
+DeusEx.ScriptedPawn.StopPoison	replaced	ai.rs	Poison ends; Afflictions stops ticking for a dead pawn (its tick only runs for the living).
+DeusEx.ScriptedPawn.TryLocation	replaced	ai.rs	Testing a spot to flee or step to (reachable, not dangerous, near home when defending it); ours uses direction_reachable_v and the danger list.
+DeusEx.ScriptedPawn.SetAttackAngle	replaced	ai.rs	Choosing an angle to attack from where it can shoot; ours picks firing positions in pick_destination / smart_combat_move with ai_can_shoot.
+DeusEx.ScriptedPawn.ShouldBeStartled	replaced	ai.rs	Whether a bump startles it; startle_check.
+DeusEx.ScriptedPawn.PlayScanningSound	replaced	ai.rs	The looking-round bark at patrol pauses: BarkMode::Scanning in barks().
+DeusEx.ScriptedPawn.UpdateStanding	replaced	ai.rs	Easing up out of a seat to full height; ours stands up through the crouch resize (stand_up).
+DeusEx.ScriptedPawn.StopStanding	replaced	ai.rs	End of standing up; stand_up.
+DeusEx.ScriptedPawn.SetWeapon	replaced	ai.rs	Switching the weapon in hand (put the old one down, bring the new one up); switch_to_best_weapon swaps it and rebuilds the held model.
+DeusEx.ScriptedPawn.GetStyleTexture	not needed		Translucent skins for cloaking, and no pawn ever cloaks.
+DeusEx.ScriptedPawn.SetSkinStyle	not needed		Translucent skins for cloaking, and no pawn ever cloaks.
+DeusEx.ScriptedPawn.ResetSkinStyle	not needed		Translucent skins for cloaking, and no pawn ever cloaks.
+DeusEx.ScriptedPawn.PlayTurnHead	replaced	consys.rs, skeletal.rs	Turning the head toward someone; the conversation look and the skeletal look layer.
+DeusEx.ScriptedPawn.EnterConversationState	replaced	consys.rs	Going into a conversation: consys marks the pawn conversing (Npc.in_con) and holds it.
+DeusEx.ScriptedPawn.EndConversation	replaced	consys.rs	Leaving a conversation: the hold ends and held orders apply (Npc.conv_orders).
+DeusEx.ScriptedPawn.Conversation.EndState	replaced	ai.rs	The conversation ends: back to its orders, held orders applied.
+DeusEx.ScriptedPawn.Conversation.LoopHeadConvoAnim	replaced	actors.rs	Speaking animation during conversations (lip sync and gestures).
+DeusEx.ScriptedPawn.FirstPersonConversation.BeginState	replaced	consys.rs	First-person conversations (barks and infolink-style talk): consys plays them with the pawn holding still and facing the player.
+DeusEx.ScriptedPawn.FirstPersonConversation.EndState	replaced	consys.rs	First-person conversation over (or aborted when the pawn turns hostile): back to its orders.
+DeusEx.ScriptedPawn.FirstPersonConversation:Begin	replaced	consys.rs	Holding still and facing the player while it speaks.
+DeusEx.ScriptedPawn.FirstPersonConversation.LoopHeadConvoAnim	replaced	actors.rs	Speaking animation (lip sync and gestures).
