@@ -1039,6 +1039,13 @@ fn frob_body(
                 && matches!(&x.value, Value::Item(p, _) if { let c = p.rsplit('.').next().unwrap_or(""); !c.is_empty() && c != "None" && !c.starts_with("Ammo") && !npc.dropped.iter().any(|d| d == c) })
         });
     let robot = npc.hp_body.robot;
+    // Posable Bodies: a ragdolled body with nothing (left) on it is taken hold of and dragged (ragdoll.rs) instead of
+    // picked up whole - whatever is in hand.
+    if !has_loot && !got_key && !robot && crate::ragdoll::is_ragdolled(npc.blocker) {
+        npc.searched = true;
+        crate::ragdoll::request_grab(npc.blocker);
+        return;
+    }
     if !has_loot && !got_key && cx.weapons.held.is_none() && !robot {
         npc.searched = true;
         npc.carried = true;

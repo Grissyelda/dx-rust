@@ -2114,7 +2114,7 @@ pub fn select_system(
             }
         }
     }
-    if carrying.held.is_some() {
+    if carrying.held.is_some() || crate::ragdoll::dragging() {
         return; // hands are full
     }
     // Picking up a body puts the POVCorpse "item" in hand; nothing else can be selected while carrying it.

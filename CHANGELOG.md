@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Fluid Blood: no more black splotches in the sky**: a pool under a body lying on top of a narrow wall spread out
+  past the edge, and from below it hung in the air as a big black splat against the sky. Pools and splats now shrink
+  to fit the surface they land on (traced round their rim), and blood no longer sticks to the level's invisible
+  faces (the sky's backdrop round an outdoor map).
+- **Posable Bodies: drag bodies by any part**: with Ragdolls and Posable Bodies on, bodies are dragged instead of
+  picked up. Use searches a body as before, then takes hold of whatever part is under the crosshair (wrist, ankle,
+  head, collar, hips) and drags it, the body hanging limp and sliding along the floor behind you. You walk slower
+  while dragging, the hold can't be hoisted above the waist, the mouse wheel draws it nearer or further, Fire gives
+  it a shove and Use lets go. The body keeps the pose it's left in (it used to pull back toward how it fell, and
+  jerked while held), and guards now find a dragged body where you left it, so bodies can be hidden.
 - **Mod Assets folder from inside the game**: Settings > Mods has a Mod Assets Folder row. Choose... opens a folder
   browser drawn in the mod list (starting from home, Downloads, phone storage, SD cards, drives or mounted disks), and
   Use This Folder checks the folder holds mods DX RUST knows before setting it. This works on every platform,

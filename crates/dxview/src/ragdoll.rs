@@ -6,13 +6,15 @@
 //! around each body. Once a body has lain still for a moment (or after a while), its physics is removed and the
 //! pose stays. Explosions still gib (ai.rs / effects.rs).
 //!
-//! Posable Bodies (setting PosableBodies, ours, with Ragdolls): Use (right click, the pad's X) on a ragdolled body's
-//! limb or head takes hold of that part and drags it in front of the view - it's pulled toward a point at the grab's
-//! distance (velocity toward the target, so the joints and the floor still have their say) while the rest of the
-//! body hangs off it; Use again lets go and the body settles and stays in the new pose. A body already at rest gets
-//! its physics back for it (a wake, no push). Use on the trunk (hips, chest) does what it always did - search the
-//! body, then pick it up whole (POVCorpse) - so carrying and searching are unchanged. The carcass the AI and the
-//! frob trace know stays where the pawn fell (as for any ragdoll).
+//! Posable Bodies (setting PosableBodies, ours, with Ragdolls): bodies are dragged, not picked up. Use (right click,
+//! the pad's X) on a ragdolled body first searches it as before; once there's nothing left on it, Use takes hold of
+//! the part under the crosshair - a wrist, an ankle, the head, the collar, the hips - and drags it: that point is
+//! pulled toward a spot in front of the view (on a spring, so the joints and the floor have their say) and the rest
+//! of the body hangs limp from it and drags along the ground. The player walks slower while dragging, can't lift
+//! the hold much above the waist, the mouse wheel draws it nearer or further, Fire gives the body a shove and lets go,
+//! Use lets go. The body keeps the pose it's left in. The AI finds a dragged body where it now lies (body_spot),
+//! so bodies can be hidden. A body already at rest gets its physics back for it (a wake, no push). The classic
+//! pickup (POVCorpse) is used only for bodies that never ragdolled.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -230,6 +232,9 @@ pub struct Ragdoll {
     /// Seconds the body still counts as held by the hand (Posable Bodies; grab_system renews it each frame):
     /// firmer joint damping and a speed limit while it lasts.
     held: f32,
+    /// Taken in hand (Posable Bodies): the muscles stop holding the death pose, so the body hangs and drags limp
+    /// and keeps the pose it's left in (they used to pull back toward the old pose, fighting the hand).
+    limp: bool,
 }
 
 /// Static colliders for the level, a cell at a time.
@@ -659,7 +664,7 @@ pub fn start_system(
                 })
                 .collect()
         };
-        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0 });
+        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0, limp: woken });
     }
 }
 
@@ -686,7 +691,7 @@ fn muscle_system(time: Res<Time>, mut q: Query<&mut Ragdoll>, mut bodies: Query<
         for m in &r.muscles {
             let (Some(&bp), Some(&bc)) = (r.bodies.get(m.parent), r.bodies.get(m.child)) else { continue };
             let Ok([(rp, wp), (rc, wc)]) = bodies.get_many([bp, bc]).map(|[a, b]| [(a.0.0, a.1.0), (b.0.0, b.1.0)]) else { continue };
-            let tone = (-r.life / m.tone).exp();
+            let tone = if r.limp { 0.0 } else { (-r.life / m.tone).exp() };
             let kp = m.gain * tone;
             let kd = (2.0 * kp.sqrt() + base_d).min(0.5 / dt);
             // The rotation that takes the child from where it is to the held pose, as an axis * angle (world).
@@ -942,6 +947,8 @@ const STUCK_SECS: f32 = 0.8;
 /// joint .. 1 at the far end) and the segment's length (m), the hold distance (m), seconds it's been stuck.
 struct Grab {
     body: Entity,
+    /// Where the hold point was last frame (smoothed).
+    smooth: Option<Vec3>,
     part: usize,
     along: f32,
     len: f32,
@@ -967,6 +974,52 @@ fn release(commands: &mut Commands, g: &mut Grab) {
 }
 
 static GRAB: Mutex<Option<Grab>> = Mutex::new(None);
+/// pickups.rs found nothing (left) on a ragdolled body: take hold of it (by pawn blocker) instead of the classic
+/// pickup.
+static GRAB_REQ: Mutex<Option<usize>> = Mutex::new(None);
+/// Pawn blockers whose bodies are ragdolls now (Use drags them).
+static RAGDOLLED: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+static DRAGGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// pickups.rs: this pawn's body is a ragdoll (Posable Bodies drags it instead of picking it up).
+pub fn is_ragdolled(blocker: usize) -> bool {
+    posable_on() && RAGDOLLED.lock().is_ok_and(|v| v.contains(&blocker))
+}
+
+/// pickups.rs: take hold of this body (the part under the crosshair) next frame.
+pub fn request_grab(blocker: usize) {
+    if let Ok(mut g) = GRAB_REQ.lock() {
+        *g = Some(blocker);
+    }
+}
+
+/// A body is being dragged (the player is slowed, nothing else comes to hand).
+pub fn dragging() -> bool {
+    DRAGGING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Mouse wheel: the hold distance changes by this much a notch (m); the hold point never rises above this much over
+/// the player's feet (m) - a body is dragged, not hoisted.
+const HOLD_STEP: f32 = 0.12;
+const LIFT_MAX: f32 = 1.05;
+/// A shove (Fire): speed given to the held part and the rest (m/s).
+const SHOVE: f32 = 4.5;
+const SHOVE_REST: f32 = 2.0;
+/// While dragged: the parts' own damping (calmer than falling).
+const HELD_LIN_DAMP: f32 = 1.2;
+const HELD_ANG_DAMP: f32 = 3.0;
+
+fn set_held_damping(commands: &mut Commands, bodies: &[Entity], held: bool) {
+    for b in bodies {
+        if let Ok(mut e) = commands.get_entity(*b) {
+            if held {
+                e.insert((LinearDamping(HELD_LIN_DAMP), AngularDamping(HELD_ANG_DAMP)));
+            } else {
+                e.insert((LinearDamping(0.12), AngularDamping(1.0)));
+            }
+        }
+    }
+}
 /// The Use press this frame was taken by grabbing or letting go (carry.rs, so nothing else frobs with it).
 static CONSUMED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -1019,16 +1072,31 @@ fn grab_system(
     cam: Single<&Transform, (With<crate::FlyCam>, Without<crate::SkyCam>)>,
     level: Res<crate::LevelRes>,
     ph: Res<crate::ai::PlayerHealth>,
-    weapons: Res<crate::weapons::Weapons>,
+    (mut weapons, mut hud, scroll, player): (
+        ResMut<crate::weapons::Weapons>,
+        ResMut<crate::movers::HudMessage>,
+        Res<bevy::input::mouse::AccumulatedMouseScroll>,
+        Res<crate::Player>,
+    ),
     carrying: Res<crate::carry::Carrying>,
     mut world: ResMut<RagWorld>,
     mut skels: Query<(Entity, &SkelBody, Option<&crate::ai::Npc>, Option<&mut Ragdoll>), Without<PlayerBody>>,
     gts: Query<&GlobalTransform>,
-    parts: Query<&Transform, (With<RigidBody>, Without<crate::FlyCam>, Without<GrabHand>)>,
+    mut parts: Query<(&Transform, &mut LinearVelocity), (With<RigidBody>, Without<crate::FlyCam>, Without<GrabHand>)>,
     mut hands: Query<(&Transform, &mut LinearVelocity), (With<GrabHand>, Without<crate::FlyCam>)>,
 ) {
     CONSUMED.store(false, std::sync::atomic::Ordering::Relaxed);
+    if let Ok(mut v) = RAGDOLLED.lock() {
+        v.clear();
+        for (_, s, npc, _) in &skels {
+            if let (true, Some(n)) = (s.ragdoll, npc) {
+                v.push(n.blocker);
+            }
+        }
+    }
     let Ok(mut grab) = GRAB.lock() else { return };
+    DRAGGING.store(grab.as_ref().is_some_and(|g| g.hand.is_some()), std::sync::atomic::Ordering::Relaxed);
+    let fire_pressed = mouse.just_pressed(MouseButton::Left);
     // (DXVIEW_GRABTEST: the test presses Use without the mouse captured.)
     let locked = cursor.grab_mode == bevy::window::CursorGrabMode::Locked || env_on!("DXVIEW_GRABTEST");
     let use_pressed = locked && (mouse.just_pressed(MouseButton::Right) || frob_req.0);
@@ -1044,18 +1112,33 @@ fn grab_system(
     let dir_b = Vec3::new(fw.x as f32, fw.z as f32, fw.y as f32).normalize_or(f);
     if let Some(g) = grab.as_mut() {
         let gone = !posable_on() || ph.dead || screens || weapons.corpse.is_some() || skels.get(g.body).is_err();
-        if use_pressed || gone {
+        let shove = locked && fire_pressed && g.hand.is_some();
+        if use_pressed || gone || shove {
             if use_pressed {
                 consume();
             }
+            if let Ok((_, _, _, Some(r))) = skels.get(g.body) {
+                set_held_damping(&mut commands, &r.bodies, false);
+                // Fire: a shove along the view (a little up), hardest on the part in hand.
+                if shove {
+                    for (i, b) in r.bodies.iter().enumerate() {
+                        if let Ok((_, mut v)) = parts.get_mut(*b) {
+                            let k = if i == g.part { SHOVE } else { SHOVE_REST };
+                            v.0 += (dir_b + Vec3::Y * 0.25).normalize_or(dir_b) * k;
+                        }
+                    }
+                    crate::sound::play_player("DeusExSounds.Generic.BodyThud", 0.6, 0.0);
+                }
+            }
             release(&mut commands, g);
             *grab = None;
+            DRAGGING.store(false, std::sync::atomic::Ordering::Relaxed);
             return;
         }
         // (A body just woken has its physics from the next frame.)
         let Ok((_, _, _, Some(mut r))) = skels.get_mut(g.body) else { return };
         let Some(&b) = r.bodies.get(g.part) else { return };
-        let Ok(tf) = parts.get(b) else { return };
+        let Ok((tf, _)) = parts.get(b) else { return };
         let local = Vec3::Y * ((g.along - 0.5) * g.len);
         let anchor = tf.translation + tf.rotation * local;
         // The hand: a kinematic body holding the part where it was taken on a damped spring, starting there (no
@@ -1070,15 +1153,34 @@ fn grab_system(
                 ))
                 .id();
             g.hand = Some((hand, joint));
+            r.limp = true;
+            set_held_damping(&mut commands, &r.bodies, true);
+            // Hands full: whatever was in them is put away while the body is dragged.
+            crate::weapons::put_away(&mut weapons);
+            hud.text = "Dragging: Use lets go, Fire shoves, mouse wheel nearer / further".into();
+            hud.time_left = 3.0;
             return;
         };
         let Ok((htf, _)) = hands.get_mut(hand) else { return };
-        // The hold point, short of a wall in between (hand_system moves the hand there in the physics step).
+        // Mouse wheel: nearer / further.
+        if scroll.delta.y != 0.0 {
+            g.dist = (g.dist + scroll.delta.y.signum() * HOLD_STEP).clamp(HOLD_NEAR, HOLD_FAR);
+        }
+        // The hold point, short of a wall in between (hand_system moves the hand there in the physics step), never
+        // higher than LIFT_MAX over the player's feet - looking up doesn't hoist the body - and eased toward from
+        // where it was (the view's small jitters don't shake the body).
         let want = eye + fw * (g.dist / dx_level::METERS_PER_UNIT) as f64;
         let h = level.0.collision.trace(eye, want, DVec3::splat(4.0));
-        let target = eye_b + dir_b * g.dist * h.fraction.clamp(0.0, 1.0) as f32;
-        g.target = Some(target);
-        r.life = 0.0;
+        let mut target = eye_b + dir_b * g.dist * h.fraction.clamp(0.0, 1.0) as f32;
+        let feet = player.body.location - DVec3::Z * player.params.height;
+        let feet_y = dx_level::ue_to_bevy([feet.x as f32, feet.y as f32, feet.z as f32])[1];
+        target.y = target.y.min(feet_y + LIFT_MAX);
+        let k = 1.0 - (-14.0 * time.delta_secs()).exp();
+        let eased = g.smooth.map_or(target, |p| p + (target - p) * k);
+        g.smooth = Some(eased);
+        g.target = Some(eased);
+        // Kept awake (not frozen) while held; its muscles stay off (limp).
+        r.life = r.life.min(2.0);
         r.still = 0.0;
         r.held = 0.25;
         // The body caught on something: the part left behind the hand.
@@ -1089,20 +1191,26 @@ fn grab_system(
         }
         world.ensure(&mut commands, anchor, 4.0);
         if g.stuck > STUCK_SECS {
+            set_held_damping(&mut commands, &r.bodies, false);
             release(&mut commands, g);
             *grab = None;
         }
         return;
     }
-    if !use_pressed || !posable_on() || screens || ph.dead || weapons.corpse.is_some() || carrying.held.is_some() || crate::carry::carrying() {
+    // pickups.rs found nothing (left) on a body this frame's Use searched: take hold of it now.
+    let requested = GRAB_REQ.lock().ok().and_then(|mut g| g.take());
+    if (!use_pressed && requested.is_none()) || !posable_on() || screens || ph.dead || weapons.corpse.is_some() || carrying.held.is_some() || crate::carry::carrying() {
         return;
     }
     // What the hand reaches first: the level, else a body's part along the view.
     let h = level.0.collision.trace(eye, eye + fw * GRAB_REACH, DVec3::ZERO);
     let reach_m = (GRAB_REACH * h.fraction.clamp(0.0, 1.0)) as f32 * dx_level::METERS_PER_UNIT;
-    let mut best: Option<(f32, Entity, usize, f32, f32, Option<usize>, bool)> = None;
+    let mut best: Option<(f32, Entity, usize, f32, f32, Option<usize>, bool, bool)> = None;
     for (ent, s, npc, rag) in &skels {
         if !s.ragdoll {
+            continue;
+        }
+        if requested.is_some() && npc.map(|n| n.blocker) != requested {
             continue;
         }
         let Ok(rg) = gts.get(s.root) else { continue };
@@ -1116,12 +1224,15 @@ fn grab_system(
                 continue;
             }
             if best.as_ref().is_none_or(|x| t < x.0) {
-                best = Some((t, ent, i, along, a.distance(*b), npc.map(|n| n.blocker), rag.is_some()));
+                best = Some((t, ent, i, along, a.distance(*b), npc.map(|n| n.blocker), rag.is_some(), npc.is_none_or(|n| n.searched)));
             }
         }
     }
-    // The trunk (hips, chest): the old Use - search the body, pick it up whole.
-    let Some((t, ent, part, along, len, blocker, live)) = best.filter(|b| b.2 >= 2) else { return };
+    // A body not searched yet: this Use searches it (pickups.rs), which asks for the grab when nothing's left on it.
+    let Some((t, ent, part, along, len, blocker, live, searched)) = best else { return };
+    if !searched && requested.is_none() {
+        return;
+    }
     if !live {
         let Some(bl) = blocker else { return };
         if let Ok(mut w) = WAKES.lock() {
@@ -1129,7 +1240,17 @@ fn grab_system(
         }
     }
     consume();
-    *grab = Some(Grab { body: ent, part, along, len: len.max(0.02), dist: t.clamp(HOLD_NEAR, HOLD_FAR), stuck: 0.0, hand: None, target: None });
+    *grab = Some(Grab {
+        body: ent,
+        smooth: None,
+        part,
+        along,
+        len: len.max(0.02),
+        dist: t.clamp(HOLD_NEAR, HOLD_FAR),
+        stuck: 0.0,
+        hand: None,
+        target: None,
+    });
 }
 
 /// Posable Bodies: the hand goes to the hold point in the physics step itself (at most PULL_MAX), and the held body's
@@ -1294,7 +1415,7 @@ fn grab_test_system(
                 *st = (7, now, st.2, h.z as f32);
             } else if now - st.1 > 1.5 {
                 if let Ok(mut g) = GRAB.lock() {
-                    *g = Some(Grab { body: st.2.unwrap(), part, along: 0.7, len: a.distance(b).max(0.02), dist: 0.9, stuck: 0.0, hand: None, target: None });
+                    *g = Some(Grab { body: st.2.unwrap(), smooth: None, part, along: 0.7, len: a.distance(b).max(0.02), dist: 0.9, stuck: 0.0, hand: None, target: None });
                 }
                 if let Ok(mut w) = WAKES.lock() {
                     w.push(skels.get(st.2.unwrap()).map(|x| x.2.blocker).unwrap_or(0));
@@ -1353,8 +1474,42 @@ fn grab_test_system(
         }
         8 => {
             let took = GRAB.lock().ok().and_then(|g| g.as_ref().map(|g| g.part));
+            if took.is_none() && now - st.1 < 2.0 {
+                return;
+            }
             println!("GRABTEST second Use took hold of {took:?}");
-            *st = (9, now, st.2, 0.0);
+            if took.is_some() {
+                if let Some(h) = st.2.and_then(|e| skels.get(e).ok()).and_then(|x| hips(x.1)) {
+                    println!("GRABTEST drag start hips {h:?}");
+                }
+                *st = (10, now, st.2, 0.0);
+            } else {
+                *st = (9, now, st.2, 0.0);
+            }
+        }
+        // Drag: the player walks backward 90 units a second for 3 s, looking a little down at the hold.
+        10 => {
+            let back = flycam.iter().next().map(|c| DVec3::new(-(c.yaw as f64).cos(), -(c.yaw as f64).sin(), 0.0)).unwrap_or(DVec3::NEG_X);
+            player.body.location += back * 90.0 * time.delta_secs().min(0.1) as f64;
+            for mut c in flycam.iter_mut() {
+                c.pitch += (-0.35 - c.pitch) * 0.1;
+            }
+            if now - st.1 > 2.0 && st.3 < 0.5 {
+                commands.spawn(bevy::render::view::screenshot::Screenshot::primary_window()).observe(bevy::render::view::screenshot::save_to_disk(format!("{dir}/grab_drag.png")));
+                st.3 = 1.0;
+            }
+            if now - st.1 > 3.0 {
+                frob.0 = true;
+                println!("GRABTEST drag: Use to let go");
+                *st = (11, now, st.2, 0.0);
+            }
+        }
+        11 if now - st.1 > 3.0 => {
+            if let Some(h) = st.2.and_then(|e| skels.get(e).ok()).and_then(|x| hips(x.1)) {
+                println!("GRABTEST drag end hips {h:?} (held: {})", GRAB.lock().is_ok_and(|g| g.is_some()));
+            }
+            commands.spawn(bevy::render::view::screenshot::Screenshot::primary_window()).observe(bevy::render::view::screenshot::save_to_disk(format!("{dir}/grab_after.png")));
+            *st = (12, now, st.2, 0.0);
         }
         _ => {}
     }

@@ -3666,6 +3666,10 @@ fn move_params(cx: &FlyCx, w: &Walk, player: &Player, carried_mass: f64, leg_spe
     if weapons_res.corpse.is_some() {
         params.ground_speed = (params.ground_speed - 40.0 * 3.0).max(100.0);
     }
+    // Dragging a body (Posable Bodies): a slow, heavy walk.
+    if crate::ragdoll::dragging() {
+        params.ground_speed *= 0.5;
+    }
     // Wounded legs and torso slow you down; with no legs you crawl.
     params.ground_speed *= leg_speed;
     // Modern Aiming: walking pace down the sights.
@@ -3677,7 +3681,8 @@ fn move_params(cx: &FlyCx, w: &Walk, player: &Player, carried_mass: f64, leg_spe
             && player.body.physics == Physics::Walking
             && wish.length() > 0.1
             && carrying.held.is_none()
-            && weapons_res.corpse.is_none();
+            && weapons_res.corpse.is_none()
+            && !crate::ragdoll::dragging();
         let sprint = crate::stamina::tick(time.delta_secs(), keys.pressed(KeyCode::ShiftLeft), can);
         // A light push of the pad's stick walks.
         if player.crouched || stick_walk == Some(true) {

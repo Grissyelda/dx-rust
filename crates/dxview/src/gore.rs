@@ -234,6 +234,80 @@ pub struct GoreState {
     dead: std::collections::HashMap<usize, f32>,
     pooled: std::collections::HashSet<usize>,
     drawn: bool,
+    /// Cells (CELL metres) holding a drawn level surface (built on a thread when a map starts).
+    surfaces: Option<std::collections::HashSet<(i32, i32, i32)>>,
+    building: Option<std::sync::mpsc::Receiver<std::collections::HashSet<(i32, i32, i32)>>>,
+}
+
+/// Size of a drawn-surface cell (metres).
+const CELL: f32 = 1.0;
+
+fn cell(p: Vec3) -> (i32, i32, i32) {
+    ((p.x / CELL).floor() as i32, (p.y / CELL).floor() as i32, (p.z / CELL).floor() as i32)
+}
+
+/// Every cell a drawn, solid level surface passes through (sampled every CELL / 2 across each triangle). The level's
+/// collision hull also holds faces nobody sees - the sky's backdrop above and round an outdoor map - and blood that
+/// landed on those hung in the air over the sky as black splats with trickles running down from them.
+fn surface_tris(lvl: &dx_level::Level) -> Vec<[Vec3; 3]> {
+    let mut out = Vec::new();
+    for b in lvl.batches.iter().filter(|b| {
+        !b.sky && b.mirror.is_none() && matches!(b.class, dx_level::SurfaceClass::Opaque | dx_level::SurfaceClass::Masked)
+    }) {
+        for t in b.indices.chunks_exact(3) {
+            out.push([t[0], t[1], t[2]].map(|i| Vec3::from(b.positions[i as usize])));
+        }
+    }
+    out
+}
+
+fn surface_cells(tris: &[[Vec3; 3]]) -> std::collections::HashSet<(i32, i32, i32)> {
+    let mut set = std::collections::HashSet::new();
+    let step = CELL * 0.5;
+    for &[a, bb, c] in tris {
+        let n = ((bb - a).length().max((c - a).length()) / step).ceil().clamp(1.0, 2000.0) as usize;
+        for i in 0..=n {
+            for j in 0..=(n - i) {
+                let (u, v) = (i as f32 / n as f32, j as f32 / n as f32);
+                set.insert(cell(a + (bb - a) * u + (c - a) * v));
+            }
+        }
+    }
+    set
+}
+
+/// How wide (Unreal units across) a flat decal at `p` on a face with normal `n` can be without hanging off the
+/// face: rings of points round it are traced into the surface, and the decal shrinks until nearly all of them find
+/// it at the same depth. A pool on the top of a narrow wall (a body lying up there) spread a disc out over the drop,
+/// seen from below as a black splotch in the sky.
+fn fit_size(lvl: &dx_level::Level, p: DVec3, n: DVec3, size: f32) -> f32 {
+    let n = n.normalize_or(DVec3::Z);
+    let a = n.cross(if n.z.abs() < 0.9 { DVec3::Z } else { DVec3::X }).normalize();
+    let b = n.cross(a);
+    let mut r = size as f64 * 0.5;
+    for _ in 0..5 {
+        let mut on = 0;
+        for k in 0..8 {
+            let ang = k as f64 * std::f64::consts::TAU / 8.0;
+            let q = p + (a * ang.cos() + b * ang.sin()) * r * 0.9;
+            let h = lvl.collision.trace(q + n * 4.0, q - n * 6.0, DVec3::ZERO);
+            // The face is there, about where the middle is (depth 4 = level with it).
+            if h.fraction < 1.0 && (h.fraction * 10.0 - 4.0).abs() < 2.5 && h.normal.dot(n) > 0.8 {
+                on += 1;
+            }
+        }
+        if on >= 7 {
+            return (r * 2.0) as f32;
+        }
+        r *= 0.7;
+    }
+    (r * 2.0) as f32
+}
+
+/// A splat at `p` (Bevy space) lands on something drawn: its cell or a neighbour holds a drawn surface.
+fn on_drawn(set: &std::collections::HashSet<(i32, i32, i32)>, p: Vec3) -> bool {
+    let (x, y, z) = cell(p);
+    (-1..=1).any(|dx| (-1..=1).any(|dy| (-1..=1).any(|dz| set.contains(&(x + dx, y + dy, z + dz)))))
 }
 
 fn rnd(seed: &mut u64) -> f64 {
@@ -337,6 +411,7 @@ pub fn bead_image(assets: &mut RuntimeAssets, images: &mut Assets<Image>) -> Han
 
 #[allow(clippy::too_many_arguments)]
 fn decal(
+    lvl: &dx_level::Level,
     commands: &mut Commands,
     assets: &mut RuntimeAssets,
     images: &mut Assets<Image>,
@@ -348,6 +423,19 @@ fn decal(
     size: f32,
     extra: Option<impl Bundle>,
 ) -> Option<Entity> {
+    // Only on a surface someone can see (never the sky's invisible backdrop faces).
+    if let Some(set) = &st.surfaces {
+        if !on_drawn(set, bv(at)) {
+            if env_on!("DXVIEW_GORELOG") {
+                println!("GORE splat refused at {at:?}: no drawn surface there");
+            }
+            return None;
+        }
+    }
+    if env_on!("DXVIEW_GORELOG") {
+        println!("GORE splat at {at:?} n {n:?} size {size:.0}{}", if st.surfaces.is_none() { " (index not ready)" } else { "" });
+    }
+    let size = if size > 2.0 { fit_size(lvl, at, n, size).max(1.5) } else { size };
     let tex = SPLATS[((rnd(&mut st.seed) * 4.0) as usize).min(3)];
     let img = crate::weapons::modulated_image_for(assets, images, tex)?;
     let normal = bv(n).normalize_or(Vec3::Y);
@@ -429,6 +517,24 @@ pub fn gore_system(
     let dt = time.delta_secs().min(0.05);
     let lvl = &level.0;
     let st = &mut *st;
+    // The drawn-surface index, made on a thread when the map starts (until it's there, splats go anywhere).
+    if st.surfaces.is_none() && st.building.is_none() {
+        let tris = surface_tris(lvl);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let t0 = std::time::Instant::now();
+            let set = surface_cells(&tris);
+            if env_on!("DXVIEW_GORELOG") {
+                println!("GORE drawn-surface cells: {} in {} ms", set.len(), t0.elapsed().as_millis());
+            }
+            let _ = tx.send(set);
+        });
+        st.building = Some(rx);
+    }
+    if let Some(set) = st.building.as_ref().and_then(|rx| rx.try_recv().ok()) {
+        st.surfaces = Some(set);
+        st.building = None;
+    }
     let eye = cam.iter().next().map(|c| c.translation()).unwrap_or(Vec3::ZERO);
     // New blood. (Surfaces hit straight on - the wall behind a shot, a landing limb - get their splat here.)
     let mut wall_hits: Vec<(DVec3, DVec3, f32)> = Vec::new();
@@ -489,7 +595,8 @@ pub fn gore_system(
                 let h = lvl.collision.trace(at + DVec3::Z * 8.0, at - DVec3::Z * 64.0, DVec3::ZERO);
                 if h.fraction < 1.0 && h.normal.z > 0.7 {
                     let p = at + DVec3::Z * 8.0 + DVec3::NEG_Z * 72.0 * h.fraction;
-                    let _ = decal(&mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, h.normal, 1.0, Some(Pool { t: 0.0, max }));
+                    let max = fit_size(lvl, p, h.normal, max);
+                    let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, h.normal, 1.0, Some(Pool { t: 0.0, max }));
                 }
             }
             Req::Burst(at, r, h) => {
@@ -507,8 +614,8 @@ pub fn gore_system(
                 let down = lvl.collision.trace(at, at - DVec3::Z * (h + 64.0), DVec3::ZERO);
                 if down.fraction < 1.0 {
                     let p = at + (DVec3::NEG_Z * (h + 64.0)) * down.fraction;
-                    let extra = Pool { t: 0.0, max: 150.0 };
-                    let _ = decal(&mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, down.normal, 1.0, Some(extra));
+                    let extra = Pool { t: 0.0, max: fit_size(lvl, p, down.normal, 150.0) };
+                    let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, down.normal, 1.0, Some(extra));
                 }
             }
         }
@@ -558,8 +665,8 @@ pub fn gore_system(
     st.drops.extend(spawned);
     for (p, n, size) in landed {
         let steep = n.z.abs() < 0.6;
-        let _ = decal(&mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, n, size, None::<()>);
-        if steep && size > 3.5 && n.z > -0.5 && rnd(&mut st.seed) < 0.75 {
+        let made = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, n, size, None::<()>).is_some();
+        if made && steep && size > 3.5 && n.z > -0.5 && rnd(&mut st.seed) < 0.75 {
             // Trickles from the splat: 1-3, from across its lower half, each its own speed, a little off straight
             // down (the face's own downhill direction, nudged sideways).
             let downhill = (DVec3::NEG_Z - n * DVec3::NEG_Z.dot(n)).normalize_or(DVec3::NEG_Z);
@@ -656,7 +763,7 @@ pub fn gore_system(
             // Onto the floor under the tip.
             let h = lvl.collision.trace(p + DVec3::Z * 8.0, p - DVec3::Z * 16.0, DVec3::ZERO);
             let (p, n) = if h.fraction < 1.0 { (p + DVec3::Z * 8.0 - DVec3::Z * 24.0 * h.fraction, h.normal) } else { (p, n) };
-            let _ = decal(&mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, n, size, None::<()>);
+            let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, n, size, None::<()>);
         }
     }
     // The dead bleed out: a pool spreads under each killed body (not robots, not the knocked out), where its
@@ -679,8 +786,9 @@ pub fn gore_system(
         }
         st.pooled.insert(n.blocker);
         let p = at + DVec3::Z * 16.0 + (DVec3::NEG_Z * 112.0) * h.fraction;
-        let max = if n.animal { 50.0 } else { 90.0 + rnd(&mut st.seed) as f32 * 40.0 } + st.bonus.get(&n.blocker).copied().unwrap_or(0.0);
-        let _ = decal(&mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, h.normal, 1.0, Some(Pool { t: 0.0, max }));
+        let max = if n.animal { 50.0 } else { 90.0 + rnd(&mut st.seed) as f32 * 40.0 } + st.bonus.get(&n.blocker).copied().unwrap_or(0.0).min(90.0);
+        let max = fit_size(lvl, p, h.normal, max);
+        let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, h.normal, 1.0, Some(Pool { t: 0.0, max }));
     }
     for (mut p, mut t) in &mut pools {
         if p.t > 40.0 {

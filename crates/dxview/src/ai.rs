@@ -4972,7 +4972,8 @@ fn fill_snaps<'a>(snaps: &mut Vec<Snap>, pawns: impl Iterator<Item = (&'a Npc, &
         s.last_seen = n.last_seen;
         s.enemy_timeout = n.enemy_timeout;
         s.alliances.clone_from(&n.alliances);
-        s.pos = d.body.location;
+        // A ragdolled body is found where it lies now (dragged off and hidden, it's no longer where the pawn fell).
+        s.pos = if s.dead { crate::ragdoll::body_spot(n.blocker, d.body.location).unwrap_or(d.body.location) } else { d.body.location };
         s.emit_carcass = n.emit_carcass && !n.carried;
         s.any_body = n.state == NpcState::Dead && !n.carried && !n.hp_body.robot && !n.animal;
         s.meat = n.state == NpcState::Dead && !n.carried && !n.hp_body.robot;
