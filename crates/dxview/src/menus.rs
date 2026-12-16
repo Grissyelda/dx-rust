@@ -1200,7 +1200,6 @@ impl Enhance {
             ("InventorySort", "Interface", "Inventory Auto-Sort", "A Sort button on the inventory screen packs the items neatly, weapons first."),
             ("InventoryRotate", "Interface", "Item Rotation", "Items can lie turned in the inventory grid: R or right click while dragging (the pad's X) turns one, R turns the selected item in place. A Pack button turns and rearranges everything to free the most room, Shift-click puts an item on the belt, and pickups that only fit turned go in turned. Controller: Y uses / equips the item under the cursor, LT drops it, LB / RB change screens."),
             ("PersistentDebris", "Visuals", "Casings And Blood Stay", "Shell casings never vanish, many more blood splats stay, and blood, bullet holes and casings are still there when you come back to a map or load a save."),
-            ("DiegeticScreens", "Interface", "Terminals In The World", "Computers, ATMs and keypads are used where they stand: the view moves in to the screen (the security terminal unfolds first), the original interface shows on the monitor and the mouse works on it; keypads are pressed button by button. Move the mouse off the screen for a second to step away."),
             ("DiscordPresence", "Interface", "Discord Rich Presence", "Show your location, mission and difficulty in Discord."),
             ("BodyAlarms", "AI", "Bodies Raise Alarms", "Guards who find a friend's body - dead or unconscious - run for the nearest alarm and then search the spot; with no alarm about they shout and others come to look."),
             ("SmarterAI", "AI", "Smarter AI", "GMDX's AI work plus our stealth: guards see better by difficulty and may open fire at once when they spot or hear you close by, wait a moment before shooting after losing you, lay down suppressive fire where you vanished, miss more against a moving target, strafe across your aim and pick new firing spots between shots, throw grenades when you're dug in, answer alarms from much farther away; cameras see farther and tell guards where you are. Ours: true darkness hides you beyond arm's reach, guards that searched in vain stay on edge, call each other over, and notice lights going out and doors opening."),
@@ -1294,6 +1293,16 @@ impl Enhance {
             c.value = crate::settings::get(key);
             c.saved = c.value;
             items.push(tag(c, group));
+        }
+        {
+            let mut c = debug_mode_choice();
+            c.key = "DiegeticScreens".into();
+            c.label = "Terminals In The World".into();
+            c.help = "Computers, ATMs and keypads are used where they stand, their original interface on the monitor. Live (as Doom 3's screens): look at a computer's screen from close by and it comes up - the crosshair is its mouse, Fire clicks, your weapon lowers, and you can still look and walk; look away or walk off and it goes down. Keypads: Use, then aim at the buttons and Fire. Clicking a text field holds the keys for typing. Zoom In: the view moves in to the screen and the mouse has its own cursor; move it off the screen (or press Escape) to step away.".into();
+            c.kind = ChoiceKind::Enum(vec!["Off".into(), "Live".into(), "Zoom In".into()]);
+            c.value = setting!("DiegeticScreens");
+            c.saved = c.value;
+            items.push(tag(c, "Interface"));
         }
     }
     /// The Nameless Mod's own settings screen (tnmMenuTNMOptions): Trestkon's option flags, with the mod's labels.
@@ -1790,6 +1799,13 @@ pub fn keypad_noted() -> bool {
     KEYPAD_NOTED.load(std::sync::atomic::Ordering::Relaxed)
 }
 static KEYPAD_NOTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+static KEYPAD_CLOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A live keypad was looked away from (diegetic.rs): its window closes, as Escape would.
+pub fn close_keypad() {
+    KEYPAD_CLOSE.store(true, Ordering::Relaxed);
+}
 
 pub fn keypad_blocker() -> Option<usize> {
     KEYPAD_NOW.lock().ok().and_then(|k| k.as_ref().map(|k| k.0))
@@ -4141,7 +4157,13 @@ pub fn menu_system(
     mp_tick(st, dt, &mut hud, &mut assets);
     mods_tick(st, &mut hud, &mut assets);
     let was_open = OPEN.load(Ordering::Relaxed);
-    let is_open = !st.stack.is_empty();
+    // A live keypad (diegetic.rs) is worked with the crosshair in the running game: its window neither pauses the
+    // game nor frees the pointer.
+    if KEYPAD_CLOSE.swap(false, Ordering::Relaxed) && matches!(st.stack.last().map(|w| &w.body), Some(Body::Keypad(_))) {
+        st.stack.pop();
+    }
+    let live_keypad = crate::diegetic::live_keypad() && st.stack.len() == 1 && matches!(st.stack.last().map(|w| &w.body), Some(Body::Keypad(_)));
+    let is_open = !st.stack.is_empty() && !live_keypad;
     // The key that opened the menu this frame (Escape) mustn't also close it.
     let opened_now = is_open && !was_open;
     pause_and_backdrop(st, &mut vtime, &mut cursor_opts, &mut backdrop, is_open, was_open);

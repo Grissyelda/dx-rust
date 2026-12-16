@@ -21,6 +21,44 @@ use bevy::render::render_resource::TextureFormat;
 use glam::DVec3;
 use std::sync::Mutex;
 
+/// Live terminals (Terminals In The World = Live, the default; 2 = the older Zoom In): as Doom 3's in-world GUIs.
+/// Looking at a computer's screen from close by brings it up where it stands - no camera move, no "Use" - and the
+/// crosshair is its mouse: where the view's centre meets the screen is the cursor, Fire clicks, the weapon is
+/// lowered meanwhile, and you keep walking and looking. Looking away for a moment (or walking off) puts it down.
+/// Keypads are taken with Use and pressed with the crosshair and Fire, with the game going on round you. Typing in
+/// a field (a login) holds the keys for the terminal until it's done.
+pub fn live_mode() -> bool {
+    enabled() && setting!("DiegeticScreens") < 1.5
+}
+
+/// How close a screen must be for the crosshair to work it (Unreal units: about Doom 3's reach, under the frob
+/// distance), how long the crosshair may be off it before it's put down, and how far you may walk off.
+const LIVE_REACH: f64 = 100.0;
+const LIVE_LEAVE: f32 = 0.75;
+const LIVE_FAR: f64 = 190.0;
+
+/// A live terminal is up (its crosshair cursor, the game going on round it).
+pub fn live() -> bool {
+    SESSION.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|s| s.live && s.phase != Phase::Closing))
+}
+
+/// A live terminal is up and the keys are free for walking (nothing is being typed into it).
+pub fn live_free() -> bool {
+    live() && !crate::computers::typing()
+}
+
+/// A live keypad is up (menus.rs: its window neither pauses the game nor frees the pointer).
+pub fn live_keypad() -> bool {
+    SESSION.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|s| s.live && s.kind == Kind::Keypad && s.phase != Phase::Closing))
+}
+
+static ON_SCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The crosshair is on a live terminal's screen (hud.rs hides the crosshair: the screen draws its own cursor).
+pub fn live_on_screen() -> bool {
+    ON_SCREEN.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 pub fn enabled() -> bool {
     setting!("DiegeticScreens") > 0.5
 }
@@ -336,6 +374,8 @@ struct Session {
     desk: (i32, i32, i32),
     /// How far the terminal moved from its map place (shift_of).
     off: DVec3,
+    /// Live (Doom 3 style): the crosshair is the cursor, the view doesn't move.
+    live: bool,
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -348,7 +388,7 @@ static PAD_DELTA: Mutex<Vec2> = Mutex::new(Vec2::ZERO);
 /// A terminal is up with its own cursor: the pointer stays locked, the mouse's motion moves the cursor on the
 /// monitor (keybinds.rs keeps the pad in its menu mode and hands its cursor motion here).
 pub fn virtual_cursor() -> bool {
-    SESSION.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|s| s.kind == Kind::Computer && s.phase != Phase::Closing))
+    SESSION.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|s| s.kind == Kind::Computer && !s.live && s.phase != Phase::Closing))
 }
 
 pub fn add_pad_delta(d: Vec2) {
@@ -402,6 +442,24 @@ pub struct DgRes {
     gen: u64,
     /// Which screen shape the screen entity's mesh was built for.
     screen_key: u64,
+    /// Live mode: the level's terminals (actor, mesh actor), their screens as last worked out (by actor: rect and
+    /// the shift it was made for), a terminal asked to come up (actor, seconds waited), and one just put down that
+    /// doesn't come up again until the crosshair has left it.
+    terminals: Vec<(usize, usize)>,
+    rects: std::collections::HashMap<usize, (Rect3, DVec3)>,
+    pending: Option<(usize, f32)>,
+    block: Option<usize>,
+}
+
+/// A computer's screen in the world (the start of a session and live focus both use it).
+fn computer_rect(lvl: &dx_level::Level, actor: usize, mi: usize, off: DVec3) -> Option<Rect3> {
+    let a = &lvl.actors[actor];
+    let base = screen_class(a);
+    let def = base.and_then(screen_def)?;
+    let ma = &lvl.mesh_actors[mi];
+    let sc = draw_scale(a);
+    let def = if base == Some("ComputerPersonal") { mesh_screen(ma, sc, &def).unwrap_or(def) } else { def };
+    Some(Rect3::new(to_world(ma, sc, def.bl) + off, to_world(ma, sc, def.br) + off, to_world(ma, sc, def.tl) + off).with_tr(def.tr.map(|t| to_world(ma, sc, t) + off)))
 }
 
 fn quad_mesh(w: f32, h: f32) -> Mesh {
@@ -607,6 +665,93 @@ pub fn diegetic_system(
         for e in [res.screen.take().map(|s| s.0), res.cam.take().map(|c| c.0), res.lcd.take().map(|l| l.0), res.hover.take()].into_iter().flatten() {
             commands.entity(e).despawn();
         }
+        res.terminals.clear();
+        res.rects.clear();
+        res.pending = None;
+        res.block = None;
+    }
+    // ---- live focus: a computer screen under the crosshair, close by, comes up by itself (Doom 3's GUIs).
+    // (Before the session lock is taken: screen_open() asks live(), which takes it too.)
+    let (camera, gt) = *cam;
+    let eye = ue(gt.translation());
+    let fwd = (ue(gt.translation() + *gt.forward()) - eye).normalize_or_zero();
+    let no_session = SESSION.lock().map(|g| g.is_none()).unwrap_or(false);
+    if live_mode() && no_session {
+        if res.terminals.is_empty() {
+            res.terminals = lvl
+                .mesh_actors
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| screen_class(&lvl.actors[m.actor]).and_then(screen_def).is_some())
+                .map(|(mi, m)| (m.actor, mi))
+                .collect();
+        }
+        let busy = crate::menus::open()
+            || crate::inventory_screen::screen_open()
+            || crate::consys::third_person()
+            || crate::cinematic::active()
+            || crate::ragdoll::dragging()
+            || crate::carry::carrying()
+            || crate::thirdperson::active();
+        let mut under: Option<usize> = None;
+        if !busy {
+            let terms = res.terminals.clone();
+            for (actor, mi) in terms {
+                let at = lvl.mesh_actors[mi].location;
+                let at = DVec3::new(at[0] as f64, at[1] as f64, at[2] as f64);
+                if at.distance(eye) > LIVE_REACH + 120.0 {
+                    continue;
+                }
+                let off = shift_of(&decos, mi);
+                let rect = match res.rects.get(&actor) {
+                    Some((r, o)) if o.distance(off) < 0.5 => *r,
+                    _ => {
+                        let Some(r) = computer_rect(lvl, actor, mi, off) else { continue };
+                        res.rects.insert(actor, (r, off));
+                        r
+                    }
+                };
+                // Facing it, close enough, the crosshair inside the picture.
+                if fwd.dot(rect.n) > -0.1 {
+                    continue;
+                }
+                if let Some((u, v)) = rect.hit(eye, fwd) {
+                    let d = (rect.bl - eye).dot(rect.n) / fwd.dot(rect.n);
+                    if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) && d > 0.0 && d <= LIVE_REACH {
+                        // (Not through a wall.)
+                        let h = lvl.collision.trace(eye, eye + fwd * (d - 2.0).max(0.0), DVec3::ZERO);
+                        if h.fraction >= 0.999 {
+                            under = Some(actor);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        if res.block.is_some() && res.block != under {
+            res.block = None;
+        }
+        match (under, res.pending) {
+            (Some(a), None) if res.block != Some(a) && crate::computers::open_actor().is_none() => {
+                crate::computers::frob(a);
+                res.pending = Some((a, 0.0));
+                if env_on!("DXVIEW_DGLOG") {
+                    println!("DG live focus {}", lvl.actors[a].name);
+                }
+            }
+            (_, Some((a, t))) => {
+                // Waiting for it to open (computers.rs, next frame); it may refuse (an ATM out of order...).
+                if crate::computers::open_actor() == Some(a) || t > 1.0 {
+                    res.pending = None;
+                    if t > 1.0 {
+                        res.block = Some(a);
+                    }
+                } else {
+                    res.pending = Some((a, t + dt));
+                }
+            }
+            _ => {}
+        }
     }
     let mut guard = SESSION.lock().unwrap_or_else(|e| e.into_inner());
     // ---- start
@@ -648,6 +793,7 @@ pub fn diegetic_system(
                     flash: None,
                     desk: (sw, sh, 2),
                     off,
+                    live: live_mode(),
                 });
             }
         } else if let Some(b) = keypad {
@@ -674,6 +820,7 @@ pub fn diegetic_system(
                         flash: None,
                         desk: (0, 0, 1),
                         off,
+                        live: live_mode(),
                     });
                 }
             }
@@ -695,20 +842,58 @@ pub fn diegetic_system(
                 play(lvl, &mut anims, s.mesh_actor, "Deactivate");
             }
         }
-        if s.phase == Phase::Opening && s.t >= CAM_IN.max(s.unfold) {
+        if s.phase == Phase::Opening && s.t >= if s.live { s.unfold } else { CAM_IN.max(s.unfold) } {
+            if env_on!("DXVIEW_DGLOG") {
+                println!("DG active {:?} live {}", s.kind, s.live);
+            }
             s.phase = Phase::Active;
             s.t = 0.0;
         }
-        if s.phase == Phase::Closing && s.t >= CAM_OUT {
+        if s.phase == Phase::Closing && (s.live || s.t >= CAM_OUT) {
             end = true;
+            if s.live {
+                res.block = Some(s.actor);
+            }
         }
         // The mouse on the screen.
         s.mouse_uv = None;
         let pad_d = PAD_DELTA.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
-        if s.phase == Phase::Active && s.kind == Kind::Computer {
+        if s.phase == Phase::Active && s.live {
+            // Live: the crosshair is the cursor - where the view's centre meets the screen.
+            let hit = s.rect.hit(eye, fwd).filter(|_| fwd.dot(s.rect.n) < -0.05);
+            s.mouse_uv = hit.filter(|&(u, v)| {
+                let inside = (-0.002..=1.002).contains(&u) && (-0.002..=1.002).contains(&v);
+                let near = s.kind == Kind::Keypad && (-0.25..=1.25).contains(&u) && (-0.6..=1.2).contains(&v);
+                inside || near
+            });
+            if let Some(uv) = env_val!("DXVIEW_DG_MOUSE").map(str::to_owned).and_then(|v| {
+                let p: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                (p.len() == 2).then(|| (p[0], p[1]))
+            }) {
+                s.mouse_uv = Some(uv);
+            }
+            if let Some(uv) = s.mouse_uv {
+                s.cursor = uv;
+            }
+            if env_on!("DXVIEW_DGLOG") && (s.t * 2.0).floor() != ((s.t - dt) * 2.0).floor() {
+                println!("DG live mouse {:?} out {:.2}", s.mouse_uv, s.out);
+            }
+            // Looked away (or walked off): put down. A computer logs out; a keypad closes.
+            let far = s.rect.c.distance(eye) > LIVE_FAR;
+            s.out = if s.mouse_uv.is_some() && !far { 0.0 } else { s.out + dt };
+            if s.out >= LIVE_LEAVE || far {
+                s.out = 0.0;
+                if env_on!("DXVIEW_DGLOG") {
+                    println!("DG live leave {:?}{}", s.kind, if far { " (walked off)" } else { "" });
+                }
+                match s.kind {
+                    Kind::Computer => LEAVE.store(true, std::sync::atomic::Ordering::Relaxed),
+                    Kind::Keypad => crate::menus::close_keypad(),
+                }
+            }
+        } else if s.phase == Phase::Active && s.kind == Kind::Computer {
             // The terminal's own cursor: the mouse's motion over the screen's size as seen now, so it moves like a
             // pointer would across the monitor, and never leaves it.
-            let (camera, gt) = *cam;
             let px = |u: f64, v: f64| camera.world_to_viewport(gt, bevy(s.rect.at(u, v))).ok();
             let (pw, ph) = match (px(0.0, 0.0), px(1.0, 0.0), px(0.0, 1.0)) {
                 (Some(a), Some(b), Some(c)) => ((b - a).length().max(60.0), (c - a).length().max(45.0)),
@@ -726,7 +911,6 @@ pub fn diegetic_system(
             }
             s.mouse_uv = Some(s.cursor);
         } else if s.phase == Phase::Active {
-            let (camera, gt) = *cam;
             if let Some(ray) = window.cursor_position().and_then(|c| camera.viewport_to_world(gt, c).ok()) {
                 let o = ue(ray.origin);
                 let d = (ue(ray.origin + *ray.direction) - o).normalize_or_zero();
@@ -798,6 +982,7 @@ pub fn diegetic_system(
         if s.flash.is_some_and(|f| f.1 <= 0.0) {
             s.flash = None;
         }
+        ON_SCREEN.store(s.live && s.mouse_uv.is_some() && s.phase == Phase::Active, std::sync::atomic::Ordering::Relaxed);
         if s.kind == Kind::Computer && s.phase != Phase::Closing {
             let (sw, sh, sc) = s.desk;
             view = Some((sw, sh, sc, s.phase == Phase::Active, s.mouse_uv.map(|(u, v)| ((u * sw as f64).floor() as i32, (v * sh as f64).floor() as i32))));
@@ -984,6 +1169,9 @@ pub fn diegetic_system(
     if end {
         *guard = None;
     }
+    if guard.is_none() {
+        ON_SCREEN.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
 }
 
 /// The keypad's display: the code typed (or the result) in green on black, 96 x 24 pixels.
@@ -1032,6 +1220,13 @@ pub fn place_system(
     let eye_fov = pp.fov;
     if let Ok(mut e) = EYE.lock() {
         *e = Some((eye_tf, eye_fov, **vm));
+    }
+    // Live: the view stays the player's; the weapon is lowered while the terminal is up (Doom 3's Weapon_GUI).
+    if s.live {
+        if s.phase != Phase::Closing {
+            vm.set_if_neq(Visibility::Hidden);
+        }
+        return;
     }
     // Fit the screen. Computers keep the player's own field of view with the monitor filling about 60% of the
     // view's height, the room still round it (as a terminal in Prey / Human Revolution); keypads (with room for

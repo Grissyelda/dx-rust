@@ -52,7 +52,7 @@ pub fn request_open(screen: usize) {
 }
 
 pub fn screen_open() -> bool {
-    SCREEN_OPEN.load(Ordering::Relaxed) || crate::computers::open() || crate::menus::open() || crate::menus::intro_map() || crate::credits::open()
+    SCREEN_OPEN.load(Ordering::Relaxed) || (crate::computers::open() && !crate::diegetic::live()) || crate::menus::open() || crate::menus::intro_map() || crate::credits::open()
 }
 
 static OPEN_BOT: std::sync::Mutex<Option<(Entity, bool)>> = std::sync::Mutex::new(None);
@@ -1463,7 +1463,7 @@ pub fn inventory_screen_system(
         return;
     }
     let st = &mut *cx.st;
-    cx.binds.capture = st.open || crate::computers::open() || crate::menus::open() || crate::credits::open() || crate::overwatch::open();
+    cx.binds.capture = st.open || (crate::computers::open() && !crate::diegetic::live_free()) || crate::menus::open() || crate::credits::open() || crate::overwatch::open();
     SCREEN_OPEN.store(st.open, Ordering::Relaxed);
     let (canvas_img, canvas_e, _) = st.canvas.clone().unwrap();
     let (cursor_img, cursor_e, _) = st.cursor.clone().unwrap();

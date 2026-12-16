@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Live terminals (Terminals In The World = Live), after Doom 3's in-world screens**: look at a computer's screen
+  from close by and it comes up right there on its monitor, with no Use and no camera move. The crosshair is its
+  mouse, Fire clicks, your weapon lowers, and you keep looking and walking around. Look away for a moment or walk off
+  and it goes down. Clicking a text field (a login) holds the keys for typing until you're done. Keypads: Use, then
+  aim at the buttons and Fire, with the game carrying on round you. The older zoom-in behaviour is the setting's
+  Zoom In choice.
 - **Fluid Blood: no more black splotches in the sky**: a pool under a body lying on top of a narrow wall spread out
   past the edge, and from below it hung in the air as a big black splat against the sky. Pools and splats now shrink
   to fit the surface they land on (traced round their rim), and blood no longer sticks to the level's invisible

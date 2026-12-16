@@ -77,6 +77,14 @@ pub fn open() -> bool {
     OPEN.load(Ordering::Relaxed)
 }
 
+static TYPING: AtomicBool = AtomicBool::new(false);
+
+/// Something is being typed into the open terminal (a login field, a game): a live terminal (diegetic.rs) then
+/// holds the keys; otherwise they're free for walking.
+pub fn typing() -> bool {
+    open() && TYPING.load(Ordering::Relaxed)
+}
+
 /// The level actor of the terminal that's open.
 pub fn open_actor() -> Option<usize> {
     let a = OPEN_ACTOR.load(Ordering::Relaxed);
@@ -3718,9 +3726,13 @@ fn term_frame(cx: &mut CompCx, fr: &CompFrame, wheel: &mut MessageReader<MouseWh
         }
         // Diegetic: stepping away (diegetic.rs asks; or right click off a choice, or a walk key while not typing).
         let mut leave = crate::diegetic::take_leave();
+        let typing_now = matches!(t.focus, Some(Wid::Edit(_))) || matches!(t.screen, Some(Screen::Game(_)));
+        TYPING.store(typing_now, Ordering::Relaxed);
         if fr.dg.is_some_and(|v| v.mouse.is_some()) {
-            let typing = matches!(t.focus, Some(Wid::Edit(_))) || matches!(t.screen, Some(Screen::Game(_)));
+            let typing = typing_now;
+            // (A live terminal is walked away from: the keys move you, diegetic.rs puts it down.)
             let walk = !typing
+                && !crate::diegetic::live()
                 && [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD, KeyCode::ArrowUp, KeyCode::ArrowDown]
                     .iter()
                     .any(|k| binds.keys.just_pressed(*k));

@@ -110,6 +110,10 @@ pub(crate) fn desk(c: &mut Canvas, small: &UiFont, headers: &UiFont, logo: Optio
 
 /// The step-away hint for the status line.
 pub(crate) fn leave_hint() -> String {
+    // Live terminals (diegetic.rs) are put down by looking away.
+    if crate::diegetic::live() {
+        return "FIRE: CLICK   LOOK AWAY: STEP AWAY".to_string();
+    }
     if crate::gamepad::pad_in_use() {
         "B  STEP AWAY".to_string()
     } else {

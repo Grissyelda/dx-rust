@@ -341,7 +341,8 @@ pub fn crosshair_system(
     }
     // The scope and binocular views hide the crosshair (DeusExScopeView.ActivateView).
     let zoomed = zoom.0.is_some();
-    let menu = crate::inventory_screen::screen_open() || crate::consys::third_person() || crate::cinematic::active();
+    // (On a live terminal's screen the screen draws its own cursor where the crosshair is.)
+    let menu = crate::inventory_screen::screen_open() || crate::consys::third_person() || crate::cinematic::active() || crate::diegetic::live_on_screen();
     for (mut img, mut node, size, mut vis) in &mut cross {
         // (Reading a datacube hides the crosshair: InformationDevices.Frob, SetCrosshair(False).)
         let reading = crate::info::reading() || crate::radish::active();

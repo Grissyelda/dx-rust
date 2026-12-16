@@ -163,6 +163,11 @@ pub fn frob_target_system(
         return;
     }
     hl.timer = 0.1;
+    // Working a live terminal (diegetic.rs): no highlight box over the screen being used.
+    if crate::diegetic::live() {
+        hl.target = None;
+        return;
+    }
     let lvl = &level.0;
     let eye = bevy_to_ue(cam.translation.to_array());
     let eye = DVec3::new(eye[0] as f64, eye[1] as f64, eye[2] as f64);

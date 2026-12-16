@@ -3003,7 +3003,7 @@ fn look_step(
     let free_cam = thirdperson::free();
     let mut looked = false;
     // While the Diegetic Healing overlay is up, the mouse / right stick move its medkit cursor instead.
-    if cursor.grab_mode == CursorGrabMode::Locked && !healui::active() && !computers::open() && !diegetic::virtual_cursor() && !crate::radish::active() {
+    if cursor.grab_mode == CursorGrabMode::Locked && !healui::active() && (!computers::open() || diegetic::live()) && !diegetic::virtual_cursor() && !crate::radish::active() {
         // MouseSensitivity (default 3) scales the look; Invert Mouse flips the pitch.
         let k = 0.0022 * crate::settings::mouse_sensitivity() / 3.0;
         let inv = if crate::settings::invert_mouse() { -1.0 } else { 1.0 };

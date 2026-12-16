@@ -2114,8 +2114,8 @@ pub fn select_system(
             }
         }
     }
-    if carrying.held.is_some() || crate::ragdoll::dragging() {
-        return; // hands are full
+    if carrying.held.is_some() || crate::ragdoll::dragging() || crate::diegetic::live() {
+        return; // hands are full (or on a live terminal)
     }
     // Picking up a body puts the POVCorpse "item" in hand; nothing else can be selected while carrying it.
     if let Some(body) = weapons.want_corpse.take() {
@@ -3160,7 +3160,9 @@ pub fn weapon_system(
     let Some(h) = weapons.held.as_mut() else {
         return;
     };
+    // (On a live terminal, Fire is its mouse button: diegetic.rs.)
     let pulled = weapons_can_fire(&h.stats)
+        && !crate::diegetic::live()
         && (mouse.just_pressed(MouseButton::Left)
             || injected_fire
             || (h.stats.automatic && mouse.pressed(MouseButton::Left)));
