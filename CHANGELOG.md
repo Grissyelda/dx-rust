@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Mod Assets folder from inside the game**: Settings > Mods has a Mod Assets Folder row. Choose... opens a folder
+  browser drawn in the mod list (starting from home, Downloads, phone storage, SD cards, drives or mounted disks), and
+  Use This Folder checks the folder holds mods DX RUST knows before setting it. This works on every platform,
+  including Android (Snapdragon), Linux, the Steam Deck and macOS, where the Windows launcher isn't available. Scan
+  Again re-checks the folder and Forget clears it.
 - **Crash reports on every platform**: a crash now always leaves crash.log in the game's data folder, including
   hard crashes that happen outside the game's own code (a graphics driver faulting, an abort), on Windows, Linux,
   Steam Deck, macOS and Android. The log says what kind of crash it was, where, and the last step the game had

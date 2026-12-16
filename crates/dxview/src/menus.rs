@@ -7068,8 +7068,8 @@ fn mp_action(win: &mut Win, action: u8, acts: &mut Vec<Act>) -> bool {
         (ACT_MOD_INSTALL | ACT_MOD_PAGE | ACT_MOD_REMOVE, Body::Mods(m)) => {
             let msg = match action {
                 ACT_MOD_INSTALL => m.main_action(),
-                ACT_MOD_PAGE => m.page().map(|t| (t, false)),
-                _ => m.remove().map(|t| (t, true)),
+                ACT_MOD_PAGE => m.second_action(),
+                _ => m.third_action(),
             };
             if let Some((t, ask)) = msg {
                 acts.push(mods_msg(t, ask));
@@ -8115,10 +8115,12 @@ fn mods_msg(t: String, ask: bool) -> Act {
 /// row's progress, the message when it's done).
 fn mods_tick(st: &mut Menus, hud: &mut ClassicHud, assets: &mut RuntimeAssets) {
     let Some(Win { f, body: Body::Mods(m), .. }) = st.stack.last_mut() else { return };
-    let label = m.main_label();
-    if let Some(a) = f.actions.iter_mut().find(|a| a.1 == ACT_MOD_INSTALL) {
-        if a.2 != label {
-            a.2 = label.to_string();
+    let (l0, l1, l2) = m.labels();
+    for (act, label) in [(ACT_MOD_INSTALL, l0), (ACT_MOD_PAGE, l1), (ACT_MOD_REMOVE, l2)] {
+        if let Some(a) = f.actions.iter_mut().find(|a| a.1 == act) {
+            if a.2 != label {
+                a.2 = label.to_string();
+            }
         }
     }
     if let Some((t, ask)) = m.poll() {

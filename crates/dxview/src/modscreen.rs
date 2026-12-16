@@ -6,6 +6,7 @@
 use modkit::catalog::{Entry, CATALOG};
 use modkit::install::{self, Found, State};
 use std::hash::{Hash, Hasher};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
@@ -24,11 +25,113 @@ pub struct ModsView {
     job: Option<Arc<Mutex<Job>>>,
     /// Something changed this run: the game uses its mods from the next start.
     pub changed: bool,
+    /// launcher.txt's ModAssets= folder (one folder holding every mod), if set.
+    assets: Option<PathBuf>,
+    /// Choosing the Mod Assets folder: the folder browser (the list shows folders instead of mods).
+    browse: Option<Browser>,
+}
+
+/// A folder browser drawn in the mod list, for platforms without the launcher (Android, Linux, macOS, the Deck).
+struct Browser {
+    /// None = the list of places to start from (drives, home, Downloads, SD cards).
+    dir: Option<PathBuf>,
+    /// The rows after "Up": (shown name, folder).
+    entries: Vec<(String, PathBuf)>,
+    /// The help line's scan of the selected folder, kept per folder (reading a big folder tree each redraw is slow).
+    scanned: std::sync::Mutex<Option<(PathBuf, Vec<&'static str>)>>,
+}
+
+impl Browser {
+    fn at(dir: Option<PathBuf>) -> Browser {
+        let entries = match &dir {
+            None => places(),
+            Some(d) => {
+                let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(d)
+                    .map(|rd| {
+                        rd.flatten()
+                            .map(|e| e.path())
+                            .filter(|p| p.is_dir())
+                            .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
+                            .map(|p| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), p))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                v.sort_by_key(|e| e.0.to_lowercase());
+                v
+            }
+        };
+        Browser { dir, entries, scanned: std::sync::Mutex::new(None) }
+    }
+
+    /// The folder the selected row stands for (row 0 = "Up" = the folder being shown).
+    fn target(&self, sel: Option<usize>) -> Option<PathBuf> {
+        match sel {
+            Some(i) if i >= 1 => self.entries.get(i - 1).map(|e| e.1.clone()),
+            _ => self.dir.clone(),
+        }
+    }
+}
+
+/// Where the browser starts when it's above every folder.
+fn places() -> Vec<(String, PathBuf)> {
+    let mut v: Vec<(String, PathBuf)> = Vec::new();
+    let mut add = |name: String, p: PathBuf| {
+        if p.is_dir() && !v.iter().any(|e| e.1 == p) {
+            v.push((name, p));
+        }
+    };
+    if crate::platform::android() {
+        add("Phone storage".into(), PathBuf::from("/storage/emulated/0"));
+        add("Downloads".into(), PathBuf::from("/storage/emulated/0/Download"));
+        if let Ok(rd) = std::fs::read_dir("/storage") {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().to_string();
+                if n != "emulated" && n != "self" {
+                    add(format!("SD card ({n})"), e.path());
+                }
+            }
+        }
+    }
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
+    if let Some(h) = &home {
+        add("Home".into(), h.clone());
+        add("Downloads".into(), h.join("Downloads"));
+        add("Documents".into(), h.join("Documents"));
+    }
+    for d in install::download_dirs() {
+        let name = format!("{}", d.display());
+        add(name, d);
+    }
+    if cfg!(windows) {
+        for c in b'C'..=b'Z' {
+            add(format!("Drive {}:", c as char), PathBuf::from(format!("{}:\\", c as char)));
+        }
+    } else {
+        add("/ (the whole disk)".into(), PathBuf::from("/"));
+        // Steam Deck SD cards and USB drives.
+        for base in ["/run/media", "/media", "/Volumes"] {
+            if let Ok(rd) = std::fs::read_dir(base) {
+                for e in rd.flatten() {
+                    add(format!("{} {}", base, e.file_name().to_string_lossy()), e.path());
+                }
+            }
+        }
+    }
+    v
 }
 
 impl ModsView {
     pub fn new() -> ModsView {
-        let mut v = ModsView { sel: Some(0), scroll: 0, states: Vec::new(), found: Vec::new(), job: None, changed: false };
+        let mut v = ModsView {
+            sel: Some(0),
+            scroll: 0,
+            states: Vec::new(),
+            found: Vec::new(),
+            job: None,
+            changed: false,
+            assets: None,
+            browse: None,
+        };
         v.refresh();
         v
     }
@@ -37,6 +140,111 @@ impl ModsView {
     pub fn refresh(&mut self) {
         self.states = CATALOG.iter().map(install::state).collect();
         self.found = install::find_downloads();
+        let lines = unreal_pkg::mods::read_launcher_txt(&unreal_pkg::paths::data_dir().join("launcher.txt"));
+        self.assets = lines
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("ModAssets"))
+            .map(|(_, v)| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from);
+    }
+
+    /// The last row of the mod list: the Mod Assets folder.
+    fn assets_row(&self) -> bool {
+        self.browse.is_none() && self.sel == Some(CATALOG.len())
+    }
+
+    fn row_count(&self) -> usize {
+        match &self.browse {
+            Some(b) => b.entries.len() + 1,
+            None => CATALOG.len() + 1,
+        }
+    }
+
+    /// The three buttons' labels: (main, second, third).
+    pub fn labels(&self) -> (&'static str, &'static str, &'static str) {
+        if self.browse.is_some() {
+            ("Open", "Use This Folder", "Back")
+        } else if self.assets_row() {
+            ("Choose...", "Scan Again", "Forget")
+        } else {
+            (self.main_label(), "Get It", "Remove")
+        }
+    }
+
+    /// The second button (Get It, Use This Folder, Scan Again): (message, ask to restart).
+    pub fn second_action(&mut self) -> Option<(String, bool)> {
+        if let Some(b) = &self.browse {
+            let Some(dir) = b.target(self.sel) else { return Some(("Pick a folder first.".into(), false)) };
+            return self.use_assets(dir);
+        }
+        if self.assets_row() {
+            let Some(dir) = self.assets.clone() else { return Some(("No Mod Assets folder is set: Choose... picks one.".into(), false)) };
+            return self.use_assets(dir);
+        }
+        self.page().map(|t| (t, false))
+    }
+
+    /// The third button (Remove, Back, Forget).
+    pub fn third_action(&mut self) -> Option<(String, bool)> {
+        if self.browse.is_some() {
+            self.browse = None;
+            self.sel = Some(CATALOG.len());
+            self.scroll = 0;
+            return None;
+        }
+        if self.assets_row() {
+            self.assets.as_ref()?;
+            if let Err(e) = install::set_launcher_lines(&[], &["ModAssets".to_string()]) {
+                return Some((format!("launcher.txt couldn't be written: {e}"), false));
+            }
+            self.changed = true;
+            self.refresh();
+            return Some(("The Mod Assets folder is forgotten (its files are left alone). Restart the game now?".into(), true));
+        }
+        self.remove().map(|t| (t, true))
+    }
+
+    /// Sets ModAssets= to `dir` after checking it holds mods DX RUST knows.
+    fn use_assets(&mut self, dir: PathBuf) -> Option<(String, bool)> {
+        let found = unreal_pkg::mods::scan(&dir);
+        if found.is_empty() {
+            return Some((
+                format!("No mods DX RUST knows were found in {}. Pick the folder that holds the mods' own folders (your MOD ASSETS folder).", dir.display()),
+                false,
+            ));
+        }
+        if let Err(e) = install::set_launcher_lines(&[("ModAssets".to_string(), dir.display().to_string())], &[]) {
+            return Some((format!("launcher.txt couldn't be written: {e}"), false));
+        }
+        self.browse = None;
+        self.changed = true;
+        self.refresh();
+        self.sel = Some(CATALOG.len());
+        let names: Vec<&str> = found.iter().map(|(m, _)| m.name).collect();
+        Some((format!("Mod Assets folder set: {}. Found {}. Restart the game now to use them?", dir.display(), names.join(", ")), true))
+    }
+
+    /// Opens the folder browser (at the current Mod Assets folder's parent, or the starting places).
+    fn open_browser(&mut self) {
+        let start = self.assets.as_ref().and_then(|a| a.parent().map(PathBuf::from)).filter(|p| p.is_dir());
+        self.browse = Some(Browser::at(start));
+        self.sel = Some(0);
+        self.scroll = 0;
+    }
+
+    /// Opens the selected row's folder ("Up" goes to the parent, or the starting places from the top).
+    fn browse_open(&mut self) {
+        let Some(b) = &self.browse else { return };
+        let next = match self.sel {
+            Some(i) if i >= 1 => b.entries.get(i - 1).map(|e| Some(e.1.clone())),
+            _ => Some(b.dir.as_ref().and_then(|d| d.parent().map(PathBuf::from))),
+        };
+        if let Some(n) = next {
+            self.browse = Some(Browser::at(n));
+            self.sel = Some(0);
+            self.scroll = 0;
+        }
     }
 
     fn entry(&self) -> Option<&'static Entry> {
@@ -52,6 +260,18 @@ impl ModsView {
     }
 
     pub fn rows(&self) -> Vec<Vec<String>> {
+        if let Some(b) = &self.browse {
+            let here = b.dir.as_ref().map_or("Places".to_string(), |d| d.display().to_string());
+            let mut v = vec![vec![if b.dir.is_some() { "[Up]".to_string() } else { "Places".to_string() }, here]];
+            for (name, _) in &b.entries {
+                v.push(vec![name.clone(), "folder".to_string()]);
+            }
+            return v;
+        }
+        let assets = vec![
+            "Mod Assets Folder".to_string(),
+            self.assets.as_ref().map_or("Not set".to_string(), |a| a.file_name().map_or(a.display().to_string(), |n| n.to_string_lossy().to_string())),
+        ];
         let job = self.job.as_ref().and_then(|j| j.lock().ok().map(|j| (j.name.clone(), j.frac, j.done.is_none())));
         CATALOG
             .iter()
@@ -68,10 +288,36 @@ impl ModsView {
                 };
                 vec![e.name.to_string(), status]
             })
+            .chain(std::iter::once(assets))
             .collect()
     }
 
     pub fn help(&self) -> String {
+        if let Some(b) = &self.browse {
+            let t = b.target(self.sel);
+            let names: Vec<&str> = match &t {
+                None => Vec::new(),
+                Some(d) => {
+                    let mut g = b.scanned.lock().unwrap_or_else(|e| e.into_inner());
+                    if g.as_ref().is_none_or(|(p, _)| p != d) {
+                        *g = Some((d.clone(), unreal_pkg::mods::scan(d).iter().map(|(m, _)| m.name).collect()));
+                    }
+                    g.as_ref().map(|(_, n)| n.clone()).unwrap_or_default()
+                }
+            };
+            let what = match (&t, names.is_empty()) {
+                (None, _) => "Pick a place to start.".to_string(),
+                (Some(d), true) => format!("{}: no mods found in it.", d.display()),
+                (Some(d), false) => format!("{}: holds {}.", d.display(), names.join(", ")),
+            };
+            return format!("Choose the folder that holds your mods' own folders. Open goes into the selected folder (Up: the one above). {what}");
+        }
+        if self.assets_row() {
+            let at = self.assets.as_ref().map_or("Not set yet.".to_string(), |a| format!("Now: {}.", a.display()));
+            return format!(
+                "One folder holding every mod, each in its own folder (the launcher's Mod Assets row), for any platform. {at} Choose... browses for it; Scan Again checks it; Forget clears it."
+            );
+        }
         let Some(e) = self.entry() else { return "Mods DX RUST can use. Select one.".into() };
         let i = self.sel.unwrap_or(0);
         let state = match &self.states[i] {
@@ -86,7 +332,10 @@ impl ModsView {
     }
 
     pub fn key(&self, h: &mut impl Hasher) {
-        (self.sel, self.scroll, self.changed, self.found.len()).hash(h);
+        (self.sel, self.scroll, self.changed, self.found.len(), &self.assets).hash(h);
+        if let Some(b) = &self.browse {
+            (&b.dir, b.entries.len()).hash(h);
+        }
         for s in &self.states {
             std::mem::discriminant(s).hash(h);
         }
@@ -96,7 +345,7 @@ impl ModsView {
     }
 
     pub fn move_sel(&mut self, d: i32) {
-        let n = CATALOG.len() as i32;
+        let n = self.row_count() as i32;
         self.sel = Some((self.sel.map_or(0, |s| s as i32) + d).clamp(0, n - 1) as usize);
     }
 
@@ -147,6 +396,14 @@ impl ModsView {
 
     /// The main button pressed: (message, ask to restart).
     pub fn main_action(&mut self) -> Option<(String, bool)> {
+        if self.browse.is_some() {
+            self.browse_open();
+            return None;
+        }
+        if self.assets_row() {
+            self.open_browser();
+            return None;
+        }
         match self.main_label() {
             "Turn Off" | "Turn On" => self.toggle(),
             "Play It" => {
@@ -265,5 +522,42 @@ pub fn restart() {
         if std::process::Command::new(exe).args(args).env_remove("DXVIEW_TNM").spawn().is_ok() {
             std::process::exit(0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Choose... opens the browser, Open walks into a folder, Use This Folder writes ModAssets= when mods are there.
+    #[test]
+    fn mod_assets_folder_from_the_browser() {
+        let base = std::env::temp_dir().join(format!("dxr_modassets_{}", std::process::id()));
+        let assets = base.join("MOD ASSETS");
+        std::fs::create_dir_all(assets.join("Lay D Denton").join("System")).unwrap();
+        std::fs::write(assets.join("Lay D Denton").join("System").join("FemJC.u"), b"x").unwrap();
+        let data = base.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        unreal_pkg::paths::set_data_dir(data.clone());
+        let mut v = ModsView::new();
+        v.sel = Some(CATALOG.len());
+        assert_eq!(v.labels(), ("Choose...", "Scan Again", "Forget"));
+        assert!(v.main_action().is_none());
+        assert_eq!(v.labels().0, "Open");
+        // Point the browser at the base folder and open MOD ASSETS from it.
+        v.browse = Some(Browser::at(Some(base.clone())));
+        let i = v.browse.as_ref().unwrap().entries.iter().position(|e| e.0 == "MOD ASSETS").unwrap();
+        v.sel = Some(i + 1);
+        assert!(v.help().contains("Lay D Denton"), "{}", v.help());
+        // An empty folder is refused.
+        let refused = v.use_assets(data.clone()).unwrap();
+        assert!(!refused.1 && refused.0.contains("No mods"));
+        let (msg, ask) = v.second_action().unwrap();
+        assert!(ask, "{msg}");
+        let txt = std::fs::read_to_string(data.join("launcher.txt")).unwrap();
+        assert!(txt.contains("ModAssets=") && txt.contains("MOD ASSETS"), "{txt}");
+        assert!(v.browse.is_none());
+        assert_eq!(v.rows().last().unwrap()[1], "MOD ASSETS");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
