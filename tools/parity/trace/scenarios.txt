@@ -170,3 +170,12 @@ at 10 end
 
 scenario idle_15_area51_entrance 15_Area51_Entrance
 at 10 end
+
+scenario idle_12_vandenberg_gas 12_Vandenberg_Gas
+at 10 end
+
+scenario idle_15_area51_final 15_Area51_Final
+at 10 end
+
+scenario idle_15_area51_page 15_Area51_Page
+at 10 end

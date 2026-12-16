@@ -12,6 +12,8 @@
     other orders, as in the original. One you can already see starts at once.
   - People who sit (the bums, the off-duty troops) now start where the level places them and walk over to their
     chair, instead of appearing already seated.
+  - On the four maps with two player starts (the Area 51 bunker, final area and Page's lab, and the Vandenberg gas
+    station) you now begin at the same one as the original.
 - A decoration resting on a desk or floor no longer sinks a little each time a save is loaded.
 - Thrown bottles (wine, liquor, 40oz) shatter into glass when they hit something hard, as in the original.
 - A lit flare that lands in water goes out.

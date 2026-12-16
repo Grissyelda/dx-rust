@@ -1874,24 +1874,57 @@ pub fn build_level(
     stats.textures = textures.len();
 
     // Actors: find the player start and count placed actors.
-    let mut player_start = None;
-    for e in &pkg.exports {
-        let class = pkg.class_name(e.class_index);
-        if e.size == 0 || !matches!(class, "PlayerStart") {
-            continue;
-        }
+    // Spec (our words): with several player starts and no portal in the URL, the one used is the last PlayerStart
+    // met along the level's navigation chain (LevelInfo.NavigationPointList, then each point's nextNavigationPoint),
+    // not the first one stored in the file (traced: 15_Area51_Bunker starts at PlayerStart2). A level without the
+    // chain uses the first stored one.
+    let read = |i: usize| -> Option<Vec<props::Property>> {
+        let e = &pkg.exports[i];
         let mut r = Reader::new(pkg.export_data(e), 0);
         if e.flags & props::RF_HAS_STACK != 0 && props::skip_state_frame(&mut r).is_err() {
-            continue;
+            return None;
         }
-        let Ok(ps) = props::read_properties(pkg, &mut r) else { continue };
-        if let Some(Value::Vector(loc)) = props::find(&ps, "Location") {
-            let yaw = match props::find(&ps, "Rotation") {
-                Some(Value::Rotator(rot)) => rot[1] as f32 / 65536.0 * std::f32::consts::TAU,
-                _ => 0.0,
+        props::read_properties(pkg, &mut r).ok()
+    };
+    let start_from = |ps: &[props::Property]| -> Option<PlayerStart> {
+        let Some(Value::Vector(loc)) = props::find(ps, "Location") else { return None };
+        let yaw = match props::find(ps, "Rotation") {
+            Some(Value::Rotator(rot)) => rot[1] as f32 / 65536.0 * std::f32::consts::TAU,
+            _ => 0.0,
+        };
+        Some(PlayerStart { position: ue_to_bevy(*loc), yaw })
+    };
+    let mut player_start = None;
+    if let Some(li) = pkg.exports.iter().position(|e| e.size > 0 && pkg.class_name(e.class_index) == "LevelInfo") {
+        let mut cur = match read(li).as_deref().and_then(|ps| props::find(ps, "NavigationPointList")) {
+            Some(Value::Object(o)) => *o,
+            _ => 0,
+        };
+        let mut steps = 0;
+        while cur > 0 && (cur as usize) <= pkg.exports.len() && steps < 200_000 {
+            let i = cur as usize - 1;
+            let Some(ps) = read(i) else { break };
+            if pkg.exports[i].size > 0 && pkg.class_name(pkg.exports[i].class_index) == "PlayerStart" {
+                if let Some(s) = start_from(&ps) {
+                    player_start = Some(s);
+                }
+            }
+            cur = match props::find(&ps, "nextNavigationPoint") {
+                Some(Value::Object(o)) => *o,
+                _ => 0,
             };
-            player_start = Some(PlayerStart { position: ue_to_bevy(*loc), yaw });
-            break;
+            steps += 1;
+        }
+    }
+    if player_start.is_none() {
+        for (i, e) in pkg.exports.iter().enumerate() {
+            if e.size == 0 || pkg.class_name(e.class_index) != "PlayerStart" {
+                continue;
+            }
+            if let Some(s) = read(i).as_deref().and_then(start_from) {
+                player_start = Some(s);
+                break;
+            }
         }
     }
     stats.actors = pkg.exports.len();
