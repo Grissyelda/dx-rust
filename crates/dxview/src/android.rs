@@ -267,6 +267,37 @@ pub fn test_loop_report(report: &str) {
 // ---------------------------------------------------------------------------------------------------------------
 // Services.
 
+/// The system share sheet with `text` (crash reports).
+pub fn share_text(subject: &str, text: &str) {
+    let ok = with_env(|env, act| {
+        let action = env.new_string("android.intent.action.SEND")?;
+        let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[JValue::Object(&action)])?;
+        let mime = env.new_string("text/plain")?;
+        env.call_method(&intent, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", &[JValue::Object(&mime)])?;
+        for (k, v) in [("android.intent.extra.SUBJECT", subject), ("android.intent.extra.TEXT", text)] {
+            let (k, v) = (env.new_string(k)?, env.new_string(v)?);
+            env.call_method(
+                &intent,
+                "putExtra",
+                "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+                &[JValue::Object(&k), JValue::Object(&v)],
+            )?;
+        }
+        let title = env.new_string("Share the crash report")?;
+        let chooser = env
+            .call_static_method(
+                "android/content/Intent",
+                "createChooser",
+                "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;",
+                &[JValue::Object(&intent), JValue::Object(&title)],
+            )?
+            .l()?;
+        env.call_method(act, "startActivity", "(Landroid/content/Intent;)V", &[JValue::Object(&chooser)])?;
+        Ok(())
+    });
+    crate::platform::note(if ok.is_some() { "crash report: share sheet opened" } else { "crash report: couldn't open the share sheet" });
+}
+
 pub fn clipboard_get() -> Option<String> {
     with_env(|env, act| {
         let name = env.new_string("clipboard")?;

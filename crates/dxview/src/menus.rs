@@ -4352,6 +4352,8 @@ fn intro_flyby(
                 let w = open_window(hud, assets, "MenuScreenWelcome");
                 st.push(w);
             }
+            // The last run crashed: offer to share its report (crashshare.rs).
+            crate::crashshare::offer();
         }
     }
 }

@@ -68,6 +68,13 @@ pub fn install() {
 
 /// A crash.log written after the last one we reported: note it, add the earlier log lines on Android, and remember
 /// we have seen it (crash.seen holds its modification time).
+static PREVIOUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// The crash report the previous run left, once (None when it ended cleanly).
+pub fn take_previous() -> Option<String> {
+    PREVIOUS.lock().ok().and_then(|mut p| p.take())
+}
+
 fn report_previous() {
     let path = crash_path();
     let Ok(meta) = std::fs::metadata(&path) else { return };
@@ -95,6 +102,10 @@ fn report_previous() {
             s.push_str(&String::from_utf8_lossy(&out.stdout));
             let _ = std::fs::write(&path, s);
         }
+    }
+    // Offered for sharing once the main menu is up (crashshare.rs).
+    if let Ok(mut p) = PREVIOUS.lock() {
+        *p = std::fs::read_to_string(&path).ok();
     }
     let new_stamp = std::fs::metadata(&path)
         .ok()

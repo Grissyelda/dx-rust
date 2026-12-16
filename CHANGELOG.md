@@ -7,6 +7,8 @@
   Steam Deck, macOS and Android. The log says what kind of crash it was, where, and the last step the game had
   reached (for example which map it was loading). On Android the next launch adds the game's own log lines from
   just before the crash, so a report from a phone shows what led up to it.
+  The next start also offers to share the report: on Android through the share sheet (mail, Discord, a file),
+  elsewhere by copying it to the clipboard for a GitHub issue. Nothing is sent unless the player chooses to.
 - **Graphics choices come from what the GPU offers**: at start the game reads the GPU's features (binding arrays,
   indirect draws, compressed texture formats, limits) and makes every drawing choice from them, instead of from the
   GPU's name. Only known driver faults still go by name, each with its reason. The table and the choices are written

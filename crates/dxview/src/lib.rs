@@ -213,6 +213,7 @@ mod gore;
 mod viewblood;
 mod framecap;
 mod welcome;
+mod crashshare;
 mod bodyfx;
 mod healui;
 mod optfixes;
@@ -1556,6 +1557,7 @@ fn add_world_systems(app: &mut App) {
 
 /// Menus, computers, splashes, fish, birds, info displays, sound, drugs and devices.
 fn add_menu_systems(app: &mut App) {
+    app.add_systems(Update, crashshare::answer_system);
     app
         .init_resource::<menus::Menus>()
         .add_systems(
