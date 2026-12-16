@@ -187,3 +187,25 @@ at 60 end
 
 scenario idle_long_01_nyc_unatcohq 01_NYC_UNATCOHQ
 at 60 end
+
+# A wanderer with the player standing near and looking at it, for a minute: does the original's start walking once it
+# is seen (it stands still when far away and unseen)? Two spots per map in case one is blocked.
+scenario wander_seen_bp_w 02_NYC_BatteryPark
+at 0 tp 1252 -3300 290
+at 0 view 0 0
+at 60 end
+
+scenario wander_seen_bp_e 02_NYC_BatteryPark
+at 0 tp 1652 -3300 290
+at 0 view 32768 0
+at 60 end
+
+scenario wander_seen_hq_w 01_NYC_UNATCOHQ
+at 0 tp -856 -9 470
+at 0 view 0 0
+at 60 end
+
+scenario wander_seen_hq_s 01_NYC_UNATCOHQ
+at 0 tp -656 -209 470
+at 0 view 16384 0
+at 60 end
