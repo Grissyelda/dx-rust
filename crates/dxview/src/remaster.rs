@@ -143,15 +143,38 @@ fn applies(key: &str) -> bool {
     key != "Weather" || crate::weather::available()
 }
 
-/// A setting only the Modern look or a mod has (left out of Android's Enhancements: Android is Classic only).
+/// The phone tier of Modern: enhancements that change how the game plays or reads, not what the GPU draws (no
+/// extra passes, materials, lights or render targets). Phones that play the Classic look (gpuinit::modern_capable
+/// false) still offer these one by one in Settings > Enhancements, and keep the player's choice between runs.
+pub const GPU_FREE: [&str; 39] = [
+    "BodyAlarms", "SmarterAI", "AlertIndicators", "HudFade", "BulletPenetration", "CarryCover", "DTSEnergy",
+    "Elements", "FloorConsumables", "LadderGrab", "Mantling", "Sprint", "MeleeArc", "MeleeBash", "ModernAim",
+    "NotesAutofill", "SmartBinoculars", "SmoothLean", "SurfaceFootsteps", "ThrownNoise", "StrongBodyThrow",
+    "AmmoMaxCyan", "AmmoTotal", "DialogueHotkeys", "DropStacks", "DuplicateKeys", "FasterInfolinks", "InventorySort",
+    "InventoryRotate", "ItemCounts", "PickupSize", "SearchedText", "ShowMaxStacks", "StreamlinedRepairBot",
+    "ToolCounts", "OptionalFixes", "RestrictedCombatMusic", "SmoothLipSync", "SmoothAnimation",
+];
+
+pub fn gpu_free(key: &str) -> bool {
+    GPU_FREE.contains(&key)
+}
+
+/// A setting only the Modern look or a mod has (left out of a Classic-only phone's Enhancements), apart from the
+/// phone tier (`GPU_FREE`).
 pub fn modern_only(key: &str) -> bool {
+    if gpu_free(key) {
+        return false;
+    }
     PRESET.iter().any(|p| p.0 == key) || MOD_KEYS.iter().any(|m| m.0 == key) || key.starts_with("Modern")
 }
 
-/// Android: every Modern feature off for this run (Classic only), whatever the settings file says.
+/// Classic-only phones: every Modern feature that costs the GPU off for this run, whatever the settings file says
+/// (the phone tier, `GPU_FREE`, keeps the player's own choice).
 pub fn force_classic() {
     for (k, _) in PRESET {
-        crate::settings::set(k, 0.0);
+        if !gpu_free(k) {
+            crate::settings::set(k, 0.0);
+        }
     }
     crate::settings::set("ModernMode", 0.0);
 }

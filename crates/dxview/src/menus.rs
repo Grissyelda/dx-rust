@@ -1162,7 +1162,8 @@ impl Enhance {
         if crate::touch::enabled() {
             Self::touch_items(&mut items);
         }
-        // Classic-only phones (gpuinit::modern_capable): no Modern feature to turn on one by one, no mods.
+        // Classic-only phones (gpuinit::modern_capable): only the phone tier of Modern (remaster::GPU_FREE: play
+        // and interface features that cost the GPU nothing) to turn on one by one, no mods.
         if crate::platform::classic_only() {
             items.retain(|c| !crate::remaster::modern_only(&c.key));
         }

@@ -34,6 +34,10 @@
 - **Phones: memory and heat**: on devices with 4 GB of RAM or less the next map is no longer read ahead and less
   decoded speech is kept. A phone that reports it is running hot (Android's thermal status) holds the frame rate
   at 45, or 30 when severe, until it cools, and the frame cap now sleeps instead of spinning a core on phones.
+- **Phones: a Modern tier**: phones that play the Classic look (Mali and other non-Snapdragon GPUs) can now turn on,
+  one by one, the 39 Modern enhancements that cost the GPU nothing: Sprint, mantling, ladder grabbing, smarter AI and
+  alert markers, modern aiming, melee bash, item rotation and sorting, dialogue hotkeys, codes from notes, the
+  optional fixes and the rest of the gameplay and interface ones. Their choices are kept between runs.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.
