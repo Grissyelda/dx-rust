@@ -46,6 +46,17 @@ exported = true
 # Full screen only: never split-screen, a freeform window or a second display's resized copy.
 resizeable_activity = false
 
+# The home-screen icon, and Firebase Test Lab's game-loop start (the GPU self-test, dxview selftest.rs; results go
+# to the file the intent names). Listing filters replaces cargo-apk's default, so the launcher one is spelled out.
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["android.intent.action.MAIN"]
+categories = ["android.intent.category.LAUNCHER"]
+
+[[package.metadata.android.application.activity.intent_filter]]
+actions = ["com.google.intent.action.TEST_LOOP"]
+categories = ["android.intent.category.DEFAULT"]
+data = [{ mime_type = "application/javascript" }]
+
 # Finding the game folder anywhere on the phone or an SD card (Android 11+: "All files access").
 [[package.metadata.android.uses_permission]]
 name = "android.permission.MANAGE_EXTERNAL_STORAGE"

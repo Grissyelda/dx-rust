@@ -250,11 +250,13 @@ pub struct GpuChoices {
     pub bc_textures: bool,
     /// The driver's pipeline cache kept on disk between runs (pipecache).
     pub pipeline_cache: bool,
+    /// Opaque level textures encoded to ETC2 at load (GPUs without BC formats: phones).
+    pub etc2_textures: bool,
 }
 
-const CHOICE_KEYS: [&str; 11] = [
+const CHOICE_KEYS: [&str; 12] = [
     "gpu_driven", "gpu_cull", "gpu_anim", "bindless", "save_thumbnails", "full_light_pool", "msaa_default",
-    "full_scale_default", "modern", "bc_textures", "pipeline_cache",
+    "full_scale_default", "modern", "bc_textures", "pipeline_cache", "etc2_textures",
 ];
 
 impl GpuChoices {
@@ -271,6 +273,7 @@ impl GpuChoices {
             "modern" => &mut self.modern,
             "bc_textures" => &mut self.bc_textures,
             "pipeline_cache" => &mut self.pipeline_cache,
+            "etc2_textures" => &mut self.etc2_textures,
             _ => return None,
         })
     }
@@ -329,6 +332,7 @@ pub fn choices() -> &'static GpuChoices {
             modern: true,
             bc_textures: c.bc || !c.probed,
             pipeline_cache: c.pipeline_cache,
+            etc2_textures: c.etc2 && !c.bc,
         };
         let mut why: Vec<String> = Vec::new();
         if !c.indirect_first_instance {

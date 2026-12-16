@@ -62,6 +62,11 @@ pub fn startup() -> String {
     crate::crash::install();
     winit::platform::android::gamepad::set_hook(pad_event);
     winit::platform::android::lifecycle::set_hook(activity_event);
+    // Started by Firebase Test Lab as a game loop: the GPU self-test runs, no game folder needed.
+    if test_loop() {
+        crate::platform::note("started as a test loop: GPU self-test");
+        return String::new();
+    }
     if let Some(p) = saved_game_path().filter(|p| can_read(p)) {
         crate::platform::note(&format!("game folder {}", p.display()));
         return p.display().to_string();
@@ -208,6 +213,55 @@ pub fn relaunch() -> ! {
     });
     std::thread::sleep(std::time::Duration::from_millis(300));
     std::process::exit(0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Firebase Test Lab game loop (the GPU self-test).
+
+const TEST_LOOP: &str = "com.google.intent.action.TEST_LOOP";
+
+/// Was the app started with the test-loop intent?
+pub fn test_loop() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        with_env(|env, act| {
+            let intent = env.call_method(act, "getIntent", "()Landroid/content/Intent;", &[])?.l()?;
+            if intent.is_null() {
+                return Ok(false);
+            }
+            let action = env.call_method(&intent, "getAction", "()Ljava/lang/String;", &[])?.l()?;
+            if action.is_null() {
+                return Ok(false);
+            }
+            let a: String = env.get_string(&jni::objects::JString::from(action))?.into();
+            Ok(a == TEST_LOOP)
+        })
+        .unwrap_or(false)
+    })
+}
+
+/// Writes the self-test report to the results file Test Lab named in the intent's data, then ends the activity.
+pub fn test_loop_report(report: &str) {
+    let wrote = with_env(|env, act| {
+        let intent = env.call_method(act, "getIntent", "()Landroid/content/Intent;", &[])?.l()?;
+        let uri = env.call_method(&intent, "getData", "()Landroid/net/Uri;", &[])?.l()?;
+        if uri.is_null() {
+            return Ok(false);
+        }
+        let cr = env.call_method(act, "getContentResolver", "()Landroid/content/ContentResolver;", &[])?.l()?;
+        let out = env
+            .call_method(&cr, "openOutputStream", "(Landroid/net/Uri;)Ljava/io/OutputStream;", &[JValue::Object(&uri)])?
+            .l()?;
+        if out.is_null() {
+            return Ok(false);
+        }
+        let bytes = env.byte_array_from_slice(report.as_bytes())?;
+        env.call_method(&out, "write", "([B)V", &[JValue::Object(&bytes)])?;
+        env.call_method(&out, "close", "()V", &[])?;
+        env.call_method(act, "finish", "()V", &[])?;
+        Ok(true)
+    });
+    crate::platform::note(if wrote == Some(true) { "test loop: report written" } else { "test loop: no results file" });
 }
 
 // ---------------------------------------------------------------------------------------------------------------

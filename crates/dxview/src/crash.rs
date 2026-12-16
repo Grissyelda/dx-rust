@@ -30,7 +30,7 @@ pub fn mark(step: &str) {
     MARK_LEN.store(n, Ordering::SeqCst);
 }
 
-fn last_step() -> String {
+pub fn last_step() -> String {
     let n = MARK_LEN.load(Ordering::SeqCst).min(MARK_CAP);
     // SAFETY: reads the bytes `mark` wrote; a torn read only garbles the note.
     let bytes = unsafe { std::slice::from_raw_parts(std::ptr::addr_of!(MARK) as *const u8, n) };

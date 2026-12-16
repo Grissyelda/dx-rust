@@ -235,6 +235,8 @@ mod weapons;
 mod wisp;
 mod gpudrive;
 mod pipecache;
+mod gpuerr;
+mod selftest;
 mod batches;
 mod scope;
 mod seethrough;
@@ -854,6 +856,10 @@ pub fn run() {
     // DXT1 textures go to the GPU compressed where the GPU takes BC formats (checked again once the render device
     // exists). DXVIEW_NO_BC1 decodes them as before.
     dx_level::set_bc1_supported(gpuinit::choices().bc_textures);
+    // `--gpu-selftest`: draw every material and drawing path on test objects, report, exit (no game files).
+    if selftest::requested(&std::env::args().collect::<Vec<_>>()) || android_test_loop() {
+        selftest::run();
+    }
     // `--game <folder>` (RecompLauncher, scripts, Steam shortcuts) is taken out; the rest keep their places.
     let (mut args, game_arg) = recomp::take_game_arg(std::env::args().collect());
     // The launcher's Game row / Settings > Mods (or `--tnm <folder>`): The Nameless Mod instead of Deus Ex. Phones
@@ -907,6 +913,8 @@ pub fn run() {
     // build order and the schedules' .before / .after depend on it).
     let mut app = App::new();
     add_core_plugins(&mut app, level, &root);
+    // GPU errors are logged and survived where they can be, instead of Bevy quitting without a word.
+    gpuerr::install(&mut app);
     add_startup_systems(&mut app);
     add_player_systems(&mut app);
     add_combat_systems(&mut app);
@@ -927,6 +935,14 @@ pub fn run() {
         settings::save();
         std::process::exit(0);
     }
+}
+
+/// Android: started by Firebase Test Lab as a game loop (the GPU self-test).
+fn android_test_loop() -> bool {
+    #[cfg(target_os = "android")]
+    return android::test_loop();
+    #[cfg(not(target_os = "android"))]
+    false
 }
 
 /// Bevy's plugins (the window from the settings), engine settings, our schedule / profiling plugins, and the
@@ -1608,6 +1624,29 @@ fn add_menu_systems(app: &mut App) {
         );
 }
 
+/// Opaque level textures go to the GPU as ETC2 (phones: no BC formats; gpuinit etc2_textures and the device).
+static GPU_ETC2: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A level texture's GPU image: as `make_image`, except that on GPUs taking ETC2 instead of BC an opaque picture
+/// is encoded to ETC2 (an eighth of RGBA8's memory). `DXVIEW_ETC2_DRY=1` encodes and throws the result away (to
+/// time it on a desktop). Returns the image and whether it went ETC2.
+fn make_level_image(t: &dx_level::TextureImage) -> (Image, bool) {
+    let dry = env_on!("DXVIEW_ETC2_DRY");
+    if (GPU_ETC2.load(std::sync::atomic::Ordering::Relaxed) || dry) && !t.bc1 && !t.bc3 {
+        if let Some(mips) = dx_level::etc::encode_mips(&t.mips, t.width, t.height) {
+            if !dry {
+                let mut img = make_image(t);
+                img.texture_descriptor.format = TextureFormat::Etc2Rgb8UnormSrgb;
+                img.texture_descriptor.mip_level_count = mips.len() as u32;
+                img.data = Some(mips.concat());
+                return (img, true);
+            }
+            return (make_image(t), true);
+        }
+    }
+    (make_image(t), false)
+}
+
 /// The render device takes BC (DXT) compressed textures.
 static GPU_BC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
@@ -1627,6 +1666,8 @@ fn detect_bc1(
         println!("{line}");
         platform::note(&line);
     }
+    let etc = dev.as_ref().is_some_and(|d| d.features().contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_ETC2));
+    GPU_ETC2.store(etc && gpuinit::choices().etc2_textures, std::sync::atomic::Ordering::Relaxed);
     let ok = dev.is_none_or(|d| d.features().contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC));
     GPU_BC.store(ok, std::sync::atomic::Ordering::Relaxed);
     if !ok {
@@ -1861,14 +1902,22 @@ fn level_images(
     };
     // The textures' GPU images, made on several threads (copying / decoding hundreds of mip chains was a good part
     // of each map's load).
-    let made: Vec<Image> = {
+    let t0 = std::time::Instant::now();
+    let made: Vec<(Image, bool)> = {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
         let chunk = level.textures.len().div_ceil(n).max(1);
         std::thread::scope(|sc| {
-            let jobs: Vec<_> = level.textures.chunks(chunk).map(|c| sc.spawn(move || c.iter().map(make_image).collect::<Vec<Image>>())).collect();
+            let jobs: Vec<_> = level.textures.chunks(chunk).map(|c| sc.spawn(move || c.iter().map(make_level_image).collect::<Vec<_>>())).collect();
             jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
         })
     };
+    let etc = made.iter().filter(|m| m.1).count();
+    if etc > 0 {
+        let line = format!("textures: {etc} of {} encoded to ETC2 in {} ms", made.len(), t0.elapsed().as_millis());
+        println!("{line}");
+        platform::note(&line);
+    }
+    let made: Vec<Image> = made.into_iter().map(|m| m.0).collect();
     let handles: Vec<Handle<Image>> = made.into_iter().map(|i| ast.images.add(i)).collect();
     (lightmap_handle, lit_lightmap, handles)
 }

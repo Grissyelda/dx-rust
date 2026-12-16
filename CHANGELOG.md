@@ -16,6 +16,19 @@
   runs (Windows, Linux, Steam Deck and Android with Vulkan). After the first time a map or the Classic / Modern switch
   has been seen, later loads skip most of the driver's compile work, which phones felt most as long loading screens.
   A damaged cache file is ignored; `pipeline_cache=0` in gpu.txt turns it off.
+- **GPU errors no longer close the game without a word**: Bevy's answer to any graphics error was to quit at once,
+  which looked like the game vanishing (the likely cause of phones closing as a map loads). Each error is now written
+  to the run log, startup.log and `gpu_errors.log`. The game keeps drawing through validation errors, rebuilds the
+  renderer once if the graphics device is lost, and only stops (writing why to crash.log) when it can't go on.
+- **GPU self-test**: `dxview --gpu-selftest` (or GPU_SELFTEST.bat) checks, without any game files, that the GPU and
+  driver can draw everything the game draws: every material and blend mode, lightmaps, characters skinned and
+  vertex-animated, water, mirrors, the HUD, in four set-ups (plain, the Modern effects, 4x MSAA and the simple path
+  for phones). It reports failed shaders, GPU errors and objects that didn't draw to `selftest.txt`. On Android it
+  runs when Firebase Test Lab starts the app as a game loop, so it can be tried on many real phones.
+- **Phones: compressed textures**: phone GPUs can't read the PC's compressed texture format, so every texture went
+  to them uncompressed, at eight times the memory. Opaque textures are now compressed to ETC2 (which every Vulkan
+  phone reads) as a map loads, cutting texture memory and bandwidth to an eighth. (Liberty Island: 169 textures in
+  about half a second on two cores.) See-through textures stay as they were.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.
