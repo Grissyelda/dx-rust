@@ -90,6 +90,7 @@ pub fn note(msg: &str) {
 /// `note` plus the process's memory and what the phone has left (Linux /proc), so a report shows whether a step
 /// ran the phone out of memory (Android kills the app without a word then).
 pub fn note_mem(msg: &str) {
+    crate::crash::mark(msg);
     if !android() {
         return;
     }

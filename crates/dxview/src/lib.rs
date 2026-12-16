@@ -18,6 +18,7 @@ use bevy::{
 };
 #[macro_use]
 mod env;
+pub(crate) mod crash;
 mod trace;
 mod modscreen;
 mod runlog;
@@ -602,19 +603,6 @@ fn timed_shot_system(
     }
 }
 
-/// A crash leaves its message and where it happened in crash.log beside the exe (and on stderr). Installed as a
-/// startup system so it wraps the hook Bevy's plugins put in place.
-fn install_crash_log() {
-    let prev = std::panic::take_hook();
-    std::panic::set_hook(Box::new(move |info| {
-        let msg = format!("dxview crashed: {info}\n{}\n", std::backtrace::Backtrace::force_capture());
-        eprintln!("{msg}");
-        let _ = std::fs::write(unreal_pkg::paths::data_dir().join("crash.log"), &msg);
-        runlog::crash(&msg);
-        prev(info);
-    }));
-}
-
 /// The player resource for a freshly loaded map: standing at its PlayerStart, settled onto the floor.
 pub fn make_player(level: &Level, (params, eye_height, bob): (MoveParams, f64, f64)) -> Player {
     let start = level
@@ -850,6 +838,10 @@ pub fn run() {
         let game = game.unwrap_or_else(|| game_root(&std::env::args().filter(|a| a != "--prepare").collect::<Vec<_>>()));
         std::process::exit(recomp::prepare(&game));
     }
+    // Crash capture (panics and hard crashes) before anything else can go wrong; on Android android::startup has
+    // already installed it once the data folder was known.
+    #[cfg(not(target_os = "android"))]
+    crash::install();
     // This run's log file (logs/ in the data folder): everything printed from here on goes there too.
     runlog::start();
     // RecompLauncher's achievement channel (only when it started us).
@@ -1408,7 +1400,7 @@ fn add_material_plugins(app: &mut App) {
         .add_plugins(bevy::pbr::MaterialPlugin::<scope::GlassMaterial>::default())
         .init_resource::<water::WaterMats>()
         .init_resource::<gpuanim::GpuAnim>()
-        .add_systems(Startup, (gpuanim::setup_anim_shader, mirror::setup_mirror_shader, water::setup_water_shader, clouds::setup_cloud_shader, shadowlight::setup_bsp_shader, skeletal::setup_shader, weather::setup_rain_shader, install_crash_log))
+        .add_systems(Startup, (gpuanim::setup_anim_shader, mirror::setup_mirror_shader, water::setup_water_shader, clouds::setup_cloud_shader, shadowlight::setup_bsp_shader, skeletal::setup_shader, weather::setup_rain_shader))
         .add_systems(
             Update,
             (

@@ -58,13 +58,8 @@ pub fn startup() -> String {
         a.set_window_flags(F::KEEP_SCREEN_ON, F::empty());
     }
     crate::platform::note(&format!("DX RUST {} starting (Android SDK {})", env!("CARGO_PKG_VERSION"), sdk()));
-    // A crash from here on leaves crash.log in the app's folder (the release build aborts on a panic, so the hook
-    // is the only trace).
-    std::panic::set_hook(Box::new(|info| {
-        let msg = format!("dxview crashed: {info}\n{}\n", std::backtrace::Backtrace::force_capture());
-        crate::platform::note(&format!("PANIC {info}"));
-        let _ = std::fs::write(unreal_pkg::paths::data_dir().join("crash.log"), &msg);
-    }));
+    // Crash capture (panics and native crashes, with the earlier log lines after a crash) from here on.
+    crate::crash::install();
     winit::platform::android::gamepad::set_hook(pad_event);
     winit::platform::android::lifecycle::set_hook(activity_event);
     if let Some(p) = saved_game_path().filter(|p| can_read(p)) {

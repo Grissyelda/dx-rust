@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Crash reports on every platform**: a crash now always leaves crash.log in the game's data folder, including
+  hard crashes that happen outside the game's own code (a graphics driver faulting, an abort), on Windows, Linux,
+  Steam Deck, macOS and Android. The log says what kind of crash it was, where, and the last step the game had
+  reached (for example which map it was loading). On Android the next launch adds the game's own log lines from
+  just before the crash, so a report from a phone shows what led up to it.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.
