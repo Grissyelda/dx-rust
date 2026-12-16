@@ -248,11 +248,13 @@ pub struct GpuChoices {
     pub modern: bool,
     /// DXT1 textures sent to the GPU compressed (BC1).
     pub bc_textures: bool,
+    /// The driver's pipeline cache kept on disk between runs (pipecache).
+    pub pipeline_cache: bool,
 }
 
-const CHOICE_KEYS: [&str; 10] = [
+const CHOICE_KEYS: [&str; 11] = [
     "gpu_driven", "gpu_cull", "gpu_anim", "bindless", "save_thumbnails", "full_light_pool", "msaa_default",
-    "full_scale_default", "modern", "bc_textures",
+    "full_scale_default", "modern", "bc_textures", "pipeline_cache",
 ];
 
 impl GpuChoices {
@@ -268,6 +270,7 @@ impl GpuChoices {
             "full_scale_default" => &mut self.full_scale_default,
             "modern" => &mut self.modern,
             "bc_textures" => &mut self.bc_textures,
+            "pipeline_cache" => &mut self.pipeline_cache,
             _ => return None,
         })
     }
@@ -325,6 +328,7 @@ pub fn choices() -> &'static GpuChoices {
             full_scale_default: true,
             modern: true,
             bc_textures: c.bc || !c.probed,
+            pipeline_cache: c.pipeline_cache,
         };
         let mut why: Vec<String> = Vec::new();
         if !c.indirect_first_instance {

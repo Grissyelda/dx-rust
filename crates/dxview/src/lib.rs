@@ -234,6 +234,7 @@ mod uicanvas;
 mod weapons;
 mod wisp;
 mod gpudrive;
+mod pipecache;
 mod batches;
 mod scope;
 mod seethrough;
@@ -1377,6 +1378,7 @@ fn add_material_plugins(app: &mut App) {
         .add_plugins(bevy::ui_render::UiMaterialPlugin::<classic_hud::HudLayer>::default())
         .add_plugins(remaster::RemasterPlugin)
         .add_plugins(gpudrive::GpuDrivePlugin)
+        .add_plugins(pipecache::PipeCachePlugin)
         .add_plugins(ragdoll::RagdollPlugin)
         .add_plugins(actors::SmoothTurnPlugin)
         .add_systems(

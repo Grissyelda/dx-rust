@@ -28,3 +28,4 @@ panic = "unwind"
 [patch.crates-io]
 winit = { path = "vendor/winit" }
 bevy_pbr = { path = "vendor/bevy_pbr" }
+bevy_render = { path = "vendor/bevy_render" }

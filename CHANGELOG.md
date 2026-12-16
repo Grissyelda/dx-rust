@@ -12,6 +12,10 @@
   GPU's name. Only known driver faults still go by name, each with its reason. The table and the choices are written
   to the run log and startup.log. Any choice can be switched with a `gpu.txt` file in the data folder (lines like
   `gpu_driven=0`), so a player on an untested phone or PC can work around a driver problem without a new build.
+- **Shaders compiled once, not every launch**: the graphics driver's compiled pipelines are now kept on disk between
+  runs (Windows, Linux, Steam Deck and Android with Vulkan). After the first time a map or the Classic / Modern switch
+  has been seen, later loads skip most of the driver's compile work, which phones felt most as long loading screens.
+  A damaged cache file is ignored; `pipeline_cache=0` in gpu.txt turns it off.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.
