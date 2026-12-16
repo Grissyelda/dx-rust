@@ -179,3 +179,11 @@ at 10 end
 
 scenario idle_15_area51_page 15_Area51_Page
 at 10 end
+
+# Wanderers over a minute (they barely move in the first 10 s in the original): when they set off and how long
+# they stand between legs.
+scenario idle_long_02_nyc_batterypark 02_NYC_BatteryPark
+at 60 end
+
+scenario idle_long_01_nyc_unatcohq 01_NYC_UNATCOHQ
+at 60 end

@@ -80,6 +80,77 @@ def dist(a, b):
     return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
 
 
+def _pts(track):
+    out = []
+    for _t, f in track:
+        v = vec(f, 0)
+        if v is not None:
+            out.append(v)
+    return out
+
+
+def _seg_dist(p, a, b):
+    ab = [b[i] - a[i] for i in range(3)]
+    ap = [p[i] - a[i] for i in range(3)]
+    d = sum(x * x for x in ab)
+    t = 0.0 if d < 1e-9 else max(0.0, min(1.0, sum(ap[i] * ab[i] for i in range(3)) / d))
+    q = [a[i] + ab[i] * t for i in range(3)]
+    return sum((p[i] - q[i]) ** 2 for i in range(3)) ** 0.5
+
+
+def _to_line(p, line):
+    if len(line) == 1:
+        return sum((p[i] - line[0][i]) ** 2 for i in range(3)) ** 0.5
+    return min(_seg_dist(p, line[i], line[i + 1]) for i in range(len(line) - 1))
+
+
+def _arc(line):
+    out, s = [0.0], 0.0
+    for i in range(1, len(line)):
+        s += sum((line[i][j] - line[i - 1][j]) ** 2 for j in range(3)) ** 0.5
+        out.append(s)
+    return out
+
+
+def route_gap(o_track, u_track):
+    """How far apart the two routes are, whatever the timing: ours against the original's line, and the original's
+    points (as far along as ours got) against ours. 95th percentile, so one corner cut doesn't decide it."""
+    o, u = _pts(o_track), _pts(u_track)
+    if not o or not u:
+        return 0.0
+    oa, ua = _arc(o), _arc(u)
+    # Only as far along as both got: one that set off later or paused longer has simply not walked the rest yet.
+    reach = min(oa[-1], ua[-1]) + 16.0
+    d = [_to_line(p, o) for p, a in zip(u, ua) if a <= reach]
+    d += [_to_line(p, u) for p, a in zip(o, oa) if a <= reach]
+    d.sort()
+    return d[min(len(d) - 1, int(len(d) * 0.95))]
+
+
+def motion_stats(track):
+    """(share of samples moving, median moving speed)."""
+    sp = []
+    for _t, f in track:
+        v = vec(f, 3)
+        if v is not None:
+            sp.append((v[0] ** 2 + v[1] ** 2) ** 0.5)
+    if not sp:
+        return 0.0, 0.0
+    mv = sorted(x for x in sp if x > 5.0)
+    return len(mv) / len(sp), (mv[len(mv) // 2] if mv else 0.0)
+
+
+def pawn_kind(track):
+    """'wander' for a pawn the original has wandering (random destinations), 'route' for one following a set route
+    (patrols, trips to a seat or a point), else 'time'."""
+    states = [f[7] for _t, f in track if len(f) > 7]
+    if any(s == "Wandering" for s in states):
+        return "wander"
+    if any(s in ("Patrolling", "Sitting", "RunningTo", "GoingTo", "Following", "WaitingFor") for s in states):
+        return "route"
+    return "time"
+
+
 def compare(orig, ours, key, pos_tol, vel_tol):
     """(worst pos, worst vel, first time over, detail at that time)"""
     o, u = orig[key], ours[key]
@@ -134,6 +205,11 @@ def main():
     ap.add_argument("--vel", type=float, default=40.0, help="velocity tolerance, units/s")
     ap.add_argument("--report")
     ap.add_argument("--no-align", action="store_true", help="don't shift our times to line up the player's path")
+    ap.add_argument("--route-tol", type=float, default=24.0,
+                    help="how far apart two NPC routes may run (about a body width: how close a pawn comes to a patrol "
+                         "point before it turns is a matter of its size)")
+    ap.add_argument("--strict", action="store_true",
+                    help="compare every NPC sample by sample (no route / wander comparison)")
     ap.add_argument("--pawn-span", type=float, default=2.0,
                     help="each NPC is also lined up on its own within this many seconds (a pawn waits a random 0.2 to "
                          "1.2 s before it first follows its orders, so the two games' pawns set off at different "
@@ -162,6 +238,28 @@ def main():
                 ours = dict(ours)
                 ours[k] = [(t + d, f) for t, f in ours[k]]
                 name = f"{k} ({d:+.2f} s)"
+        kind = pawn_kind(orig[k]) if (k.startswith("pawn") and k in orig and k in ours and not a.strict) else "time"
+        if kind == "route":
+            g = route_gap(orig[k], ours[k])
+            name = f"{name} [route]"
+            if g > a.route_tol:
+                bad += 1
+                out.append(f"| {name} | {g:.1f} | - | route apart by {g:.1f} | | |")
+            else:
+                out.append(f"| {name} | {g:.1f} | - | - | | |")
+            continue
+        if kind == "wander":
+            fo, so = motion_stats(orig[k])
+            fu, su = motion_stats(ours[k])
+            name = f"{name} [wander]"
+            off = abs(fo - fu) > 0.35 or (so > 5 and su > 5 and abs(so - su) > 0.15 * so) or ((so > 5) != (su > 5))
+            line = f"moving {fo:.0%}/{fu:.0%}, speed {so:.0f}/{su:.0f}"
+            if off:
+                bad += 1
+                out.append(f"| {name} | - | {abs(so - su):.1f} | {line} | | |")
+            else:
+                out.append(f"| {name} | - | {abs(so - su):.1f} | - | | |")
+            continue
         wp, wv, first = compare(orig, ours, k, a.pos, a.vel)
         if first:
             bad += 1
