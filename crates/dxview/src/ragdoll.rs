@@ -1213,11 +1213,12 @@ fn grab_system(
         if requested.is_some() && npc.map(|n| n.blocker) != requested {
             continue;
         }
-        let Ok(rg) = gts.get(s.root) else { continue };
-        if rg.translation().distance(eye_b) > reach_m + 2.5 {
+        // (Near enough by where the body lies now - its hips - not by its root, which stays where the pawn fell:
+        // a body dragged a few metres away could never be taken hold of again.)
+        let Some(segs) = part_segments(s, &gts) else { continue };
+        if segs.first().is_none_or(|(a, _)| a.distance(eye_b) > reach_m + 2.5) {
             continue;
         }
-        let Some(segs) = part_segments(s, &gts) else { continue };
         for (i, (a, b)) in segs.iter().enumerate() {
             let (t, along, d) = ray_segment(eye_b, dir_b, *a, *b);
             if t > reach_m || d > PARTS[i].radius * 1.3 + 0.03 {
@@ -1303,7 +1304,8 @@ fn note_spot(blocker: usize, hips: DVec3, carcass: DVec3) {
 pub fn body_spot(blocker: usize, carcass: DVec3) -> Option<DVec3> {
     let m = SPOTS.lock().ok()?;
     let (hips, at) = *m.as_ref()?.get(&blocker)?;
-    ((at - carcass).length_squared() < 1.0).then_some(hips)
+    // (A little give: the carcass may settle a few units after the spot was noted.)
+    ((at - carcass).length_squared() < 24.0 * 24.0).then_some(hips)
 }
 
 /// A new map: no spots.

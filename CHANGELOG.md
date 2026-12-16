@@ -12,6 +12,8 @@
   while dragging, the hold can't be hoisted above the waist, the mouse wheel draws it nearer or further, Fire gives
   it a shove and Use lets go. The body keeps the pose it's left in (it used to pull back toward how it fell, and
   jerked while held), and guards now find a dragged body where you left it, so bodies can be hidden.
+  A dragged body can be taken hold of again as often as you like: its highlight box and Use now follow where it
+  lies (they stayed where the pawn fell, so a body moved a few metres couldn't be grabbed a second time).
 - **Mod Assets folder from inside the game**: Settings > Mods has a Mod Assets Folder row. Choose... opens a folder
   browser drawn in the mod list (starting from home, Downloads, phone storage, SD cards, drives or mounted disks), and
   Use This Folder checks the folder holds mods DX RUST knows before setting it. This works on every platform,

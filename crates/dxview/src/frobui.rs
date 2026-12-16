@@ -441,6 +441,8 @@ pub fn frob_target_system(
         let r = n.params.radius * 2.0;
         // The body's own collision height: a thrown body is a flat carcass (see pickups::nearest_target, #72).
         let c = d.body.location - DVec3::new(0.0, 0.0, d.body.height - 10.0);
+        // A ragdoll lies where it fell or was dragged to (Posable Bodies): the box goes there (as pickups.rs aims).
+        let c = crate::ragdoll::body_spot(n.blocker, d.body.location).map_or(c, |h| h - DVec3::new(0.0, 0.0, 4.0));
         if let Some(t) = ray_cylinder(eye, end, c, r, 14.0) {
             if t <= wall + 0.01 {
                 let a = &lvl.actors[n.actor];
