@@ -390,7 +390,7 @@ const POOL: usize = 24;
 const POOL_SMALL: usize = 8;
 
 pub fn setup_dynlights(mut commands: Commands) {
-    let pool = if crate::gpuinit::safe_gpu() { POOL_SMALL } else { POOL };
+    let pool = if !crate::gpuinit::choices().full_light_pool { POOL_SMALL } else { POOL };
     for _ in 0..pool {
         commands.spawn((
             PointLight {

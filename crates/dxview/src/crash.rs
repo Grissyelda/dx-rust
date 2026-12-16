@@ -160,7 +160,7 @@ mod native {
             libc::sigaltstack(&ss, std::ptr::null_mut());
             for (sig, _) in SIGNALS {
                 let mut sa: libc::sigaction = std::mem::zeroed();
-                sa.sa_sigaction = handler as usize;
+                sa.sa_sigaction = handler as *const () as usize;
                 sa.sa_flags = libc::SA_SIGINFO | libc::SA_ONSTACK | libc::SA_RESETHAND;
                 libc::sigemptyset(&mut sa.sa_mask);
                 libc::sigaction(sig, &sa, std::ptr::null_mut());

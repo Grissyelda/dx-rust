@@ -7,6 +7,11 @@
   Steam Deck, macOS and Android. The log says what kind of crash it was, where, and the last step the game had
   reached (for example which map it was loading). On Android the next launch adds the game's own log lines from
   just before the crash, so a report from a phone shows what led up to it.
+- **Graphics choices come from what the GPU offers**: at start the game reads the GPU's features (binding arrays,
+  indirect draws, compressed texture formats, limits) and makes every drawing choice from them, instead of from the
+  GPU's name. Only known driver faults still go by name, each with its reason. The table and the choices are written
+  to the run log and startup.log. Any choice can be switched with a `gpu.txt` file in the data folder (lines like
+  `gpu_driven=0`), so a player on an untested phone or PC can work around a driver problem without a new build.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.

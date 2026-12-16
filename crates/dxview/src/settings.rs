@@ -326,18 +326,18 @@ fn platform_default(key: &str) -> Option<f32> {
             // Mali: no 4x MSAA (with the depth prepass the multisampled targets leave the tile memory, the
             // bandwidth a tiler can least afford).
             "AntiAliasing" => {
-                if crate::gpuinit::family() == crate::gpuinit::GpuFamily::Mali {
-                    0.0
-                } else {
+                if crate::gpuinit::choices().msaa_default {
                     1.0
+                } else {
+                    0.0
                 }
             }
             // Mali GPUs draw the world at two thirds of the screen's size (Render Resolution 67%).
             "RenderScale" => {
-                if crate::gpuinit::family() == crate::gpuinit::GpuFamily::Mali {
-                    1.0
-                } else {
+                if crate::gpuinit::choices().full_scale_default {
                     0.0
+                } else {
+                    1.0
                 }
             }
             _ => return touch_default(key),

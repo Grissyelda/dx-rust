@@ -1497,9 +1497,9 @@ pub fn save_last_system(world: &mut World) {
             Ok(()) => {
                 println!("save: wrote {} ({})", path.display(), desc);
                 // The snapshot for the load screen (160 x 120, raw RGB beside the save). Not on the simple GPU
-                // path (gpuinit::safe_gpu): no screen read-back there.
+                // path (gpuinit save_thumbnails off): no screen read-back there.
                 let shot = snapshot_path(&path);
-                if crate::gpuinit::safe_gpu() {
+                if !crate::gpuinit::choices().save_thumbnails {
                     crate::platform::note(&format!("saved {} (no thumbnail)", path.display()));
                 } else {
                 world

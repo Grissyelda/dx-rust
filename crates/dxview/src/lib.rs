@@ -847,13 +847,14 @@ pub fn run() {
     // RecompLauncher's achievement channel (only when it started us).
     rlach::init();
     prof::init();
-    // DXT1 textures go to the GPU compressed (desktop GPUs and the Steam Deck take BC formats; checked again once
-    // the render device exists). DXVIEW_NO_BC1 decodes them as before.
-    dx_level::set_bc1_supported(!env_on!("DXVIEW_NO_BC1"));
+    // The GPU's capability table and the renderer choices made from it (gpuinit), before the look, the mods or
+    // the drawing path are decided; printed to the run log and startup.log.
+    gpuinit::probe();
+    // DXT1 textures go to the GPU compressed where the GPU takes BC formats (checked again once the render device
+    // exists). DXVIEW_NO_BC1 decodes them as before.
+    dx_level::set_bc1_supported(gpuinit::choices().bc_textures);
     // `--game <folder>` (RecompLauncher, scripts, Steam shortcuts) is taken out; the rest keep their places.
     let (mut args, game_arg) = recomp::take_game_arg(std::env::args().collect());
-    // Android: which GPU this phone has decides the look and the mods (gpuinit::modern_capable), before either.
-    gpuinit::probe();
     // The launcher's Game row / Settings > Mods (or `--tnm <folder>`): The Nameless Mod instead of Deus Ex. Phones
     // that play Classic without mods (gpuinit::modern_capable) don't take it.
     let tnm = if platform::classic_only() { None } else { tnmmode::pick(&mut args) };
@@ -1608,7 +1609,22 @@ fn add_menu_systems(app: &mut App) {
 /// The render device takes BC (DXT) compressed textures.
 static GPU_BC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
-fn detect_bc1(dev: Option<Res<bevy::render::renderer::RenderDevice>>) {
+fn detect_bc1(
+    dev: Option<Res<bevy::render::renderer::RenderDevice>>,
+    info: Option<Res<bevy::render::renderer::RenderAdapterInfo>>,
+) {
+    // The adapter Bevy really took: if it isn't the one the capability table was read from, say so (the choices
+    // may then be wrong for this GPU; gpu.txt can correct them).
+    if let Some(info) = info {
+        let probed = &gpuinit::caps().name;
+        let line = if *probed == info.name {
+            format!("gpu: drawing on {} ({:?})", info.name, info.backend)
+        } else {
+            format!("gpu: drawing on {} ({:?}), not the probed {probed}", info.name, info.backend)
+        };
+        println!("{line}");
+        platform::note(&line);
+    }
     let ok = dev.is_none_or(|d| d.features().contains(bevy::render::render_resource::WgpuFeatures::TEXTURE_COMPRESSION_BC));
     GPU_BC.store(ok, std::sync::atomic::Ordering::Relaxed);
     if !ok {
