@@ -122,6 +122,7 @@ pub fn trace_input_system(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut cams: Query<&mut crate::FlyCam>,
     mut player: Option<ResMut<crate::Player>>,
+    level: Option<Res<crate::LevelRes>>,
 ) {
     if st.name.is_empty() {
         let Ok(name) = std::env::var("DXVIEW_TRACE") else { return };
@@ -157,9 +158,18 @@ pub fn trace_input_system(
             "jump" => st.input.jump = true,
             "view" => st.input.view = Some((s.a[0], s.a[1])),
             "tp" => {
+                // Like the original's SetLocation: a spot inside the level's geometry is refused and the player
+                // stays where they are (traced on UNATCO HQ: the original kept the player at the start; placing
+                // them in the wall dropped ours out of the world).
                 if let Some(p) = player.as_mut() {
-                    p.body.location = DVec3::new(s.a[0], s.a[1], s.a[2]);
-                    p.body.velocity = DVec3::ZERO;
+                    let to = DVec3::new(s.a[0], s.a[1], s.a[2]);
+                    let ext = DVec3::new(p.params.radius, p.params.radius, p.params.height);
+                    if level.as_ref().is_some_and(|l| l.0.collision.encroaches(to, ext)) {
+                        eprintln!("TRACE: tp to {to:?} refused: inside the level");
+                    } else {
+                        p.body.location = to;
+                        p.body.velocity = DVec3::ZERO;
+                    }
                 }
             }
             "end" => st.ended = true,

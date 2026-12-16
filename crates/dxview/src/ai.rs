@@ -5180,7 +5180,10 @@ fn render_check(
     // Only when something asks (bTickVisibleOnly beyond 600 units - kept up from 450 so it is fresh there - and
     // the IAMWARREN field): no traces for pawns nothing would ask about.
     let dist_player = (me.center - player_center).length();
-    let wanted = (npc.tick_visible && dist_player > 450.0) || npc.disappear || crate::eggs::warren_on();
+    let wanted = (npc.tick_visible && dist_player > 450.0)
+        || npc.orders == Orders::Wandering
+        || npc.disappear
+        || crate::eggs::warren_on();
     if npc.render_check <= 0.0 && wanted {
         // About every 0.2 s, each pawn on a slightly different period so they don't all trace on one frame.
         npc.render_check = 0.18 + 0.04 * ((npc.blocker as f32 * 0.618_034).fract());
@@ -6018,8 +6021,16 @@ fn act_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, con_look: Option<
                 if npc.start_in > 0.0 && cx.now - npc.last_rendered <= 1.0 {
                     npc.start_in = 0.0;
                 }
+                // Spec (our words): a wanderer nobody has seen in the last 5 s stays where it is; the original lets
+                // such a pawn sleep until it comes into view (traced: none of 22 out-of-sight wanderers on Battery
+                // Park and UNATCO HQ walked in a minute; the same pawns watched from close by wander at once).
+                // Patrols are not held this way (traced: far-off patrols keep walking).
+                let asleep = npc.orders == Orders::Wandering
+                    && cx.now - npc.last_rendered > 5.0
+                    && !(crate::netplay::active() && crate::netplay::remote_near(me.center, 2500.0));
                 if npc.start_in > 0.0 {
                     npc.start_in -= dt;
+                } else if asleep {
                 } else if npc.meal.is_some() {
                     wish = eat_step(npc, an, lvl, &me, cx.blood, dt);
                 } else {

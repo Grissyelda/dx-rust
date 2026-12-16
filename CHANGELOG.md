@@ -12,6 +12,9 @@
     other orders, as in the original. One you can already see starts at once.
   - People who sit (the bums, the off-duty troops) now start where the level places them and walk over to their
     chair, instead of appearing already seated.
+  - People and animals that wander (bums, off-duty troops, rats, cleaner bots) now stay put until you come into
+    view, as in the original: out of sight they wait, which is also why some fights only start once you see them.
+    Patrols keep walking whether you can see them or not.
   - On the four maps with two player starts (the Area 51 bunker, final area and Page's lab, and the Vandenberg gas
     station) you now begin at the same one as the original.
 - A decoration resting on a desk or floor no longer sinks a little each time a save is loaded.
