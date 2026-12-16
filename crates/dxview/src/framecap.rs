@@ -13,7 +13,12 @@ const RATES: [f64; 7] = [0.0, 30.0, 60.0, 120.0, 144.0, 200.0, 240.0];
 /// The cap in frames a second, or None.
 pub fn rate() -> Option<f64> {
     let i = setting!("FPSLimit").round().clamp(0.0, (RATES.len() - 1) as f32) as usize;
-    (RATES[i] > 0.0).then_some(RATES[i])
+    let set = (RATES[i] > 0.0).then_some(RATES[i]);
+    // A phone running hot holds a lower rate (devclass.rs).
+    match (set, crate::devclass::heat_cap()) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
 }
 
 /// Last: wait for the frame's slot. `next` = when the next frame may start.
@@ -31,11 +36,16 @@ pub fn frame_cap_system(mut next: Local<Option<Instant>>) {
     };
     if due > now {
         let left = due - now;
-        if left > Duration::from_micros(1500) {
-            std::thread::sleep(left - Duration::from_micros(1500));
-        }
-        while Instant::now() < due {
-            std::hint::spin_loop();
+        // Phones: sleep the whole wait (spinning the last 1.5 ms kept a core busy every frame: heat and battery).
+        if crate::platform::android() {
+            std::thread::sleep(left);
+        } else {
+            if left > Duration::from_micros(1500) {
+                std::thread::sleep(left - Duration::from_micros(1500));
+            }
+            while Instant::now() < due {
+                std::hint::spin_loop();
+            }
         }
     }
     *next = Some(due.max(now) + period);

@@ -128,7 +128,7 @@ fn prefetch_tick(world: &mut World) {
             }
         }
     }
-    if env_on!("DXVIEW_NO_PREFETCH") || crate::menus::intro_map() {
+    if env_on!("DXVIEW_NO_PREFETCH") || crate::menus::intro_map() || crate::devclass::low_memory() {
         return;
     }
     // Not until the map in play has settled and a few seconds more: while it builds, its upload copies (texture

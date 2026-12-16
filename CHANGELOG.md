@@ -31,6 +31,9 @@
   to them uncompressed, at eight times the memory. Opaque textures are now compressed to ETC2 (which every Vulkan
   phone reads) as a map loads, cutting texture memory and bandwidth to an eighth. (Liberty Island: 169 textures in
   about half a second on two cores.) See-through textures stay as they were.
+- **Phones: memory and heat**: on devices with 4 GB of RAM or less the next map is no longer read ahead and less
+  decoded speech is kept. A phone that reports it is running hot (Android's thermal status) holds the frame rate
+  at 45, or 30 when severe, until it cools, and the frame cap now sleeps instead of spinning a core on phones.
 - Classic movement checked against the original game, sample by sample, in eight scripted test runs:
   - The player and every NPC now rest on the floor at the same height as in the original. Before, everyone stood
     about 2 units too high.

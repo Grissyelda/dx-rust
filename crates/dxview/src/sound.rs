@@ -324,7 +324,6 @@ static WORKER: std::sync::OnceLock<()> = std::sync::OnceLock::new();
 static SPEECH_ORDER: Mutex<std::collections::VecDeque<String>> = Mutex::new(std::collections::VecDeque::new());
 static SPEECH_BYTES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// About 25 minutes of speech (16-bit samples).
-const SPEECH_BUDGET: usize = 64 << 20;
 
 fn is_speech(path: &str) -> bool {
     path.len() >= 14 && path[..14].eq_ignore_ascii_case("DeusExConAudio")
@@ -366,7 +365,7 @@ pub fn remember(path: &str, c: Option<Arc<Clip>>) {
     let mut total = SPEECH_BYTES.fetch_add(bytes, std::sync::atomic::Ordering::Relaxed) + bytes;
     // Over budget: forget the oldest lines nobody is playing (the mixer holds a clip while it plays).
     let mut looked = 0;
-    while total > SPEECH_BUDGET && looked < order.len() {
+    while total > crate::devclass::speech_budget() && looked < order.len() {
         let Some(k) = order.pop_front() else { break };
         let in_use = d.get(&k).and_then(|c| c.as_ref()).is_some_and(|c| Arc::strong_count(c) > 1);
         if in_use || k == path {

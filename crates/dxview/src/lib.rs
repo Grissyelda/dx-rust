@@ -214,6 +214,7 @@ mod viewblood;
 mod framecap;
 mod welcome;
 mod crashshare;
+mod devclass;
 mod bodyfx;
 mod healui;
 mod optfixes;
@@ -854,6 +855,7 @@ pub fn run() {
     // The GPU's capability table and the renderer choices made from it (gpuinit), before the look, the mods or
     // the drawing path are decided; printed to the run log and startup.log.
     gpuinit::probe();
+    devclass::low_memory();
     // DXT1 textures go to the GPU compressed where the GPU takes BC formats (checked again once the render device
     // exists). DXVIEW_NO_BC1 decodes them as before.
     dx_level::set_bc1_supported(gpuinit::choices().bc_textures);
@@ -1557,7 +1559,7 @@ fn add_world_systems(app: &mut App) {
 
 /// Menus, computers, splashes, fish, birds, info displays, sound, drugs and devices.
 fn add_menu_systems(app: &mut App) {
-    app.add_systems(Update, crashshare::answer_system);
+    app.add_systems(Update, (crashshare::answer_system, devclass::thermal_system));
     app
         .init_resource::<menus::Menus>()
         .add_systems(

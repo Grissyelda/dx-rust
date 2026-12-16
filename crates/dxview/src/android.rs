@@ -267,6 +267,20 @@ pub fn test_loop_report(report: &str) {
 // ---------------------------------------------------------------------------------------------------------------
 // Services.
 
+/// PowerManager.getCurrentThermalStatus (0 none .. 6 shutdown; Android 10+).
+pub fn thermal_status() -> Option<u32> {
+    with_env(|env, act| {
+        let name = env.new_string("power")?;
+        let pm = env.call_method(act, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", &[JValue::Object(&name)])?.l()?;
+        if pm.is_null() {
+            return Ok(None);
+        }
+        let s = env.call_method(&pm, "getCurrentThermalStatus", "()I", &[])?.i()?;
+        Ok(Some(s.max(0) as u32))
+    })
+    .flatten()
+}
+
 /// The system share sheet with `text` (crash reports).
 pub fn share_text(subject: &str, text: &str) {
     let ok = with_env(|env, act| {
