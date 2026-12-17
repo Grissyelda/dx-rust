@@ -9,6 +9,13 @@
   middle of the view.
 - **Modern performance**: the full-screen MSAA copy between the world and weapon cameras is skipped whenever nothing
   draws in between (it was only skipped under Lean Rendering).
+- **Android, phones with HDR Rendering off (every phone by default)**: the world stayed black, "LOADING" stayed up
+  and the HUD burned in white. The render-resolution path's upscale camera drew in HDR while the others didn't, so
+  the world went into a picture nothing showed and the window was never cleared. It follows HDR now, and a new check
+  keeps every window camera in agreement (and says so in startup.log if one wasn't).
+- **Android**: the crash report's share sheet and the GPU self-test's game-loop start work (they asked the
+  Application, not the Activity). After a crash during start-up the saved shader cache is dropped for one run.
+- **Testing**: `DXVIEW_PHONE=1` runs every phone-only path on a desktop.
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 
 - **Playtest fixes (2026-12-16)**:

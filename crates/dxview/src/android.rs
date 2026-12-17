@@ -19,7 +19,11 @@ fn with_env<R>(f: impl FnOnce(&mut JNIEnv, &JObject) -> jni::errors::Result<R>) 
     let ctx = ndk_context::android_context();
     let vm = unsafe { jni::JavaVM::from_raw(ctx.vm().cast()) }.ok()?;
     let mut env = vm.attach_current_thread().ok()?;
-    let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+    // The Activity itself when the app handle is up: ndk_context's context is the Application, which has no
+    // getIntent and can only start activities with FLAG_ACTIVITY_NEW_TASK (the test-loop check and the crash
+    // report's share sheet both failed on it).
+    let raw = app().map(|a| a.activity_as_ptr()).filter(|p| !p.is_null()).unwrap_or(ctx.context());
+    let activity = unsafe { JObject::from_raw(raw.cast()) };
     let r = f(&mut env, &activity);
     if env.exception_check().unwrap_or(false) {
         let _ = env.exception_describe();

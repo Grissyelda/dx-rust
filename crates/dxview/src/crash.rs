@@ -69,6 +69,13 @@ pub fn install() {
 /// A crash.log written after the last one we reported: note it, add the earlier log lines on Android, and remember
 /// we have seen it (crash.seen holds its modification time).
 static PREVIOUS: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+static CRASHED_STARTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The previous run crashed before its first frame (newly reported this run): start-up caches that might have done
+/// it are left out this time (pipecache.rs).
+pub fn crashed_while_starting() -> bool {
+    CRASHED_STARTING.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 /// The crash report the previous run left, once (None when it ended cleanly).
 pub fn take_previous() -> Option<String> {
@@ -91,6 +98,9 @@ fn report_previous() {
     }
     let first = std::fs::read_to_string(&path).unwrap_or_default();
     let head = first.lines().take(3).collect::<Vec<_>>().join(" | ");
+    if first.lines().take(3).any(|l| l.trim() == "last step: starting") {
+        CRASHED_STARTING.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     crate::platform::note(&format!("previous run crashed: {head} (see {})", path.display()));
     eprintln!("previous run crashed: {head} (see {})", path.display());
     #[cfg(target_os = "android")]

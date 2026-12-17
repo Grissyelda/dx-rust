@@ -1285,6 +1285,7 @@ fn add_render_systems(app: &mut App) {
         .insert_resource(bevy::light::PointLightShadowMap { size: 512 })
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
         .add_systems(Update, water::ocean_system)
+        .add_systems(PostUpdate, glow::window_cameras_agree_system.before(bevy::camera::CameraUpdateSystems))
         .add_systems(Update, glow::glow_system)
         .add_systems(Update, nullmask::nullmask_system)
         .add_systems(Update, (shafts::shafts_system.after(dynlight::aug_light_system), postfx::postfx_system))

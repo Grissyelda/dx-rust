@@ -147,3 +147,46 @@ pub fn glow_system(
         st.applied.retain(|id, _| materials.get(*id).is_some());
     }
 }
+
+/// Cameras that draw into the window share one picture only while they agree on HDR and MSAA; one that differs
+/// draws into a picture of its own that nothing shows, and the window then keeps old frames (a phone showed a black
+/// world under a HUD that burned in white). After the systems that set these, the last camera (the view model's) is
+/// the reference: any other active window camera that disagrees is told once in startup.log and brought in line.
+#[allow(clippy::type_complexity)]
+pub fn window_cameras_agree_system(
+    mut commands: Commands,
+    cams: Query<
+        (Entity, &Camera, &bevy::camera::RenderTarget, Has<Hdr>, &bevy::render::view::Msaa, Option<&Name>),
+        Or<(With<crate::FlyCam>, With<crate::SkyCam>, With<crate::weapons::ViewModelCam>, With<crate::augdisplay::HeatCam>, With<crate::upscale::UpscaleCam>)>,
+    >,
+    last: Query<(Has<Hdr>, &bevy::render::view::Msaa), With<crate::weapons::ViewModelCam>>,
+    mut told: Local<bool>,
+) {
+    let Ok((hdr, msaa)) = last.single() else { return };
+    for (e, cam, target, h, m, name) in &cams {
+        if !cam.is_active || !matches!(target, bevy::camera::RenderTarget::Window(_)) {
+            continue;
+        }
+        if h == hdr && m == msaa {
+            continue;
+        }
+        if !*told {
+            *told = true;
+            crate::platform::note(&format!(
+                "render: camera {} (order {}) disagreed with the window's last camera (HDR {h} vs {hdr}, MSAA {m:?} vs {msaa:?}); brought in line",
+                name.map(|n| n.as_str()).unwrap_or("?"),
+                cam.order
+            ));
+        }
+        if h != hdr {
+            if hdr {
+                commands.entity(e).insert(Hdr);
+            } else {
+                commands.entity(e).remove::<Hdr>();
+            }
+        }
+        if m != msaa {
+            commands.entity(e).insert(*msaa);
+        }
+    }
+}
