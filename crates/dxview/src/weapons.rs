@@ -3420,8 +3420,10 @@ fn place_view_model(h: &mut Held, cx: &WeaponCx, root: &mut Transform) -> Option
             *c = Some((cls_key, lag));
         }
     }
-    // Modern Aiming: the weapon points where the shot will go.
-    if crate::aimmode::on() {
+    // Modern Aiming: the weapon points where the shot will go - not down a Diegetic Scope, where the rifle stays on
+    // the eye (the scope's own sway moves the view; turned with the aim drift, the rifle swung off to the left and
+    // the lens no longer sat in its tube, showing the model's open seams).
+    if crate::aimmode::on() && scoped_eye.is_none() {
         let r = crate::aimmode::view_rotation();
         root.translation = r * root.translation;
         root.rotation = r * root.rotation;

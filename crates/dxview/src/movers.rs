@@ -673,6 +673,14 @@ fn frob_by_pawn(level: &Level, movers: &mut Movers, idx: usize) {
         return;
     }
     let tag = info.tag.clone();
+    // A pawn frobs a door to get through it: one that (or whose like-tagged pieces) is already moving or open is
+    // left alone. Two pawns frobbing the statue's four door pieces in the same moment toggled them open and shut
+    // again, over and over, with the opening sound each time and the doors never getting open.
+    let grouped = !tag.is_empty() && tag != "DeusExMover";
+    let busy = |j: usize| movers.rt[j].interpolating || movers.rt[j].key_num > 0;
+    if busy(idx) || (grouped && level.movers.iter().enumerate().any(|(j, o)| o.tag == tag && busy(j))) {
+        return;
+    }
     trigger(info, &mut movers.rt[idx]);
     if !tag.is_empty() && tag != "DeusExMover" {
         for (j, other) in level.movers.iter().enumerate() {

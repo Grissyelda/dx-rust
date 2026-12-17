@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Playtest fixes (2026-12-16)**:
+  - Modern water reflections are always planar now. The screen-space option is gone.
+  - No more one-frame flash of a face across the screen when a third-person conversation ends (the camera still
+    drew JC's body layer for the frame it was back at his eyes).
+  - Security terminals that unfold zoom in again like before; computers, ATMs and keypads stay live.
+  - Ragdolls put down after posing no longer thrash on the floor: overlaps are pushed apart gently, the body stays
+    calm for 1.5 s after you let go, and you can't push a part below the floor.
+  - NPCs no longer frob doors that are already moving or that need a key, and a door's cooldown covers every piece
+    with its tag: no more open-sound spam at the statue doors.
+  - Scope: no Modern Aiming drift on a scoped rifle (the swing to the left that showed the model's seams), and the
+    lens waits two frames before it shows.
+  - Debug god mode also gives endless sprint stamina.
+
 - **Live terminals (Terminals In The World = Live), after Doom 3's in-world screens**: look at a computer's screen
   from close by and it comes up right there on its monitor, with no Use and no camera move. The crosshair is its
   mouse, Fire clicks, your weapon lowers, and you keep looking and walking around. Look away for a moment or walk off

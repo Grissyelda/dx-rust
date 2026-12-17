@@ -1320,6 +1320,7 @@ fn add_render_systems(app: &mut App) {
         .add_systems(Update, achievements::achievements_system.after(ai::npc_system))
         .add_systems(Update, paddiagram::first_time_system)
         .add_systems(First, (diegetic::restore_system, thirdperson::restore_system).chain())
+        .add_systems(PostUpdate, thirdperson::late_layers_system.before(bevy::camera::CameraUpdateSystems))
         .add_systems(PostUpdate, (thirdperson::place_system, diegetic::place_system).chain().before(bevy::transform::TransformSystems::Propagate).before(bevy::camera::CameraUpdateSystems))
         // Reflections from the camera as it is drawn: after the third-person / terminal camera moves (in Update
         // the reflection was made from the eyes while the view was from the orbit: it dragged across the water).

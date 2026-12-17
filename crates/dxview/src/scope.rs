@@ -91,6 +91,9 @@ pub struct ScopeGlass(u8);
 #[derive(Default)]
 pub struct ScopeState {
     built: bool,
+    /// Frames the scope has been up: the glass shows from the third (the scope camera has drawn its picture by
+    /// then; before, the lens was a black disc).
+    frames: u32,
 }
 
 /// The reticle and tube picture over the lens: transparent glass with a fine cross and heavier posts, darkening
@@ -313,8 +316,10 @@ pub fn scope_system(
     };
     let r = half_h * LENS_FRAC;
     let lens = LENS.lock().ok().and_then(|g| *g);
+    st.frames = if on { st.frames.saturating_add(1) } else { 0 };
+    let shown = on && st.frames >= 3;
     for (k, mut g, mut v) in &mut glass {
-        let want = if on { Visibility::Inherited } else { Visibility::Hidden };
+        let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
             *v = want;
         }

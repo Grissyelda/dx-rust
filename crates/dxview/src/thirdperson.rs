@@ -481,3 +481,15 @@ pub fn place_system(
         cam.rotation = rot;
     }
 }
+
+/// PostUpdate: the view's layers once more after this frame's conversation camera. A conversation that ends this
+/// frame puts the camera back at JC's eyes in Update after `toggle_system` ran; the body layer it still held then
+/// drew JC's head from inside for one frame (a face across the screen).
+pub fn late_layers_system(mut cam: Query<&mut RenderLayers, (With<FlyCam>, Without<SkyCam>)>) {
+    let want = camera_layers();
+    for mut l in &mut cam {
+        if *l != want {
+            *l = want.clone();
+        }
+    }
+}

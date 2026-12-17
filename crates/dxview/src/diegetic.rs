@@ -682,7 +682,11 @@ pub fn diegetic_system(
                 .mesh_actors
                 .iter()
                 .enumerate()
-                .filter(|(_, m)| screen_class(&lvl.actors[m.actor]).and_then(screen_def).is_some())
+                .filter(|(_, m)| {
+                    let base = screen_class(&lvl.actors[m.actor]);
+                    // (Security terminals are opened with Use and zoom in: their unfolded screen is small.)
+                    base != Some("ComputerSecurity") && base.and_then(screen_def).is_some()
+                })
                 .map(|(mi, m)| (m.actor, mi))
                 .collect();
         }
@@ -793,7 +797,8 @@ pub fn diegetic_system(
                     flash: None,
                     desk: (sw, sh, 2),
                     off,
-                    live: live_mode(),
+                    // Security terminals unfold to a small screen: those still zoom in (Use opens them).
+                    live: live_mode() && base != Some("ComputerSecurity"),
                 });
             }
         } else if let Some(b) = keypad {

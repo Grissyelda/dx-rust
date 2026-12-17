@@ -1426,16 +1426,6 @@ impl Enhance {
         }
         {
             let mut c = debug_mode_choice();
-            c.key = "WaterReflections".into();
-            c.label = "Water Reflections".into();
-            c.help = "How Modern Water mirrors its surroundings. Screen-Space reflects what is on screen, worked out on the graphics card from the picture already drawn: nearly free for the processor. Planar draws the whole scene a second time from below the water for exact reflections of things off screen too - sharper, but it costs the processor a second view whenever water is in sight.".into();
-            c.kind = ChoiceKind::Enum(vec!["Screen-Space".to_string(), "Planar".to_string()]);
-            c.value = setting!("WaterReflections");
-            c.saved = c.value;
-            items.push(tag(c, "Visuals"));
-        }
-        {
-            let mut c = debug_mode_choice();
             c.key = "WorkerThreads".into();
             c.label = "CPU Worker Threads".into();
             c.help = "How many threads the game spreads its parallel work over. Auto uses one per processor core (half the hardware threads) and stops at 8, leaving the main and render threads their own cores: more threads only add overhead. Takes effect on the next start.".into();

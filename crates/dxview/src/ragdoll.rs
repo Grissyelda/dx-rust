@@ -85,6 +85,9 @@ impl Plugin for RagdollPlugin {
             .insert_resource(Gravity(Vec3::NEG_Y * GRAVITY))
             // More solver substeps: an eleven-body chain with limits and muscles settles without the jitter six gave.
             .insert_resource(SubstepCount(10))
+            // Overlaps are pushed apart gently: a body let go with a limb pulled into a wall or the floor used to be
+            // thrown about by 4 m/s corrections (flip-flopping on the ground).
+            .insert_resource(avian3d::dynamics::solver::SolverConfig { max_overlap_solve_speed: 0.6, ..default() })
             .add_systems(FixedUpdate, (muscle_system, hand_system))
             .init_resource::<RagWorld>()
             .add_systems(Update, (player_body_system.before(start_system), start_system.after(crate::skeletal::pose_system)))
@@ -235,6 +238,8 @@ pub struct Ragdoll {
     /// Taken in hand (Posable Bodies): the muscles stop holding the death pose, so the body hangs and drags limp
     /// and keeps the pose it's left in (they used to pull back toward the old pose, fighting the hand).
     limp: bool,
+    /// Seconds of extra damping left after being let go (Posable Bodies): the body settles instead of bouncing.
+    calm: f32,
 }
 
 /// Static colliders for the level, a cell at a time.
@@ -664,7 +669,7 @@ pub fn start_system(
                 })
                 .collect()
         };
-        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0, limp: woken });
+        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0, limp: woken, calm: 0.0 });
     }
 }
 
@@ -1008,6 +1013,8 @@ const SHOVE_REST: f32 = 2.0;
 /// While dragged: the parts' own damping (calmer than falling).
 const HELD_LIN_DAMP: f32 = 1.2;
 const HELD_ANG_DAMP: f32 = 3.0;
+/// After being let go: the held damping stays this long (s), so the body settles where it's put.
+const CALM_SECS: f32 = 1.5;
 
 fn set_held_damping(commands: &mut Commands, bodies: &[Entity], held: bool) {
     for b in bodies {
@@ -1094,6 +1101,18 @@ fn grab_system(
             }
         }
     }
+    let held_body = GRAB.lock().ok().and_then(|g| g.as_ref().map(|g| g.body));
+    for (e, _, _, r) in &mut skels {
+        if let Some(mut r) = r {
+            if r.calm > 0.0 && Some(e) != held_body {
+                r.calm -= time.delta_secs();
+                if r.calm <= 0.0 {
+                    r.calm = 0.0;
+                    set_held_damping(&mut commands, &r.bodies, false);
+                }
+            }
+        }
+    }
     let Ok(mut grab) = GRAB.lock() else { return };
     DRAGGING.store(grab.as_ref().is_some_and(|g| g.hand.is_some()), std::sync::atomic::Ordering::Relaxed);
     let fire_pressed = mouse.just_pressed(MouseButton::Left);
@@ -1117,8 +1136,13 @@ fn grab_system(
             if use_pressed {
                 consume();
             }
-            if let Ok((_, _, _, Some(r))) = skels.get(g.body) {
-                set_held_damping(&mut commands, &r.bodies, false);
+            if let Ok((_, _, _, Some(mut r))) = skels.get_mut(g.body) {
+                // Calmer for a while after (a shove is let fly at once).
+                if shove {
+                    set_held_damping(&mut commands, &r.bodies, false);
+                } else {
+                    r.calm = CALM_SECS;
+                }
                 // Fire: a shove along the view (a little up), hardest on the part in hand.
                 if shove {
                     for (i, b) in r.bodies.iter().enumerate() {
@@ -1175,6 +1199,17 @@ fn grab_system(
         let feet = player.body.location - DVec3::Z * player.params.height;
         let feet_y = dx_level::ue_to_bevy([feet.x as f32, feet.y as f32, feet.z as f32])[1];
         target.y = target.y.min(feet_y + LIFT_MAX);
+        // ...and never pulled into the floor (a limb dragged under it popped out violently when let go).
+        {
+            let t = dx_level::bevy_to_ue(target.to_array());
+            let t = DVec3::new(t[0] as f64, t[1] as f64, t[2] as f64);
+            let h = level.0.collision.trace(t + DVec3::Z * 40.0, t - DVec3::Z * 200.0, DVec3::ZERO);
+            if h.fraction < 1.0 {
+                let floor = t.z + 40.0 - 240.0 * h.fraction;
+                let min_y = dx_level::ue_to_bevy([t.x as f32, t.y as f32, (floor + 7.0) as f32])[1];
+                target.y = target.y.max(min_y);
+            }
+        }
         let k = 1.0 - (-14.0 * time.delta_secs()).exp();
         let eased = g.smooth.map_or(target, |p| p + (target - p) * k);
         g.smooth = Some(eased);

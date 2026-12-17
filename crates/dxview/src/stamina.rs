@@ -71,6 +71,11 @@ pub fn tick(dt: f32, want: bool, can: bool) -> bool {
         // Stopping, crouching or leaving the ground ends a stick-click sprint.
         s.latched = false;
     }
+    // God mode (the debug menu): stamina never runs down.
+    if crate::ai::GOD_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+        s.value = MAX;
+        s.winded = false;
+    }
     let go = (want || s.latched) && can && !s.winded && s.value > 0.0;
     if go {
         s.value = (s.value - DRAIN * dt).max(0.0);

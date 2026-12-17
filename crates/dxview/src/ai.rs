@@ -10903,8 +10903,18 @@ fn frob_door(lvl: &dx_level::Level, mv: &Movers, i: usize, me: usize) -> bool {
     }
     let rt = &mv.rt[i];
     if rt.frobbable.unwrap_or(info.frobbable) && rt.waiting_pawn.is_none_or(|w| w == me) && !door_cooling(i) {
+        // The cool-down covers every like-tagged piece of the door (the statue's doors are four movers).
         if let Ok(mut m) = DOOR_FROBBED.lock() {
-            m.get_or_insert_with(std::collections::HashMap::new).insert(i, std::time::Instant::now());
+            let m = m.get_or_insert_with(std::collections::HashMap::new);
+            let now = std::time::Instant::now();
+            m.insert(i, now);
+            if !tag.is_empty() && tag != "DeusExMover" {
+                for (j, o) in lvl.movers.iter().enumerate() {
+                    if o.tag == tag {
+                        m.insert(j, now);
+                    }
+                }
+            }
         }
         crate::movers::pawn_door(crate::movers::PawnDoor::Frob(i, me));
         return true;

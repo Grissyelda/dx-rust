@@ -189,15 +189,15 @@ pub fn modern() -> bool {
     setting!("ModernWater") > 0.5
 }
 
-/// Modern Water's reflections drawn by a second camera under the water (Water Reflections = Planar).
+/// Modern Water's reflections drawn by a second camera under the water (mirror.rs slots): always, with Modern Water.
 pub fn planar() -> bool {
-    modern() && setting!("WaterReflections") > 0.5
+    modern()
 }
 
-/// Modern Water's reflections worked out on the GPU from the picture already drawn (Water Reflections =
-/// Screen-Space, the default): no second view for the CPU to prepare and record.
+/// The screen-space reflection path (reflections from the picture already drawn) is retired: it could only show
+/// what was on screen, and planar looks right everywhere. Kept as a switch so the shader branch stays compiled.
 pub fn ssr() -> bool {
-    modern() && setting!("WaterReflections") < 0.5
+    false
 }
 
 /// Enhancement "Open Sea" (setting OpenSea, ours; off by default): without Modern Water, the open sea (`ocean_ring`)
