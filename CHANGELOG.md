@@ -24,6 +24,9 @@
   past 10 / 20 / 40 m (mesh uploads 116 -> ~90 a frame on the Island).
 - **Android: Dynamic Resolution** (Settings > Enhancements > Display, on by default on phones): below ~28 fps the
   world is drawn a step smaller (down to 1/1.4 of Render Resolution on each side), and grows back above ~40 fps.
+- **Less memory while a level loads (every platform)**: the level textures' images are made at the end of the build,
+  each texture's loaded copy freed as its image is made, instead of both copies living through the whole build
+  (about 285 MB less at the peak on Liberty Island with HD textures; it matters most on 3-4 GB phones).
 - **Testing**: `DXVIEW_PHONE=1` runs every phone-only path on a desktop.
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 

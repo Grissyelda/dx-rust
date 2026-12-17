@@ -1803,7 +1803,7 @@ struct BatchShared {
 /// parts, the level's animated / procedural textures, and the cameras.
 fn setup(
     mut commands: Commands,
-    level: Res<LevelRes>,
+    mut level_res: ResMut<LevelRes>,
     meshes: ResMut<Assets<Mesh>>,
     materials: ResMut<Assets<StandardMaterial>>,
     images: ResMut<Assets<Image>>,
@@ -1818,7 +1818,7 @@ fn setup(
     // Lean Rendering (perf.rs): Modern Water's dark backings are built only when Modern Water is on as the map loads
     // (now, or in the Modern mix Classic / Modern remembers); they show only with it.
     let modern_water = !perf::lean_rendering() || water::modern() || settings::get("Modern.ModernWater") > 0.5;
-    let level = &level.0;
+    let level = &level_res.0;
     // The asset stores travel together (as ResMut: each is touched only where the steps use it).
     let mut ast = SetupAssets { meshes, materials, images, mirror_mats, water_mats, bsp_mats };
     let (lightmap, lit_lightmap, handles) = level_images(&mut commands, &mut ast, level);
@@ -1867,6 +1867,9 @@ fn setup(
     });
     spawn_cameras(&mut commands, level, shot.as_deref());
     prof::load_mark("cameras");
+    finish_level_images(&mut ast.images, &mut level_res.0, &lb.handles);
+    prof::load_mark("level images");
+    let level = &level_res.0;
     prof::load_report();
     prof::level_memory(level);
     prof::mem_mark("level built");
@@ -1908,24 +1911,64 @@ fn level_images(
     };
     // The textures' GPU images, made on several threads (copying / decoding hundreds of mip chains was a good part
     // of each map's load).
+    // The handles only: the images are made at the end of setup (finish_level_images), when nothing else in setup
+    // reads the level's pixels any more, and each texture's level copy is freed as its image is made. Making them
+    // here kept two copies of every texture through the whole build (about 285 MB more at the peak on the Island).
+    let handles: Vec<Handle<Image>> = level.textures.iter().map(|_| ast.images.reserve_handle()).collect();
+    (lightmap_handle, lit_lightmap, handles)
+}
+
+/// The level textures' GPU images (made on several threads), each texture's pixels freed as its image is made -
+/// except the sky's (the skyline reads them later; drop_texture_pixels keeps them too). Images a setup step already
+/// filled (procedural fire textures) are left alone.
+fn finish_level_images(images: &mut Assets<Image>, level: &mut Level, handles: &[Handle<Image>]) {
     let t0 = std::time::Instant::now();
-    let made: Vec<(Image, bool)> = {
+    let mut keep = vec![false; level.textures.len()];
+    for b in level.batches.iter().filter(|b| b.sky) {
+        if let Some(t) = b.texture.filter(|&t| t < keep.len()) {
+            keep[t] = true;
+        }
+    }
+    let todo: Vec<bool> = handles.iter().map(|h| !images.contains(h)).collect();
+    let made: Vec<Option<(Image, bool)>> = {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 8);
         let chunk = level.textures.len().div_ceil(n).max(1);
         std::thread::scope(|sc| {
-            let jobs: Vec<_> = level.textures.chunks(chunk).map(|c| sc.spawn(move || c.iter().map(make_level_image).collect::<Vec<_>>())).collect();
+            let jobs: Vec<_> = level
+                .textures
+                .chunks_mut(chunk)
+                .zip(keep.chunks(chunk))
+                .zip(todo.chunks(chunk))
+                .map(|((c, k), d)| {
+                    sc.spawn(move || {
+                        c.iter_mut()
+                            .zip(k)
+                            .zip(d)
+                            .map(|((t, &keep), &todo)| {
+                                let img = todo.then(|| make_level_image(t));
+                                if !keep {
+                                    t.mips = Vec::new();
+                                }
+                                img
+                            })
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
             jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect()
         })
     };
-    let etc = made.iter().filter(|m| m.1).count();
+    let etc = made.iter().flatten().filter(|m| m.1).count();
     if etc > 0 {
         let line = format!("textures: {etc} of {} encoded to ETC2 in {} ms", made.len(), t0.elapsed().as_millis());
         println!("{line}");
         platform::note(&line);
     }
-    let made: Vec<Image> = made.into_iter().map(|m| m.0).collect();
-    let handles: Vec<Handle<Image>> = made.into_iter().map(|i| ast.images.add(i)).collect();
-    (lightmap_handle, lit_lightmap, handles)
+    for (h, m) in handles.iter().zip(made) {
+        if let Some((img, _)) = m {
+            let _ = images.insert(h, img);
+        }
+    }
 }
 
 /// The tables the surface batches share: remastered lighting's light images, grass, relief maps, Modern Glass's
