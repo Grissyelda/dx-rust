@@ -113,6 +113,8 @@ pub struct Critters {
     gens: Vec<Generator>,
     seed: u64,
     frame_no: usize,
+    /// Who could startle a bird this frame (reused: it was a new list every frame).
+    movers: Vec<(DVec3, DVec3)>,
 }
 
 impl Critters {
@@ -471,7 +473,9 @@ pub fn critter_system(
     }
 
     // Who could startle a bird: the player and every live NPC (position, velocity).
-    let mut movers: Vec<(DVec3, DVec3)> = vec![(me, player.body.velocity)];
+    let mut movers = std::mem::take(&mut st.movers);
+    movers.clear();
+    movers.push((me, player.body.velocity));
     for n in &npcs {
         if let Some(b) = n.body.as_ref() {
             if n.state != crate::ai::NpcState::Dead {
@@ -832,6 +836,7 @@ pub fn critter_system(
             t.push((e, b.pos, b.radius, b.height));
         }
     }
+    st.movers = movers;
 }
 
 /// Flying.PickDestination: ~1200 units in a random direction that's clear (halving down to 100), trying four
