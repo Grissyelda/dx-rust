@@ -1166,10 +1166,19 @@ pub fn animate(
             continue;
         }
         n_vis += 1;
-        // Far away (over ~30 m) a pose every third frame is plenty; the clocks keep running in between.
-        let far = eye.is_some_and(|e| e.distance_squared(gt.translation()) > 30.0 * 30.0);
+        // Far away (over ~30 m) a pose every third frame is plenty; the clocks keep running in between. Phones
+        // (CPU posing, every pose re-sent to the GPU) step it by distance: every frame within 10 m, then every 2nd,
+        // 3rd and 4th frame past 10, 20 and 40 m.
+        let d2 = eye.map_or(0.0, |e| e.distance_squared(gt.translation()));
+        let stride = if crate::platform::phone() {
+            if d2 > 40.0 * 40.0 { 4 } else if d2 > 20.0 * 20.0 { 3 } else if d2 > 10.0 * 10.0 { 2 } else { 1 }
+        } else if d2 > 30.0 * 30.0 {
+            3
+        } else {
+            1
+        };
         // (Posing on the GPU costs next to nothing, so those are posed every frame at any distance.)
-        if on_gpu.is_none() && far && (tick.wrapping_add(ent.index_u32())) % 3 != 0 && a.shown.is_some() {
+        if on_gpu.is_none() && stride > 1 && (tick.wrapping_add(ent.index_u32())) % stride != 0 && a.shown.is_some() {
             a.time += dt;
             if let Some(c) = a.clip.as_mut() {
                 c.t += dt;

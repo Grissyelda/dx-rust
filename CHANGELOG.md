@@ -20,6 +20,8 @@
   phones (tile GPUs skip hidden pixels themselves; it drew the level twice), and animated meshes keep a fixed box
   instead of Bevy re-measuring every posed mesh each frame (121 -> 21 meshes a frame on the Island). Measured in
   phone mode: SMAA + prepass + opaque pass 76 ms -> 26 ms on the software GPU.
+  Characters posed on the CPU (phones) re-pose by distance: every frame within 10 m, every 2nd / 3rd / 4th frame
+  past 10 / 20 / 40 m (mesh uploads 116 -> ~90 a frame on the Island).
 - **Testing**: `DXVIEW_PHONE=1` runs every phone-only path on a desktop.
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 
