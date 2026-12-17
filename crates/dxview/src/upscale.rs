@@ -59,7 +59,7 @@ pub const NAMES: [&str; 6] = ["Off", "Native AA", "Quality", "Balanced", "Perfor
 
 /// The phone path: bilinear stretch only (see the top). DXVIEW_CHEAP_UPSCALE=1 tries it on a desktop.
 pub fn cheap() -> bool {
-    crate::platform::android() || env_on!("DXVIEW_CHEAP_UPSCALE")
+    crate::platform::phone() || env_on!("DXVIEW_CHEAP_UPSCALE")
 }
 
 /// The setting's values and names on phones (Render Resolution): Native AA is TAA, which the cheap path doesn't do.

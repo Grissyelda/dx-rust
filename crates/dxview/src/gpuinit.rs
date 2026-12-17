@@ -215,7 +215,7 @@ fn family_of(name: &str) -> GpuFamily {
         GpuFamily::Adreno
     } else if crate::util::contains_ci(name, "mali") || crate::util::contains_ci(name, "immortalis") {
         GpuFamily::Mali
-    } else if crate::platform::android() {
+    } else if crate::platform::phone() {
         GpuFamily::OtherMobile
     } else {
         GpuFamily::Desktop
@@ -324,7 +324,7 @@ pub fn choices() -> &'static GpuChoices {
             gpu_anim: true,
             // Phones: Snapdragon ones that offer binding arrays dropped to the background at start on that path
             // (GitHub issue #62), so no phone takes it.
-            bindless: c.bindless && !crate::platform::android(),
+            bindless: c.bindless && !crate::platform::phone(),
             save_thumbnails: true,
             full_light_pool: true,
             msaa_default: true,
@@ -368,7 +368,7 @@ pub fn choices() -> &'static GpuChoices {
         if env_on!("DXVIEW_NO_BC1") {
             ch.bc_textures = false;
         }
-        if crate::platform::android() {
+        if crate::platform::phone() {
             match std::env::var("DXVIEW_ANDROID_MODERN").ok().as_deref() {
                 Some("1") => ch.modern = true,
                 Some("0") => ch.modern = false,

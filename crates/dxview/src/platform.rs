@@ -31,10 +31,17 @@ pub const fn android() -> bool {
     cfg!(target_os = "android")
 }
 
+/// A phone: Android, or a desktop run with `DXVIEW_PHONE=1`, which takes every phone-only choice (settings defaults,
+/// the render-resolution path, the GPU table's phone rows, Classic only) so the phone game can be checked on a
+/// desktop. Platform plumbing (JNI, touch, the window) still goes by `android()`.
+pub fn phone() -> bool {
+    android() || env_on!("DXVIEW_PHONE")
+}
+
 /// The Classic game only, without mods: Android phones whose GPU isn't a Snapdragon (Adreno) one - Mali and the
 /// rest (gpuinit::modern_capable).
 pub fn classic_only() -> bool {
-    android() && !crate::gpuinit::modern_capable()
+    phone() && !crate::gpuinit::modern_capable()
 }
 
 /// Open a web page in the system's browser.

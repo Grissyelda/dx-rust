@@ -315,7 +315,7 @@ pub fn default_of(key: &str) -> f32 {
 /// Defaults that depend on the machine: on a Steam Deck the HUD starts Large (its 800p screen is small at arm's
 /// length).
 fn platform_default(key: &str) -> Option<f32> {
-    if crate::platform::android() {
+    if crate::platform::phone() {
         // Phones and tablets: a Large HUD for small screens, the lean switches on, 16-bit HDR off (half the memory
         // traffic on a mobile GPU), 60 fps at most.
         let v = match key {

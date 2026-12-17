@@ -2227,7 +2227,7 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
             choices.retain(|c| !DROPPED.contains(&c.key.as_str()));
             // Phones: the window is always the whole screen - Screen Resolution and Display Mode can't change
             // anything (Render Resolution, from DISPLAY_EXTRA, takes their place).
-            let phone = crate::platform::android();
+            let phone = crate::platform::phone();
             if phone && class == "MenuScreenDisplay" {
                 choices.retain(|c| c.key != "Resolution");
             }
