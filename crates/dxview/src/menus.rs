@@ -1475,6 +1475,16 @@ impl Enhance {
             c.saved = c.value;
             items.push(tag(c, "Display"));
         }
+        if crate::upscale::cheap() {
+            let mut c = debug_mode_choice();
+            c.key = "DynamicResolution".into();
+            c.label = "Dynamic Resolution".into();
+            c.help = "Below about 28 frames a second the world is drawn a little smaller still (down to 1/1.4 of Render Resolution on each side), and grows back once there is room again.".into();
+            c.kind = ChoiceKind::Enum(vec!["Off".into(), "On".into()]);
+            c.value = setting!("DynamicResolution");
+            c.saved = c.value;
+            items.push(tag(c, "Display"));
+        }
         {
             let mut c = debug_mode_choice();
             c.key = "RealtimeShadows".into();

@@ -139,7 +139,7 @@ pub fn upscale_system(
     let Some(window) = window else { return };
     let m = mode();
     let phys = UVec2::new(window.physical_width().max(1), window.physical_height().max(1));
-    let r = ratio(m);
+    let r = ratio(m) * dyn_factor();
     let size = if m >= 2 { (phys.as_vec2() / r).round().as_uvec2().max(UVec2::ONE) } else { phys };
     // The world camera can be rebuilt by a new map: check its make-up each frame (cheap), rebuild the image only
     // when the size changes.
@@ -345,5 +345,64 @@ mod render {
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind, &[]);
         pass.draw(0..3, 0..1);
+    }
+}
+
+
+// --- Dynamic resolution (phones) ---------------------------------------------------------------------------------
+// On the phones' render-resolution path, the picture shrinks a step (up to x1.4 on each side past the chosen
+// Render Resolution) while frames run slower than ~28 fps and grows back once there is room. Steps are 0.1 and at
+// least DYN_HOLD apart, so the picture doesn't pump; each step rebuilds the world image (a few MB, once).
+
+static DYN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const DYN_MAX: f32 = 1.4;
+const DYN_STEP: f32 = 0.1;
+const DYN_HOLD: f32 = 2.5;
+/// Frame times (s) that make the picture smaller / bigger.
+const DYN_SLOW: f32 = 1.0 / 28.0;
+const DYN_FAST: f32 = 1.0 / 40.0;
+
+/// The extra ratio now (1.0 = the Render Resolution setting as chosen).
+pub fn dyn_factor() -> f32 {
+    let v = f32::from_bits(DYN.load(std::sync::atomic::Ordering::Relaxed));
+    if v >= 1.0 { v } else { 1.0 }
+}
+
+fn dyn_on() -> bool {
+    cheap() && mode() >= 2 && setting!("DynamicResolution") > 0.5 && !env_on!("DXVIEW_NO_DYNRES")
+}
+
+/// Watches the frame time and steps `dyn_factor`.
+pub fn dyn_res_system(time: Res<Time<Real>>, mut ema: Local<f32>, mut hold: Local<f32>, mut warm: Local<f32>) {
+    let dt = time.delta_secs();
+    if !dyn_on() || crate::loader::busy() || crate::loader::settling() {
+        if !dyn_on() {
+            DYN.store(1.0f32.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        }
+        *warm = 0.0;
+        return;
+    }
+    // Skip the first seconds after a load (pipelines, streaming) and single long frames.
+    *warm += dt;
+    if *warm < 3.0 || dt > 0.25 {
+        return;
+    }
+    *ema = if *ema <= 0.0 { dt } else { *ema + (dt - *ema) * (dt * 2.0).min(1.0) };
+    *hold -= dt;
+    if *hold > 0.0 {
+        return;
+    }
+    let f = dyn_factor();
+    let next = if *ema > DYN_SLOW && f < DYN_MAX - 1e-3 {
+        (f + DYN_STEP).min(DYN_MAX)
+    } else if *ema < DYN_FAST && f > 1.0 + 1e-3 {
+        (f - DYN_STEP).max(1.0)
+    } else {
+        return;
+    };
+    DYN.store(next.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    *hold = DYN_HOLD;
+    if env_on!("DXVIEW_DYNRESLOG") {
+        println!("DYNRES {f:.1} -> {next:.1} (frame {:.1} ms)", *ema * 1000.0);
     }
 }

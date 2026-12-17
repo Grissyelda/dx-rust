@@ -323,6 +323,7 @@ fn platform_default(key: &str) -> Option<f32> {
             "LeanRendering" | "LeanUpdates" => 1.0,
             "HDRRendering" => 0.0,
             "FPSLimit" => 2.0,
+            "DynamicResolution" => 1.0,
             // Mali: no 4x MSAA (with the depth prepass the multisampled targets leave the tile memory, the
             // bandwidth a tiler can least afford).
             "AntiAliasing" => {

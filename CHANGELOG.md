@@ -22,6 +22,8 @@
   phone mode: SMAA + prepass + opaque pass 76 ms -> 26 ms on the software GPU.
   Characters posed on the CPU (phones) re-pose by distance: every frame within 10 m, every 2nd / 3rd / 4th frame
   past 10 / 20 / 40 m (mesh uploads 116 -> ~90 a frame on the Island).
+- **Android: Dynamic Resolution** (Settings > Enhancements > Display, on by default on phones): below ~28 fps the
+  world is drawn a step smaller (down to 1/1.4 of Render Resolution on each side), and grows back above ~40 fps.
 - **Testing**: `DXVIEW_PHONE=1` runs every phone-only path on a desktop.
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 

@@ -1317,7 +1317,7 @@ fn add_render_systems(app: &mut App) {
         .add_plugins(lmlights::LmLightsPlugin)
         .add_plugins(grass::GrassPlugin)
         .add_plugins(trees::TreesPlugin)
-        .add_systems(PostUpdate, upscale::upscale_system.before(bevy::camera::CameraUpdateSystems))
+        .add_systems(PostUpdate, (upscale::dyn_res_system, upscale::upscale_system).chain().before(bevy::camera::CameraUpdateSystems))
         .add_systems(Update, achievements::achievements_system.after(ai::npc_system))
         .add_systems(Update, paddiagram::first_time_system)
         .add_systems(First, (diegetic::restore_system, thirdperson::restore_system).chain())
