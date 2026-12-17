@@ -34,3 +34,8 @@ builder.txt
 crates/dx-level/examples/
 # Parity pass output (tools/parity): it lists the original's functions and addresses. Private, never committed.
 /parity_private/
+
+# Scripts: only the build ones belong on GitHub (local profiling / test scripts stay local).
+*.bat
+!BUILD_*.bat
+!UPDATE_FROM_GITHUB.bat

@@ -753,6 +753,8 @@ pub struct Held {
     /// moved so this lies just under the middle of the view. None for HDTP models, whose sights sit on the model's
     /// own centre line (the original placement, raised, lines them up).
     pub sight: Option<[f32; 3]>,
+    /// Down the sights on an HDTP model (no `sight`): how far it is lowered so its body clears the view's middle.
+    pub sight_drop: f32,
     /// Diegetic Scope: the rifle's scope eyepiece (centre in the model's own space, Unreal view axes, scaled) and
     /// its radius - the eye is put on its axis and the lens drawn in it. None: no scope tube found (the model is
     /// hidden while scoped, the lens drawn by itself).
@@ -878,6 +880,9 @@ fn bash_step(h: &mut Held, cx: &mut WeaponCx) {
 
 /// How far under the line of sight (units) an original view model's barrel sits down the sights.
 const SIGHT_DROP: f32 = 1.7;
+/// Down the sights, solid parts near the centre line stay this far (tan of the angle) under the view's middle.
+const SIGHT_CLEAR: f32 = 0.06;
+const SIGHT_MAX_EXTRA: f32 = 6.0;
 
 /// A scope's radius over the eye's distance from its eyepiece: the lens fills about a quarter of the view model
 /// camera's height, with the tube and the rifle in view round it (0.21 was too big).
@@ -1064,7 +1069,7 @@ pub fn view_glass_system(mut q: Query<&mut Visibility, (With<ViewGlass>, Without
 }
 
 /// See `Held::sight`.
-fn sight_point(am: &AnimMesh, parts: &[MeshPart], muzzle_slot: Option<u32>, scale: f32, hdtp: bool) -> Option<[f32; 3]> {
+fn sight_point(am: &AnimMesh, parts: &[MeshPart], muzzle_slot: Option<u32>, scale: f32, hdtp: bool, view_x: f32) -> Option<[f32; 3]> {
     if hdtp {
         return None;
     }
@@ -1095,7 +1100,69 @@ fn sight_point(am: &AnimMesh, parts: &[MeshPart], muzzle_slot: Option<u32>, scal
         return None;
     }
     let c = pts.iter().fold(Vec3::ZERO, |a, p| a + *p) / pts.len() as f32;
-    Some(c.to_array())
+    // Clearance: with the tip just under the middle of the view, a gun whose body rises behind the tip (a carry
+    // handle, a high receiver: the assault rifle) fills the middle of the screen. Lower it until no solid part near
+    // the centre line comes within SIGHT_CLEAR of the view's middle (at most SIGHT_MAX_EXTRA units).
+    let fwd = view_x;
+    let mut extra = 0.0f32;
+    for p in parts.iter().filter(|p| p.class != SurfaceClass::Translucent) {
+        for &v in p.vert_ids.iter().step_by(2) {
+            let q = at(v) - c;
+            let x = fwd + q.x;
+            if x < 3.0 || q.y.abs() > 0.3 * x {
+                continue;
+            }
+            let z = q.z - SIGHT_DROP;
+            extra = extra.max(z + SIGHT_CLEAR * x);
+        }
+    }
+    if env_on!("DXVIEW_SIGHTDUMP") {
+        let mut bins = std::collections::BTreeMap::<i32, (f32, f32, f32)>::new();
+        for p in parts.iter().filter(|p| p.class != SurfaceClass::Translucent) {
+            for &v in p.vert_ids.iter() {
+                let q = at(v) - c;
+                let e = bins.entry(((fwd + q.x) / 2.0).floor() as i32).or_insert((f32::MIN, f32::MAX, f32::MIN));
+                e.0 = e.0.max(q.z);
+                e.1 = e.1.min(q.y);
+                e.2 = e.2.max(q.y);
+            }
+        }
+        for (b, (z, y0, y1)) in bins {
+            println!("SIGHTDUMP x {} zmax {:.1} y {:.1}..{:.1}", b * 2, z - SIGHT_DROP, y0, y1);
+        }
+    }
+    let extra = extra.clamp(0.0, SIGHT_MAX_EXTRA);
+    if env_on!("DXVIEW_SIGHTLOG") {
+        print!("SIGHT tip {:?} extra drop {extra:.2} ", c);
+    }
+    Some([c.x, c.y, c.z + extra])
+}
+
+
+/// How far an HDTP view model placed at `to` down the sights must be lowered so no solid part near the centre line
+/// comes within SIGHT_CLEAR of the view's middle (at most SIGHT_MAX_EXTRA).
+fn hdtp_clearance(am: &AnimMesh, parts: &[MeshPart], scale: f32, to: Vec3) -> f32 {
+    let Some(seq) = ["Still", "Idle1", "Idle"]
+        .iter()
+        .find_map(|n| am.seqs.iter().find(|s| s.name.eq_ignore_ascii_case(n)))
+        .or_else(|| am.seqs.iter().find(|s| !s.name.eq_ignore_ascii_case("All")))
+    else {
+        return 0.0;
+    };
+    let (start, frames) = (seq.start_frame.max(0) as usize, seq.num_frames.max(1) as usize);
+    let mut extra = 0.0f32;
+    for p in parts.iter().filter(|p| p.class != SurfaceClass::Translucent) {
+        for &v in p.vert_ids.iter().step_by(2) {
+            let q = am.sample(start, frames, 0.0, v as usize);
+            let x = to.x + q[0] * scale;
+            let (y, z) = (to.y + q[1] * scale, to.z + q[2] * scale);
+            if x < 3.0 || y.abs() > 0.3 * x {
+                continue;
+            }
+            extra = extra.max(z + SIGHT_CLEAR * x);
+        }
+    }
+    extra.clamp(0.0, SIGHT_MAX_EXTRA)
 }
 
 impl Held {
@@ -1899,7 +1966,21 @@ fn build_held(
         }
     }
     let hdtp_mesh = crate::hdtp::is_view_mesh(&stats.class, &stats.view_mesh);
-    let sight = sight_point(&am, &parts, muzzle_slot, stats.view_scale, hdtp_mesh);
+    let sight = sight_point(&am, &parts, muzzle_slot, stats.view_scale, hdtp_mesh, stats.view_offset[0] * (0.9 / DEFAULT_FOV * 100.0) * 0.9);
+    if env_on!("DXVIEW_SIGHTLOG") {
+        println!("for {}", stats.class);
+    }
+    // HDTP models are raised to a fixed spot (see place_view_model); measure their body against the middle too.
+    let sight_drop = if hdtp_mesh {
+        let k = 0.9 / DEFAULT_FOV * 100.0;
+        let to = Vec3::new(stats.view_offset[0] * k * 0.85, 0.0, stats.view_offset[2] * k * 0.5 + 1.5);
+        hdtp_clearance(&am, &parts, stats.view_scale, to)
+    } else {
+        0.0
+    };
+    if env_on!("DXVIEW_SIGHTLOG") {
+        println!("SIGHT hdtp drop {sight_drop:.2} for {}", stats.class);
+    }
     let scope_eye = if stats.kind == "WeaponRifle" { scope_eyepiece(&am, &parts, stats.view_scale) } else { None };
     if env_on!("DXVIEW_SCOPELOG") {
         println!("SCOPE eyepiece {} {:?}", stats.view_mesh, scope_eye);
@@ -1912,6 +1993,7 @@ fn build_held(
         emptied: false,
         rescope: false,
         sight,
+        sight_drop,
         scope_eye,
         shown: Vec::new(),
         tween: None,
@@ -3365,7 +3447,7 @@ fn place_view_model(h: &mut Held, cx: &WeaponCx, root: &mut Transform) -> Option
         // just under the middle of the view (Held::sight).
         let to = match h.sight {
             Some(m) => [off[0] * 0.9, -m[1], -m[2] - SIGHT_DROP],
-            None => [off[0] * 0.85, 0.0, off[2] * 0.5 + 1.5],
+            None => [off[0] * 0.85, 0.0, off[2] * 0.5 + 1.5 - h.sight_drop],
         };
         for k in 0..3 {
             off[k] += (to[k] - off[k]) * e;

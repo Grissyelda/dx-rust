@@ -84,12 +84,12 @@ The original and our build run the same scripted scenario and log the same field
 
 - `tools/parity/trace/scenarios.txt`: the scenarios (held keys, view direction, teleports, end), read by both sides.
 - The original: the DXTrace mod (`tools/parity/trace/mod`, our own UnrealScript). `gen_mod.py` writes the scenario
-  steps into it. `BUILD_TRACEMOD.bat` builds `DXTrace.u` with the Deus Ex SDK's UCC.exe (install SDK v1112fm into the
-  game folder first); `TRACE_ORIGINAL.bat <scenario|all>` runs the game with
+  steps into it. `DXTrace.u` is built with the Deus Ex SDK's UCC.exe (install SDK v1112fm into the game folder
+  first), and the game is run with
   `?Game=DXTrace.TraceGame?Class=DXTrace.TracePlayer?Scenario=<name>` and keeps the lines in
   `parity_private/trace/orig_<scenario>.log`.
 - Ours: `DXVIEW_TRACE=<scenario>` starts on the scenario's map, plays it and writes
-  `<data dir>/trace/ours_<scenario>.log` (or `DXVIEW_TRACE_OUT`). `TRACE_OURS.bat <scenario|all>` runs them.
+  `<data dir>/trace/ours_<scenario>.log` (or `DXVIEW_TRACE_OUT`).
 - `tools/parity/tracediff.py <orig> <ours> [--pos 8 --vel 40 --report out.md]`: per player / pawn / mover the
   largest gaps and the first moment over tolerance, plus flags set in one run and not the other. It first shifts our
   times (within half a second) to line up the player's path: input lands on frames, so two runs start a frame or so

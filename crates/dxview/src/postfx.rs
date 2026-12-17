@@ -118,11 +118,14 @@ pub fn postfx_system(
     // Upscaling brings its own antialiasing (TAA).
     let aa_off = ssao || crate::upscale::mode() > 0;
     let want_msaa = if aa_off || !crate::perf::msaa() { Msaa::Off } else { Msaa::Sample4 };
-    // Lean Rendering: the cameras drawing into the window share one multisampled picture. Nothing writes the
+    // The cameras drawing into the window share one multisampled picture. Nothing writes the
     // resolved picture between cameras except volumetric fog, so without it the multisampled one already holds
     // everything and the MSAA writebacks (a full-screen copy at the start of each camera after the first) are left
     // out.
-    let writeback = if crate::perf::lean_rendering() && !cams.iter().any(|c| c.5) { MsaaWriteback::Off } else { MsaaWriteback::Auto };
+    // The same holds outside Lean Rendering whenever the world camera runs no full-screen pass of its own after its
+    // main pass (Reflections' SSR pass writes the resolved picture too).
+    let fog = cams.iter().any(|c| c.5);
+    let writeback = if !fog && (crate::perf::lean_rendering() || crate::ssr::level() == 0) { MsaaWriteback::Off } else { MsaaWriteback::Auto };
     for (e, msaa, smaa, last, mut cam, _) in &mut cams {
         if *msaa != want_msaa {
             commands.entity(e).insert(want_msaa);

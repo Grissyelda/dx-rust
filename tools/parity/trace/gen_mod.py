@@ -3,7 +3,7 @@
 
     python3 tools/parity/trace/gen_mod.py   -> tools/parity/trace/mod/DXTrace/Classes/TracePlayer.uc
 
-BUILD_TRACEMOD.bat runs this first when Python is there; the generated file is committed too, so the build also works
+The mod build runs this first when Python is there; the generated file is committed too, so the build also works
 without Python.
 """
 import os
