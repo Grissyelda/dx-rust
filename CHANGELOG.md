@@ -9,9 +9,6 @@
   middle of the view.
 - **Modern performance**: the full-screen MSAA copy between the world and weapon cameras is skipped whenever nothing
   draws in between (it was only skipped under Lean Rendering).
-- **Mali phones (Galaxy A25)**: the world stayed black, "LOADING" stayed up and the HUD burned in white. The two
-  phone paths added since v0.14 (ETC2 level textures and the saved pipeline cache) are off on Mali GPUs until they're
-  proven on hardware (`etc2_textures=1` / `pipeline_cache=1` in gpu.txt turn them back on).
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 
 - **Playtest fixes (2026-12-16)**:

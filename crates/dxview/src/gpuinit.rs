@@ -303,11 +303,6 @@ const QUIRKS: &[Quirk] = &[
     },
     Quirk {
         family: GpuFamily::Mali,
-        off: &["pipeline_cache", "etc2_textures"],
-        why: "a Mali phone (Galaxy A25) drew no world after these two arrived: HUD over an uncleared screen",
-    },
-    Quirk {
-        family: GpuFamily::Mali,
         off: &["modern"],
         why: "Modern's passes are too heavy for Mali phones",
     },
