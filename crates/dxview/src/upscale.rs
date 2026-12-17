@@ -25,7 +25,7 @@
 
 use bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening;
 use bevy::anti_alias::taa::TemporalAntiAliasing;
-use bevy::camera::{Hdr, ImageRenderTarget, RenderTarget};
+use bevy::camera::{ImageRenderTarget, RenderTarget};
 use bevy::render::camera::{MipBias, TemporalJitter};
 use bevy::camera::visibility::RenderLayers;
 use bevy::core_pipeline::tonemapping::Tonemapping;
@@ -93,7 +93,7 @@ pub fn spawn_upscale_camera(commands: &mut Commands) {
         },
         Tonemapping::None,
         bevy::camera::Exposure { ev100: -0.263 },
-        Hdr,
+        // HDR follows the other window cameras (glow.rs): one picture is shared only when they all agree.
         Msaa::Off,
         // It draws nothing itself: its only pass is the upscale.
         RenderLayers::none(),

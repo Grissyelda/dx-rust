@@ -81,13 +81,14 @@ pub fn glow_system(
     time: Res<Time>,
     mut st: Local<GlowState>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    cams: Query<(Entity, Has<Hdr>, Has<Bloom>, Has<crate::weapons::ViewModelCam>), Or<(With<crate::FlyCam>, With<crate::SkyCam>, With<crate::weapons::ViewModelCam>, With<crate::augdisplay::HeatCam>)>>,
+    cams: Query<(Entity, Has<Hdr>, Has<Bloom>, Has<crate::weapons::ViewModelCam>), Or<(With<crate::FlyCam>, With<crate::SkyCam>, With<crate::weapons::ViewModelCam>, With<crate::augdisplay::HeatCam>, With<crate::upscale::UpscaleCam>)>>,
 ) {
     let want = on();
     // HDR Rendering (perf.rs): HDR targets always (the PC's default), or only while Bloom wants them. HDR is in every
     // material's pipeline, so switching it recompiles them all: it changes only when one of those settings does.
     let hdr_wanted = crate::perf::hdr() || want;
-    // Every camera drawing into the window shares one picture; the last (the view model camera, which also does the
+    // Every camera drawing into the window shares one picture only while they agree on HDR (the upscale camera too:
+    // HDR alone there left phones with HDR Rendering off showing a window nothing cleared); the last (the view model camera, which also does the
     // brightness pass) blooms all of it.
     for (e, hdr, bloom, last) in &cams {
         if hdr_wanted && !hdr {

@@ -1360,6 +1360,8 @@ impl FromWorld for GpuPreprocessingSupport {
         let max_supported_mode = if device.limits().max_compute_workgroup_size_x == 0
             || is_non_supported_android_device(&adapter_info)
             || adapter_info.backend == wgpu::Backend::Gl
+            // DX RUST: force the CPU path on a desktop (old Mali drivers get it; see README.DXRUST.md).
+            || std::env::var_os("DXVIEW_FORCE_CPU_PREPROCESS").is_some()
         {
             info_once!(
                 "GPU preprocessing is not supported on this device. \
