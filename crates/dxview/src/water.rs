@@ -872,7 +872,9 @@ pub fn ocean_system(
     // switch's wipe waits for that). Lean Rendering wants it too, for what it saves: with the depth laid down first,
     // the opaque pass shades only what ends up in front.
     static WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    if modern() || setting!("Modern.ModernWater") > 0.5 || crate::perf::lean_rendering() {
+    // Not on phones for Lean Rendering alone: tile GPUs (Mali, Adreno) already skip hidden pixels themselves, and the
+    // prepass was a second draw of the whole level (the second-largest pass of a phone frame).
+    if modern() || setting!("Modern.ModernWater") > 0.5 || (crate::perf::lean_rendering() && !crate::platform::phone()) {
         WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
     }
     for (e, _, has) in &cam {

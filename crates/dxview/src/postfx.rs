@@ -130,10 +130,14 @@ pub fn postfx_system(
         if *msaa != want_msaa {
             commands.entity(e).insert(want_msaa);
         }
-        if last && aa_off && !smaa {
+        // SMAA only where an edge filter is wanted: with Ambient Occlusion, or upscaling with Anti-Aliasing on. The
+        // phones' render-resolution path counts as upscaling, and SMAA there was the single costliest GPU pass of a
+        // phone frame with Anti-Aliasing off.
+        let want_smaa = ssao || (aa_off && crate::perf::msaa());
+        if last && want_smaa && !smaa {
             // Medium preset: shorter edge searches than High, about two thirds of its cost.
             commands.entity(e).insert(Smaa { preset: bevy::anti_alias::smaa::SmaaPreset::Medium });
-        } else if smaa && !aa_off {
+        } else if smaa && !want_smaa {
             commands.entity(e).remove::<Smaa>();
         }
         if cam.msaa_writeback != writeback {

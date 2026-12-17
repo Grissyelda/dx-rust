@@ -656,11 +656,26 @@ pub fn spawn_mesh_actors(
             if part.indices.is_empty() {
                 continue;
             }
-            let h = meshes.add(part_mesh(ma, pi, ma.location, level, ma.scale_glow));
+            let mesh = part_mesh(ma, pi, ma.location, level, ma.scale_glow);
+            // Animated parts are re-posed on the CPU (every frame where GPU animation is off: Mali phones), and Bevy
+            // then recomputes the box of every posed mesh each frame. A fixed box round the first pose, every side as
+            // long as its longest dimension and a quarter more, holds any pose (a standing body lying down too).
+            let fixed = ma.anim.is_some().then(|| {
+                use bevy::camera::primitives::MeshAabb;
+                mesh.compute_aabb().map(|mut a| {
+                    let m = a.half_extents.max_element() * 1.25 + 0.1;
+                    a.half_extents = bevy::math::Vec3A::splat(m);
+                    a
+                })
+            });
+            let h = meshes.add(mesh);
             let mat = material_for(materials, &mut cache, handles, part.texture, part.class);
             let child = commands
                 .spawn((Mesh3d(h.clone()), MeshMaterial3d(mat)))
                 .id();
+            if let Some(Some(a)) = fixed {
+                commands.entity(child).insert((a, bevy::camera::visibility::NoAutoAabb));
+            }
             if part.env {
                 commands.entity(child).insert(EnvMapped);
             }

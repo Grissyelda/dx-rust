@@ -15,6 +15,11 @@
   keeps every window camera in agreement (and says so in startup.log if one wasn't).
 - **Android**: the crash report's share sheet and the GPU self-test's game-loop start work (they asked the
   Application, not the Activity). After a crash during start-up the saved shader cache is dropped for one run.
+- **Android performance**: no SMAA pass with Anti-Aliasing off (the phones' render-resolution path counted as
+  upscaling and forced it on: the costliest GPU pass of a phone frame), no depth prepass for Lean Rendering on
+  phones (tile GPUs skip hidden pixels themselves; it drew the level twice), and animated meshes keep a fixed box
+  instead of Bevy re-measuring every posed mesh each frame (121 -> 21 meshes a frame on the Island). Measured in
+  phone mode: SMAA + prepass + opaque pass 76 ms -> 26 ms on the software GPU.
 - **Testing**: `DXVIEW_PHONE=1` runs every phone-only path on a desktop.
 - **Repository**: only the build scripts are kept on GitHub; the profiling and test scripts are local tools now.
 
