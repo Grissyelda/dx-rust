@@ -2,25 +2,33 @@
 
 DX RUST rebuilds the original Deus Ex (2000) in Rust on the Bevy engine, running on the game's own data files.
 
-- **v1.0**: the original game, every mission, played 1:1, on Windows, Linux / Steam Deck, macOS and Android.
-- **v2.0**: optional modern improvements on top, each a switch in Settings > Enhancements (Tab in play flips
-  between Classic and Modern).
+| Version | What it is | Status |
+| --- | --- | --- |
+| **1.0** | The original game, every mission, played 1:1 on Windows, Steam Deck / Linux, macOS and Android | Campaign complete; final fixes from v0.15 testing |
+| **2.0** | Modern mode: optional enhancements, each a switch in *Settings > Enhancements* (Tab flips Classic / Modern), and Modern multiplayer | Playable now; polish, performance and multiplayer to finish |
+| **3.0** | VR: a native Meta Quest 3 / 3S version and an OpenXR PC VR version | Planned, after 2.0 |
 
-## Where we are (November 2026)
-The whole game is implemented: every mission script, map, set piece and ending, and every system (AI, combat,
-stealth, skills, augmentations, inventory, conversations, computers, saves, menus, HUD), checked against the
-original scripts. Most of v2.0 is in as well, and co-op multiplayer is playable.
+## 1.0: Classic (December 2026)
+The whole campaign plays through start to finish in Classic: every mission script, map, set piece and ending, and
+every system (AI, combat, stealth, skills, augmentations, inventory, conversations, computers, saves, menus, HUD),
+checked against the original scripts. v0.15 goes out for testing; what testers find is fixed, then 1.0 ships.
 
-## Classic Mode: what's left
-1. **Release polish**: One final tiny bug bash. Anything small noticed along the way.  
+## 2.0: Modern
+About 80 enhancements are in and playable. 2.0 ships when all of these are done:
+1. **Polish**: every enhancement played on every map it touches and finished.
+2. **Engine**: the move to Bevy 0.20.
+3. **Ray-traced lighting**: an opt-in lighting mode for cards with hardware ray tracing; the remastered lightmaps
+   stay the default.
+4. **Frame budget**: 60 fps with Modern on for a mid-range PC and the Steam Deck, 30 fps for Classic on phones.
+5. **Modern multiplayer**: internet playtests, Modern combat in PvP, new modes and maps, bots and balance. Its own
+   plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
+6. **Accessibility**: subtitle, colour, aim-assist, motion and text-size options.
 
-## v2.0: still to do
-1. **Multiplayer**: internet playtests; Classic deathmatch played side by side with the original; the Modern
-   multiplayer game (a living level, progression between matches, new modes). Its own plan is
-   [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
-2. Bug bashing, minor aesthetic changes (primarily in the diegetic computer system)
-3. Continued optimization work.
-   
+## 3.0: VR
+A proper VR game rather than a flat game in a headset: full motion controls and VR gameplay throughout, physical
+reloading as an option, and Modern enhancements added where they suit VR. Two builds play the same: the native Quest
+app (Quest 3 and 3S) and a PC VR build through OpenXR, which also streams to a headset over Virtual Desktop.
+
 ## Engine principles
 - **Original gameplay:** keep its quirks, but not its engine flaws.
 - **Fixed timestep:** simulation runs on a fixed step separate from the frame rate; outcomes match the original at
