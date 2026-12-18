@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **GEP gun gibs**: blowing a guard apart no longer leaves a huge black splotch. The body's old blood pool is
+  dropped when it's gibbed, and the burst's spray and pool are smaller.
+- **NPCs running on the spot**: a guard pushing into a wall or another pawn while barely moving now counts as stuck
+  (it gives up the leg and picks another), and its legs go by the ground it really covers. Fleeing and burning
+  pawns pick a new spot when they can't reach theirs.
+- **Battery Park vent**: opening the floor grate while standing on it no longer lifts you round its hinge into the
+  shaft wall. Hatches that tip on a hinge don't carry you, and any ride on a mover now stops at the level's walls.
+- **Diegetic keypads**: the number keys (and number pad) type the code, and Tab puts in the code from your notes
+  instead of switching Classic / Modern.
+- **Ladders (Grab Ladders on)**: the highlight box covers the whole ladder, so it's clear what to use.
+- **Combat HUD**: a one-time note the first time you load a map with it on, explaining how it fades.
+- **Diegetic scope**: no leftward swing the first time you zoom (a long first frame threw the sway).
+- **Stealth pistol down the sights**: centred on the barrel, not the muzzle flash.
+- **Local Fog** is out of the Modern preset until it's redone for 2.0 (it laid a white haze over scenes).
+
 ## v0.15.0
 
 - **Assault rifle down the sights**: Modern Aiming no longer holds a gun so high that its body fills the middle of

@@ -49,7 +49,6 @@ pub const PRESET: &[(&str, f32)] = &[
     ("FlashlightCone", 1.0),
     ("MaterialSheen", 1.0),
     ("ModernGlass", 1.0),
-    ("FogVolumes", 1.0),
     ("LightHalos", 1.0),
     ("LightShafts", 1.0),
     ("ModernCoronas", 1.0),
@@ -201,6 +200,16 @@ pub fn fill_new_modern_keys() {
         crate::settings::set("CoatCloth", 0.0);
         if crate::settings::has("Modern.CoatCloth") {
             crate::settings::set("Modern.CoatCloth", 0.0);
+        }
+        crate::settings::save();
+    }
+    // Local Fog left the Modern mix (2026-12-18: its mist and haze boxes showed hard white edges and laid a white
+    // haze over cut scenes): switched off once for players who had it from the preset, until it is redone.
+    if !crate::settings::has("FogVolumesRetired") {
+        crate::settings::set("FogVolumesRetired", 1.0);
+        crate::settings::set("FogVolumes", 0.0);
+        if crate::settings::has("Modern.FogVolumes") {
+            crate::settings::set("Modern.FogVolumes", 0.0);
         }
         crate::settings::save();
     }
@@ -591,7 +600,9 @@ pub fn wipe_system(
                 && !crate::menus::open()
                 && !crate::inventory_screen::screen_open()
                 && !crate::computers::open()
-                && !crate::credits::open();
+                && !crate::credits::open()
+                // A keypad worked in the world (diegetic.rs) isn't an open menu, but Tab is for its code there.
+                && crate::menus::keypad_state().is_none();
             if auto && env_on!("DXVIEW_REMASTER_NOWIPE") {
                 eprintln!("REMASTER switch (no wipe)");
                 let _ = switch(!is_modern());

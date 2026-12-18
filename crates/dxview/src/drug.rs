@@ -162,7 +162,9 @@ pub fn scope_sway_system(
     mut cam: Single<&mut FlyCam, Without<DrugOverlay>>,
     mut st: Local<(f32, f32, f32, u64)>,
 ) {
-    let dt = time.delta_secs();
+    // A long frame (the first time the scope comes up its camera and lens pipelines compile) would turn the view
+    // by sway x that frame's length in one go: a big swing to one side on the first use only. Capped at 1/30 s.
+    let dt = time.delta_secs().min(1.0 / 30.0);
     let unit = std::f32::consts::TAU / 65536.0;
     if st.3 == 0 {
         st.3 = 0x5C0_9E;

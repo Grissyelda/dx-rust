@@ -2178,6 +2178,11 @@ fn laser_trace(l: &Laser, cx: &DevCx, segs: &mut Vec<(DVec3, DVec3)>, spot_at: &
         d = (d - 2.0 * d.dot(normal) * normal).normalize_or_zero();
         start = at + normal;
     }
+    if env_on!("DXVIEW_LASERLOG") {
+        let len: f64 = segs.iter().map(|(a, b)| a.distance(*b)).sum();
+        let e = segs.first().map(|s| s.1).unwrap_or(l.pos);
+        println!("LASER {} at {:.0},{:.0},{:.0} to {:.0},{:.0},{:.0} len {len:.0} hit {:?}", cx.lvl.actors[l.actor].name, l.pos.x, l.pos.y, l.pos.z, e.x, e.y, e.z, hit_now.is_some());
+    }
     hit_now
 }
 

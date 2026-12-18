@@ -507,23 +507,23 @@ pub fn frob_target_system(
     let mut ladder_aim = false;
     if best.is_none() && setting!("LadderGrab") > 0.5 && !LADDER_HELD.load(std::sync::atomic::Ordering::Relaxed) {
         let reach = (FROB_DIST * 0.85).min(wall * FROB_DIST + 2.0);
-        let mut near: Option<(f64, DVec3)> = None;
-        for l in &lvl.ladders {
+        let mut near: Option<(f64, DVec3, usize)> = None;
+        for (li, l) in lvl.ladders.iter().enumerate() {
             let n = DVec3::from_array(l.normal);
             let den = n.dot(dir);
             if den.abs() < 1e-4 {
                 continue;
             }
             let t = (l.dist - n.dot(eye)) / den;
-            if t <= 0.0 || t > reach || near.is_some_and(|(b, _)| t >= b) {
+            if t <= 0.0 || t > reach || near.is_some_and(|(b, _, _)| t >= b) {
                 continue;
             }
             let p = eye + dir * t;
             if l.touches(p.to_array(), 0.0, 0.0, 1.0) {
-                near = Some((t, p));
+                near = Some((t, p, li));
             }
         }
-        if let Some((_, p)) = near {
+        if let Some((_, p, li)) = near {
             ladder_aim = true;
             let key = if crate::gamepad::pad_in_use() {
                 match crate::gamepad::glyph_kind() {
@@ -533,9 +533,17 @@ pub fn frob_target_system(
             } else {
                 "Right Mouse"
             };
+            // The box round the whole ladder face (its outline, a few units thick), so it reads as "this ladder".
+            let pts = &lvl.ladders[li].points;
+            let (mut lo, mut hi) = (p, p);
+            for q in pts {
+                let q = DVec3::from_array(*q);
+                lo = lo.min(q);
+                hi = hi.max(q);
+            }
             best = Some(Highlight {
-                center: p,
-                ext: DVec3::new(10.0, 10.0, 20.0),
+                center: (lo + hi) * 0.5,
+                ext: ((hi - lo) * 0.5).max(DVec3::splat(4.0)),
                 mover: false,
                 text: format!("Climb Ladder [{key}]"),
                 mover_idx: None,

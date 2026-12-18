@@ -59,3 +59,25 @@ pub fn hud_fade_system(
     a = if want > a { (a + dt / FADE_IN).min(1.0) } else { (a - dt / FADE_OUT).max(0.0) };
     ALPHA.store(a.to_bits(), Ordering::Relaxed);
 }
+
+
+/// Once, the first time a level is played with the Combat HUD on: a short note on what it does (setting HudFadeShown).
+pub fn first_time_system(mut waited: bevy::prelude::Local<f32>, time: bevy::prelude::Res<bevy::prelude::Time<bevy::prelude::Real>>) {
+    if !on() || setting!("HudFadeShown") > 0.5 {
+        return;
+    }
+    if crate::menus::intro_map() || crate::loader::busy() || crate::loader::settling() || crate::cinematic::active() || crate::consys::third_person() || crate::menus::open() {
+        *waited = 0.0;
+        return;
+    }
+    *waited += time.delta_secs();
+    if *waited < 1.5 {
+        return;
+    }
+    crate::settings::set("HudFadeShown", 1.0);
+    crate::settings::save();
+    crate::menus::open_ok(
+        "Combat HUD",
+        "The HUD fades out while things are calm and comes back at once when you fight, aim, fire, get hurt or change weapons. Turn it off in Settings > Enhancements > Interface.",
+    );
+}

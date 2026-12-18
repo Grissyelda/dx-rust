@@ -263,8 +263,20 @@ pub fn carry_player(level: &dx_level::Level, movers: &Movers, loc: &mut DVec3, r
     let info = &level.movers[i];
     let (ploc, prot) = movers.prev[i];
     let rt = &movers.rt[i];
+    // A hatch or grate tipping on its hinge (pitch / roll) doesn't carry: it swings away and the player drops
+    // (the Battery Park vent used to lift him round the hinge into the shaft wall).
+    if rt.rotation[0] != prot[0] || rt.rotation[2] != prot[2] {
+        return 0.0;
+    }
     let l = mover_local(info, ploc, prot, *loc);
-    *loc = mover_world(info, rt.location, rt.rotation, l);
+    let to = mover_world(info, rt.location, rt.rotation, l);
+    // Only while the mover still gives a floor under the carried point: a hatch or grate swinging up on its
+    // hinge (the Battery Park vent) tips the player off instead of carrying him round the hinge into the wall.
+    let floor = trace_mover_at(info, rt.location, rt.rotation, to + down, to - down, ext).is_some_and(|h| h.normal.z > 0.7);
+    if !floor {
+        return 0.0;
+    }
+    *loc = to;
     let yaw = (rt.rotation[1] - prot[1]) as f64 * std::f64::consts::TAU / 65536.0;
     yaw
 }

@@ -6487,7 +6487,11 @@ fn after_move(
     // about) for 1.5 s drops the route and gives up the current leg, so nobody runs on the spot. Speed for
     // the animation is what was actually covered, not the velocity pushing into the obstacle.
     let covered = (moved - before).truncate().length() / (dt as f64).max(1e-3);
-    if wish.length_squared() > 0.01 && covered < 15.0 && !npc.sitting {
+    // Sliding along a wall or shoving against a pawn covers a little ground at a full-speed velocity: count
+    // it as stalled once it covers less than a quarter of what the move asked for.
+    let asked = vel.truncate().length();
+    let slow = covered < 15.0 || covered < asked * 0.25;
+    if wish.length_squared() > 0.01 && slow && !npc.sitting {
         npc.stall += dt;
     } else {
         npc.stall = 0.0;
@@ -6516,12 +6520,17 @@ fn after_move(
                 if npc.stalls >= 2 => {
                     npc.finish_seek();
                 }
+            // A hiding place or burning run it can't reach: pick another (PickDestination again).
+            NpcState::Fleeing | NpcState::Burning => {
+                npc.flee_dest = None;
+            }
             _ => {}
         }
     } else if covered > 30.0 {
         npc.stalls = 0;
     }
-    let speed = vel.truncate().length();
+    // The animation goes by the ground covered (no running on the spot against a wall).
+    let speed = vel.truncate().length().min(covered);
     // Outside combat, face the way we're walking.
     if matches!(npc.state, NpcState::Idle | NpcState::Seeking) && speed > 20.0 {
         npc.yaw = turn_toward(npc.yaw, vel.y.atan2(vel.x), npc.yaw_rate * dt as f64);

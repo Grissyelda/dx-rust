@@ -119,6 +119,15 @@ pub fn burst(at: DVec3, r: f64, h: f64) {
     }
 }
 
+/// Bodies blown apart (by pawn blocker): no bleed-out pool under them later - the burst made its own, and two
+/// oversized pools stacked under a gibbed pawn drew one giant dark blot.
+static NO_POOL: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+pub fn skip_pool(blocker: usize) {
+    if let Ok(mut g) = NO_POOL.lock() {
+        g.push(blocker);
+    }
+}
+
 /// Where a ragdoll came to rest (ragdoll.rs), by pawn blocker: the pool spreads there.
 static RESTED: Mutex<Vec<(usize, DVec3)>> = Mutex::new(Vec::new());
 
@@ -600,10 +609,10 @@ pub fn gore_system(
                 }
             }
             Req::Burst(at, r, h) => {
-                for _ in 0..70 {
+                for _ in 0..45 {
                     let v = (vrand(&mut st.seed) + DVec3::Z * 0.5).normalize_or(DVec3::Z) * (150.0 + rnd(&mut st.seed) * 450.0);
                     let off = DVec3::new((rnd(&mut st.seed) - 0.5) * r, (rnd(&mut st.seed) - 0.5) * r, (rnd(&mut st.seed) - 0.5) * h);
-                    let size = 6.0 + rnd(&mut st.seed) as f32 * 16.0;
+                    let size = 4.0 + rnd(&mut st.seed) as f32 * 9.0;
                     st.drops.push(Drop::new(at + off, v, size));
                 }
                 st.mists.push(Mist { pos: at, vel: DVec3::Z * 30.0, age: 0.0, life: 0.9, size: 2.0 });
@@ -614,7 +623,7 @@ pub fn gore_system(
                 let down = lvl.collision.trace(at, at - DVec3::Z * (h + 64.0), DVec3::ZERO);
                 if down.fraction < 1.0 {
                     let p = at + (DVec3::NEG_Z * (h + 64.0)) * down.fraction;
-                    let extra = Pool { t: 0.0, max: fit_size(lvl, p, down.normal, 150.0) };
+                    let extra = Pool { t: 0.0, max: fit_size(lvl, p, down.normal, 80.0) };
                     let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, down.normal, 1.0, Some(extra));
                 }
             }
@@ -769,6 +778,9 @@ pub fn gore_system(
     // The dead bleed out: a pool spreads under each killed body (not robots, not the knocked out), where its
     // ragdoll came to rest or where it lies.
     let mut rest_at: std::collections::HashMap<usize, DVec3> = rested.into_iter().collect();
+    if let Ok(mut g) = NO_POOL.lock() {
+        st.pooled.extend(g.drain(..));
+    }
     for (n, d) in &npcs {
         if n.state != crate::ai::NpcState::Dead || n.knocked_out || n.hp_body.robot || n.carried || st.pooled.contains(&n.blocker) {
             continue;

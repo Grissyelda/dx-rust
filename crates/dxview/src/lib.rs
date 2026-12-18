@@ -1320,6 +1320,7 @@ fn add_render_systems(app: &mut App) {
         .add_systems(PostUpdate, (upscale::dyn_res_system, upscale::upscale_system).chain().before(bevy::camera::CameraUpdateSystems))
         .add_systems(Update, achievements::achievements_system.after(ai::npc_system))
         .add_systems(Update, paddiagram::first_time_system)
+        .add_systems(Update, hudfade::first_time_system)
         .add_systems(First, (diegetic::restore_system, thirdperson::restore_system).chain())
         .add_systems(PostUpdate, thirdperson::late_layers_system.before(bevy::camera::CameraUpdateSystems))
         .add_systems(PostUpdate, (thirdperson::place_system, diegetic::place_system).chain().before(bevy::transform::TransformSystems::Propagate).before(bevy::camera::CameraUpdateSystems))
@@ -3152,6 +3153,17 @@ fn walk_move(
         }
         let was = player.body.location;
         let turn = movers::carry_player(cx.level, cx.movers, &mut player.body.location, params.radius, params.height);
+        // The ride is a move like any other: the level's walls stop it (a vent grate on its hinge never pushes
+        // the player through the shaft wall).
+        if was != player.body.location {
+            let ext = DVec3::new(params.radius, params.radius, params.height);
+            let h = cx.level.collision.trace(was, player.body.location, ext);
+            if h.fraction < 1.0 {
+                let d = player.body.location - was;
+                let back = (h.fraction - 0.5 / d.length().max(1e-3)).max(0.0);
+                player.body.location = was + d * back;
+            }
+        }
         if env_on!("DXVIEW_CARRYLOG") && was != player.body.location {
             println!("CARRY {:.1},{:.1},{:.1} -> {:.1} (turn {turn:.3})", was.x, was.y, was.z, player.body.location.z);
         }
@@ -3167,6 +3179,10 @@ fn walk_move(
         crate::radish::lock_plane(&mut body.location, &mut body.velocity);
     }
     swim_state(player, &world, &params, w.wish, cam.pitch, dt);
+    if env_on!("DXVIEW_POSLOG") {
+        let l = player.body.location;
+        println!("POS {:.1} {:.1},{:.1},{:.1} {:?}", cx.time.elapsed_secs(), l.x, l.y, l.z, player.body.physics);
+    }
     jump_and_land(cx.level, player, ph, &params, jump, was_walking, landed);
     place_view(cx, player, tf, decos, &params, &w, dt, z_before, shake_vert);
 }

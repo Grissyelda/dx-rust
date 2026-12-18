@@ -130,6 +130,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("MaterialSheen", 0.0),
     ("ModernGlass", 0.0),
     ("PadLayoutShown", 0.0),
+    ("HudFadeShown", 0.0),
     ("BulletPenetration", 0.0),
     ("SmoothLean", 0.0),
     ("MeleeArc", 0.0),

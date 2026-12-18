@@ -1099,7 +1099,17 @@ fn sight_point(am: &AnimMesh, parts: &[MeshPart], muzzle_slot: Option<u32>, scal
     if pts.is_empty() {
         return None;
     }
-    let c = pts.iter().fold(Vec3::ZERO, |a, p| a + *p) / pts.len() as f32;
+    let mut c = pts.iter().fold(Vec3::ZERO, |a, p| a + *p) / pts.len() as f32;
+    // Side to side: the middle of the barrel's own front end, not the flash's. A muzzle-flash sprite can sit off to
+    // one side of the barrel (the stealth pistol's, about 6 units), and centring it pushed the gun over by as much.
+    if flash.is_some() {
+        let solid: Vec<Vec3> = parts.iter().filter(|p| p.class != SurfaceClass::Translucent).flat_map(|p| p.vert_ids.iter().map(|&v| at(v))).collect();
+        let (lo, hi) = solid.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.x), a.1.max(p.x)));
+        let (ylo, yhi) = solid.iter().filter(|p| p.x >= hi - (hi - lo) * 0.08).fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p.y), a.1.max(p.y)));
+        if ylo <= yhi {
+            c.y = (ylo + yhi) * 0.5;
+        }
+    }
     // Clearance: with the tip just under the middle of the view, a gun whose body rises behind the tip (a carry
     // handle, a high receiver: the assault rifle) fills the middle of the screen. Lower it until no solid part near
     // the centre line comes within SIGHT_CLEAR of the view's middle (at most SIGHT_MAX_EXTRA units).

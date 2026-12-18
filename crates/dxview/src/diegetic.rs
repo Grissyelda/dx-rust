@@ -981,6 +981,31 @@ pub fn diegetic_system(
                 }
             }
         }
+        // The number keys press the buttons too (HUDKeypadWindow.VirtualKeyPressed), on a live keypad as on the
+        // classic one: the menu system doesn't read keys while the keypad is worked in the world.
+        if s.kind == Kind::Keypad && s.live && s.phase == Phase::Active {
+            const DIGITS: [(KeyCode, KeyCode, usize); 10] = [
+                (KeyCode::Digit1, KeyCode::Numpad1, 0),
+                (KeyCode::Digit2, KeyCode::Numpad2, 1),
+                (KeyCode::Digit3, KeyCode::Numpad3, 2),
+                (KeyCode::Digit4, KeyCode::Numpad4, 3),
+                (KeyCode::Digit5, KeyCode::Numpad5, 4),
+                (KeyCode::Digit6, KeyCode::Numpad6, 5),
+                (KeyCode::Digit7, KeyCode::Numpad7, 6),
+                (KeyCode::Digit8, KeyCode::Numpad8, 7),
+                (KeyCode::Digit9, KeyCode::Numpad9, 8),
+                (KeyCode::Digit0, KeyCode::Numpad0, 10),
+            ];
+            if binds.keys.just_pressed(KeyCode::Tab) {
+                crate::menus::keypad_notes();
+            }
+            for (a, b, i) in DIGITS {
+                if binds.keys.just_pressed(a) || binds.keys.just_pressed(b) {
+                    crate::menus::keypad_press_index(i);
+                    s.flash = Some((i, 0.15));
+                }
+            }
+        }
         if let Some((_, t)) = s.flash.as_mut() {
             *t -= dt;
         }

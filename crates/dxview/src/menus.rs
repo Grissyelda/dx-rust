@@ -828,6 +828,14 @@ pub fn open_yes_no(title: &str, text: &str) {
     }
 }
 
+/// An OK-only box (ours: one-time notes about an enhancement, e.g. hudfade.rs).
+static EXTERNAL_OK: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+pub fn open_ok(title: &str, text: &str) {
+    if let Ok(mut b) = EXTERNAL_OK.lock() {
+        *b = Some((title.to_string(), text.to_string()));
+    }
+}
+
 pub fn take_box_answer() -> Option<bool> {
     EXTERNAL_ANSWER.lock().ok().and_then(|mut a| a.take())
 }
@@ -1821,6 +1829,12 @@ pub fn keypad_press_index(i: usize) {
     if let Ok(mut q) = KEYPAD_PRESSES.lock() {
         q.push(i);
     }
+}
+
+/// A live keypad's Tab (Codes From Notes): the noted code is typed, as Tab does on the classic keypad.
+const KEYPAD_FROM_NOTES: usize = 99;
+pub fn keypad_notes() {
+    keypad_press_index(KEYPAD_FROM_NOTES);
 }
 
 /// Codes entered: (keypad blocker, right?), for devices.rs to run the keypad's events.
@@ -4440,6 +4454,10 @@ fn open_from_game(
         let w = msg_box(hud, assets, &title, &text, true, MsgPurpose::External);
         st.push(w);
     }
+    if let Some((title, text)) = EXTERNAL_OK.lock().ok().and_then(|mut b| b.take()) {
+        let w = msg_box(hud, assets, &title, &text, false, MsgPurpose::External);
+        st.push(w);
+    }
     if let Some((class, tkey, keys)) = CLASS_BOX.lock().ok().and_then(|mut b| b.take()) {
         let d = assets.classes.defaults(&class);
         let mut lines: Vec<String> = keys.iter().map(|k| pstr(&d, k)).collect();
@@ -4504,7 +4522,13 @@ fn keypad_tick(st: &mut Menus, dt: f32, dead: bool) {
     let presses: Vec<usize> = KEYPAD_PRESSES.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
     if let Some(Body::Keypad(k)) = st.stack.last_mut().map(|w| &mut w.body) {
         for i in presses {
-            keypad_press(k, i);
+            if i == KEYPAD_FROM_NOTES {
+                if k.noted && k.wait.is_none() {
+                    keypad_from_notes(k);
+                }
+            } else {
+                keypad_press(k, i);
+            }
         }
     }
     // HUDKeypadWindow.KeypadDelay: a second on the result, then close (right) or start over (wrong).

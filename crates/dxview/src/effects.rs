@@ -348,6 +348,12 @@ pub fn gib_system(
         ((*seed >> 33) as f64) / (1u64 << 31) as f64
     };
     for (c, r, h, robot) in gibs.0.drain(..) {
+        // The body blown apart here bleeds no pool later (the burst makes its own).
+        for (n, d, _) in &npcs {
+            if n.state == crate::ai::NpcState::Dead && d.body.location.distance(c) < r.max(16.0) {
+                crate::gore::skip_pool(n.blocker);
+            }
+        }
         // Hide the body that was here.
         for (n, d, mut v) in &mut npcs {
             if n.carried
