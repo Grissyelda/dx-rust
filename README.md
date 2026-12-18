@@ -12,6 +12,25 @@ and deathmatch multiplayer.**
 **[Join the DX RUST Discord](https://discord.gg/cY9kJ7fETm)** to report bugs, suggest enhancements and find
 multiplayer matches.
 
+## Status
+
+<p align="center">
+<img src="https://img.shields.io/badge/Classic-campaign%20complete-2ea44f?style=for-the-badge" alt="Classic: campaign complete">
+<img src="https://img.shields.io/badge/Modern-playable%2C%20in%20polish-d4a017?style=for-the-badge" alt="Modern: playable, in polish">
+<img src="https://img.shields.io/badge/Multiplayer-co--op%20%26%20deathmatch-1f6feb?style=for-the-badge" alt="Multiplayer: co-op and deathmatch">
+<img src="https://img.shields.io/badge/VR-planned%20(3.0)-6e7681?style=for-the-badge" alt="VR: planned for 3.0">
+</p>
+<p align="center">
+<img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows">
+<img src="https://img.shields.io/badge/Steam%20Deck%20%2F%20Linux-1A9FFF?logo=steamdeck&logoColor=white" alt="Steam Deck / Linux">
+<img src="https://img.shields.io/badge/macOS-Apple%20Silicon-000000?logo=apple&logoColor=white" alt="macOS, Apple Silicon">
+<img src="https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white" alt="Android">
+</p>
+
+- **1.0, Classic**: the whole campaign plays through start to finish. Final bug fixing from v0.15 testing, then 1.0.
+- **2.0, Modern**: every enhancement is in and playable; polish, performance and Modern multiplayer to finish.
+- **3.0, VR**: a native Meta Quest 3 / 3S version and an OpenXR PC VR version, with full motion controls.
+
 DX RUST is a from-scratch reimplementation of *Deus Ex* (Ion Storm, 2000). It reads the maps, textures, sounds,
 music, conversations and class defaults straight from your install and plays the whole game the way it shipped:
 every mission, all three endings, the AI, stealth, skills, augmentations, computers, saves, and the original menus
