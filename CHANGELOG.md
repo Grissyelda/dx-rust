@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- **GEP gun gibs**: blowing a guard apart no longer leaves a huge black splotch. The body's old blood pool is
-  dropped when it's gibbed, and the burst's spray and pool are smaller.
+- **GEP gun gibs**: blowing a guard apart throws far less blood. The burst is half the size and slower, gibs trail
+  fewer drops, at most 400 drops fly at once, drops at the eye are left out, the drops are a lighter red (they read
+  black at night), and the body's old blood pool is dropped when it's gibbed.
 - **NPCs running on the spot**: a guard pushing into a wall or another pawn while barely moving now counts as stuck
   (it gives up the leg and picks another), and its legs go by the ground it really covers. Fleeing and burning
   pawns pick a new spot when they can't reach theirs.

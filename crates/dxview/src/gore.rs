@@ -138,7 +138,7 @@ pub fn rested(blocker: usize, at: DVec3) {
 }
 
 const GRAVITY: f64 = 950.0;
-const MAX_DROPS: usize = 900;
+const MAX_DROPS: usize = 400;
 const MAX_MIST: usize = 96;
 const SPLATS: [&str; 4] = [
     "DeusExItems.Skins.FlatFXTex2",
@@ -609,8 +609,8 @@ pub fn gore_system(
                 }
             }
             Req::Burst(at, r, h) => {
-                for _ in 0..45 {
-                    let v = (vrand(&mut st.seed) + DVec3::Z * 0.5).normalize_or(DVec3::Z) * (150.0 + rnd(&mut st.seed) * 450.0);
+                for _ in 0..24 {
+                    let v = (vrand(&mut st.seed) + DVec3::Z * 0.5).normalize_or(DVec3::Z) * (100.0 + rnd(&mut st.seed) * 240.0);
                     let off = DVec3::new((rnd(&mut st.seed) - 0.5) * r, (rnd(&mut st.seed) - 0.5) * r, (rnd(&mut st.seed) - 0.5) * h);
                     let size = 4.0 + rnd(&mut st.seed) as f32 * 9.0;
                     st.drops.push(Drop::new(at + off, v, size));
@@ -665,7 +665,7 @@ pub fn gore_system(
             }
             return false;
         }
-        if d.trail && trail_now && d.vel.length_squared() > 2500.0 {
+        if d.trail && trail_now && d.vel.length_squared() > 2500.0 && rnd(seed) < 0.35 {
             spawned.push(Drop::new(from, d.vel * 0.15 + vrand(seed) * 20.0, 1.5 + rnd(seed) as f32 * 2.5));
         }
         d.pos = to;
@@ -889,7 +889,7 @@ pub fn gore_system(
         m.insert_indices(Indices::U32((0..cap as u32).flat_map(|q| [q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3]).collect()));
         let h = meshes.add(m);
         let mat = materials.add(StandardMaterial {
-            base_color: Color::srgba(0.32, 0.0, 0.0, 0.9),
+            base_color: Color::srgba(0.42, 0.02, 0.02, 0.8),
             unlit: true,
             double_sided: true,
             cull_mode: None,
@@ -920,6 +920,12 @@ pub fn gore_system(
                     continue;
                 };
                 let head = bv(d.pos);
+                // A drop flying past the eye would fill the view with a dark blot (and a broken one would stretch
+                // across the sky): leave those out.
+                if !head.is_finite() || !d.vel.is_finite() || head.distance(eye) < 0.9 {
+                    quad.fill([0.0; 3]);
+                    continue;
+                }
                 let dir = bv(d.vel).normalize_or(Vec3::NEG_Y);
                 let len = (d.vel.length() as f32 * 0.02).clamp(2.0, 10.0) * dx_level::METERS_PER_UNIT;
                 let tail = head - dir * len;
