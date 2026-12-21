@@ -498,6 +498,20 @@ fn set_pending_game(g: Option<&'static str>) {
 
 /// Start the game again (the mods are chosen at start-up), switching between Deus Ex and The Nameless Mod
 /// when the player asked for that.
+/// This run's arguments without `--tnm <folder>` (the Game line in launcher.txt says which game to start).
+pub fn own_args() -> Vec<String> {
+    let mut args: Vec<String> = Vec::new();
+    let mut it = std::env::args().skip(1);
+    while let Some(a) = it.next() {
+        if a == "--tnm" {
+            it.next();
+            continue;
+        }
+        args.push(a);
+    }
+    args
+}
+
 pub fn restart() {
     crate::settings::save();
     if let Some(g) = PENDING_GAME.lock().ok().and_then(|mut p| p.take()) {
@@ -510,15 +524,7 @@ pub fn restart() {
     #[cfg(not(target_os = "android"))]
     if let Ok(exe) = std::env::current_exe() {
         // `--tnm <folder>` and DXVIEW_TNM would override the Game line: left out of the new start.
-        let mut args: Vec<String> = Vec::new();
-        let mut it = std::env::args().skip(1);
-        while let Some(a) = it.next() {
-            if a == "--tnm" {
-                it.next();
-                continue;
-            }
-            args.push(a);
-        }
+        let args = own_args();
         if std::process::Command::new(exe).args(args).env_remove("DXVIEW_TNM").spawn().is_ok() {
             std::process::exit(0);
         }

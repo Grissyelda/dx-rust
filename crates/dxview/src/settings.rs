@@ -51,8 +51,13 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     // HUD size (ours): 0 small, 1 medium (the original's rule), 2 large.
     ("HUDScale", 1.0),
     ("FOV", 75.0),
+    // The FOV was fitted to an ultrawide window once (weapons.rs first_wide_window).
+    ("FOVFitted", 0.0),
     ("FPSLimit", 0.0),
     ("WelcomeSeen", 0.0),
+    // Settings > Updates: 0 = releases, 1 = nightly builds; look for one when the main menu opens (1 on).
+    ("UpdateChannel", 0.0),
+    ("UpdateCheck", 1.0),
     // Sound.
     ("MusicVolume", 153.0),
     ("SoundVolume", 204.0),
@@ -346,6 +351,9 @@ fn platform_default(key: &str) -> Option<f32> {
         };
         return Some(v);
     }
+    if key == "FOV" {
+        return Some(crate::weapons::default_fov(crate::weapons::window_aspect()));
+    }
     if key == "HUDScale" && steam_deck() {
         return Some(2.0);
     }
@@ -359,7 +367,8 @@ fn touch_default(key: &str) -> Option<f32> {
         "TouchLookSpeed" => 4.0,
         "TouchLookVertical" => 2.0,
         "TouchInvertY" => 0.0,
-        "TouchTapFire" => 1.0,
+        // Fire With: 0 both buttons, 1 left, 2 right, 3 tapping the look side, 4 buttons and tapping.
+        "TouchFire" => 0.0,
         "TouchSize" => 1.0,
         "TouchOpacity" => 2.0,
         "TouchVibrate" => 1.0,

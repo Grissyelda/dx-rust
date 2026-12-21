@@ -14,6 +14,7 @@ rfd = "0.15.3"
 unreal-pkg = { path = "../unreal-pkg" }
 dx-level = { path = "../dx-level" }
 modkit = { path = "../modkit" }
+dxupdate = { path = "../dxupdate" }
 
 [[bin]]
 name = "dxlauncher"

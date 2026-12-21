@@ -1,0 +1,10 @@
+[package]
+name = "dxupdate"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "DX RUST's updater: finds the newest release or nightly build on GitHub, checks and unpacks it, and swaps it in beside the player's saves and settings."
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"

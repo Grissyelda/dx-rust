@@ -98,6 +98,22 @@ fn path(p: &[Property], n: &str) -> Option<String> {
 }
 
 /// Describe a placed item from its effective properties.
+/// The original's ammo for thrown weapons was never given a name ("DEFAULT AMMO NAME - REPORT THIS AS A BUG": it was
+/// never meant to be shown), and a second LAM is taken as ammo: it goes by its weapon's name instead (GitHub #82).
+pub fn display_name(classes: &mut unreal_pkg::classes::ClassDb, class: &str) -> String {
+    let name = s(&classes.defaults(class), "ItemName");
+    if !unnamed(&name) {
+        return name;
+    }
+    let weapon = class.strip_prefix("Ammo").map(|r| format!("Weapon{r}"));
+    let of = weapon.map(|w| s(&classes.defaults(&w), "ItemName")).unwrap_or_default();
+    if unnamed(&of) { class.trim_start_matches("Ammo").to_string() } else { of }
+}
+
+fn unnamed(name: &str) -> bool {
+    name.trim().is_empty() || name.starts_with("DEFAULT AMMO NAME")
+}
+
 pub fn item_def(class: &str, p: &[Property]) -> ItemDef {
     let kind = if let Some(n) = i(p, "numCredits") {
         ItemKind::Credits {
@@ -417,11 +433,7 @@ pub fn frob_system(
                     None => inv.0.ammo.push((class.clone(), 1)),
                 }
             }
-            let d = assets.classes.defaults(&class);
-            let name = match find(&d, "ItemName") {
-                Some(Value::Str(n)) => n.clone(),
-                _ => class.clone(),
-            };
+            let name = display_name(&mut assets.classes, &class);
             hud.text = format!("You picked up a {name}");
             hud.time_left = 3.0;
             return;
@@ -1596,10 +1608,13 @@ pub fn give_weapon(
     if owned {
         let a = ammo?;
         let d = assets.classes.defaults(&a);
-        let s = |n: &str| match find(&d, n) {
+        let of = |p: &[Property], n: &str| match find(p, n) {
             Some(Value::Str(v)) => v.clone(),
             _ => String::new(),
         };
+        // A second LAM or throwing knife: its ammo has no name of its own.
+        let from: &[Property] = if unnamed(&of(&d, "ItemName")) { p } else { &d };
+        let s = |n: &str| of(from, n);
         return Some(format!(
             "{} {} {}",
             s("PickupMessage"),

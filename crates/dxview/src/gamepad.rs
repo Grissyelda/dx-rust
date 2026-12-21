@@ -714,7 +714,8 @@ pub fn outputs(key_map: &[Input], dt: f32, ui: bool, snap_ok: bool) -> PadOut {
     }
     h.scroll_acc = 0.0;
     // A conversation's lines: either face button goes on (Enter), whatever Jump and Crouch are bound to.
-    if crate::consys::third_person() && (just(PadBtn::South) || just(PadBtn::East)) {
+    let talking = crate::consys::third_person();
+    if talking && (just(PadBtn::South) || just(PadBtn::East)) {
         h.taps.push((Input::Key(KeyCode::Enter), 2));
     }
     // In play a touchpad flick turns the belt (like the mouse wheel).
@@ -723,6 +724,11 @@ pub fn outputs(key_map: &[Input], dt: f32, ui: bool, snap_ok: bool) -> PadOut {
     let map = bindings();
     for (i, (_, act, _)) in PAD_ACTIONS.iter().enumerate() {
         let Some(b) = map[i] else { continue };
+        // (Not their own actions too: Jump's Space came a frame after the Enter and skipped a second line, or picked
+        // the answer that had just come up - GitHub #80.)
+        if talking && matches!(b, PadBtn::South | PadBtn::East) {
+            continue;
+        }
         match act {
             // Sprint (stamina.rs): the stick click starts / stops a sprint instead of holding Walk.
             PadAction::Game("Walk (hold)") if crate::stamina::enabled() => crate::stamina::pad_button(held(b)),

@@ -2,16 +2,19 @@
 //!
 //! In play:
 //! - the left half is a floating move stick: it appears where the thumb lands (a light push walks, a full push runs);
-//! - the right half looks: drag to turn; a quick tap fires once, and a finger held still fires until it lifts (it
-//!   can still drag to aim);
+//! - the right half looks: drag to turn (setting TouchFire "Tap The Screen": a quick tap also fires once, and a
+//!   finger held still fires until it lifts);
+//! - Fire buttons, one for each hand (setting TouchFire); dragging from the right one aims while it fires;
 //! - buttons over the right thumb: Use (lit when something is in reach), Jump, Crouch (a toggle), Reload, Zoom; two
 //!   Lean buttons on the left edge; Menu and Inventory at the top (plus Chat and Scores in multiplayer);
+//! - Settings > Touch Controls > Edit Layout... moves and sizes every button (kept in touchlayout.txt);
 //! - the HUD is tappable: a belt slot selects it, an augmentation icon switches it, the health figure opens the
 //!   Health screen, the compass the Goals screen, the ammo display changes ammo, the log the Logs screen.
 //!
 //! In menus, the inventory, computers and conversation choices a finger is the mouse: a tap clicks, a drag drags,
 //! a long press is a right click and two fingers scroll. A keyboard button brings up the on-screen keyboard. In a
-//! conversation a tap goes on to the next line, and in a cut scene it skips.
+//! conversation a tap goes on to the next line; the intro has a Skip button. Every screen has a Back button (Escape),
+//! so nothing needs a key the phone doesn't have (a keypad with no code to type was a dead end).
 //!
 //! The touch state is worked out in PreUpdate (`touch_system`, before keybinds::remap_system) and handed over as
 //! inputs (the actions' bound keys and buttons, like the gamepad's), a move vector (gamepad::move_axes) and a look
@@ -49,6 +52,88 @@ pub enum Btn {
     Keyboard,
     Chat,
     Scores,
+    /// Fire for the right thumb and for the left one.
+    Fire,
+    FireL,
+    /// A screen's Back (Escape).
+    Back,
+    /// The intro's Skip.
+    Skip,
+    /// The layout editor's own buttons.
+    EditDone,
+    EditReset,
+    EditBig,
+    EditSmall,
+}
+
+/// The buttons the layout editor moves (and their names in touchlayout.txt).
+const EDITABLE: [(Btn, &str); 13] = [
+    (Btn::Use, "Use"),
+    (Btn::Jump, "Jump"),
+    (Btn::Crouch, "Crouch"),
+    (Btn::Reload, "Reload"),
+    (Btn::Zoom, "Zoom"),
+    (Btn::LeanL, "LeanLeft"),
+    (Btn::LeanR, "LeanRight"),
+    (Btn::Menu, "Menu"),
+    (Btn::Inv, "Inventory"),
+    (Btn::Chat, "Chat"),
+    (Btn::Scores, "Scores"),
+    (Btn::Fire, "FireRight"),
+    (Btn::FireL, "FireLeft"),
+];
+
+/// Where the player put a button: its centre as a share of the screen, and its size against the default.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Custom {
+    at: Vec2,
+    size: f32,
+}
+const SIZE_MIN: f32 = 0.6;
+const SIZE_MAX: f32 = 2.0;
+
+fn layout_path() -> std::path::PathBuf {
+    unreal_pkg::paths::data_dir().join("touchlayout.txt")
+}
+
+/// `Name=x,y,size` lines (shares of the screen).
+fn parse_layout(text: &str) -> Vec<(Btn, Custom)> {
+    text.lines()
+        .filter_map(|l| {
+            let (n, v) = l.split_once('=')?;
+            let b = EDITABLE.iter().find(|e| e.1.eq_ignore_ascii_case(n.trim()))?.0;
+            let v: Vec<f32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+            let [x, y, s] = v[..] else { return None };
+            (x.is_finite() && y.is_finite() && s.is_finite())
+                .then(|| (b, Custom { at: Vec2::new(x.clamp(0.0, 1.0), y.clamp(0.0, 1.0)), size: s.clamp(SIZE_MIN, SIZE_MAX) }))
+        })
+        .collect()
+}
+
+fn layout_text(c: &[(Btn, Custom)]) -> String {
+    let mut t = String::new();
+    for (b, n) in EDITABLE {
+        if let Some((_, c)) = c.iter().find(|x| x.0 == b) {
+            t.push_str(&format!("{n}={:.4},{:.4},{:.2}\n", c.at.x, c.at.y, c.size));
+        }
+    }
+    t
+}
+
+/// The layout editor is up.
+static EDITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Settings > Touch Controls > Edit Layout...: once the menus are closed.
+pub fn edit_layout() {
+    with(|s| {
+        s.fingers.clear();
+        s.edit_sel = None;
+    });
+    EDITING.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn editing() -> bool {
+    EDITING.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 impl Btn {
@@ -66,6 +151,13 @@ impl Btn {
             Btn::Keyboard => "KEYS",
             Btn::Chat => "CHAT",
             Btn::Scores => "SCORES",
+            Btn::Fire | Btn::FireL => "FIRE",
+            Btn::Back => "BACK",
+            Btn::Skip => "SKIP",
+            Btn::EditDone => "DONE",
+            Btn::EditReset => "RESET",
+            Btn::EditBig => "BIGGER",
+            Btn::EditSmall => "SMALLER",
         }
     }
     /// The action it presses (keybinds::ACTIONS name), and whether it's held (else a tap).
@@ -81,7 +173,8 @@ impl Btn {
             Btn::Inv => ("Inventory screen", false),
             Btn::Chat => ("Chat (multiplayer)", false),
             Btn::Scores => ("Classic / Modern (scores in multiplayer)", true),
-            Btn::Menu | Btn::Keyboard => return None,
+            Btn::Fire | Btn::FireL => ("Fire / throw", true),
+            Btn::Menu | Btn::Keyboard | Btn::Back | Btn::Skip | Btn::EditDone | Btn::EditReset | Btn::EditBig | Btn::EditSmall => return None,
         })
     }
 }
@@ -142,6 +235,9 @@ struct State {
     scroll: f32,
     /// The crouch toggle.
     crouch_on: bool,
+    /// The player's own button places (touchlayout.txt; None = not read yet), and the button picked in the editor.
+    custom: Option<Vec<(Btn, Custom)>>,
+    edit_sel: Option<Btn>,
     /// The layout drawn (draw_system) and used for hits (touch_system).
     buttons: Vec<Placed>,
     /// The stick's base and knob while a finger holds it.
@@ -288,14 +384,15 @@ fn bound(map: &[Input], action: &str) -> Option<Input> {
 // Layout.
 
 /// The buttons for this frame (play or a screen), placed round the HUD.
-fn layout(w: f32, h: f32, ui: bool) -> Vec<Placed> {
+fn layout(w: f32, h: f32, ui: bool, custom: &[(Btn, Custom)]) -> Vec<Placed> {
     let size = [0.85, 1.0, 1.2][(setting!("TouchSize") as usize).min(2)];
     let b = h.min(w * 0.6) * 0.07 * size;
     let mut v = Vec::new();
     let mut put = |btn: Btn, at: Vec2, r: f32| v.push(Placed { btn, at, r, lit: false, down: false });
     if ui {
-        // A screen: only the keyboard key, bottom-left.
-        put(Btn::Keyboard, Vec2::new(1.2 * b, h - 1.2 * b), 0.8 * b);
+        // A screen: Back and the keyboard key, bottom-left.
+        put(Btn::Back, Vec2::new(1.2 * b, h - 1.2 * b), 0.8 * b);
+        put(Btn::Keyboard, Vec2::new(3.1 * b, h - 1.2 * b), 0.8 * b);
         return v;
     }
     // The right thumb's cluster sits above the object belt (bottom right).
@@ -311,6 +408,14 @@ fn layout(w: f32, h: f32, ui: bool) -> Vec<Placed> {
     let ly = (left_bottom + 1.4 * b).min(h * 0.55);
     put(Btn::LeanL, Vec2::new(1.1 * b, ly), 0.7 * b);
     put(Btn::LeanR, Vec2::new(2.9 * b, ly), 0.7 * b);
+    // Fire: a big button for each thumb (or the one chosen).
+    let (right_fire, left_fire, _) = fire_with();
+    if right_fire {
+        put(Btn::Fire, a + Vec2::new(-5.1 * b, -2.0 * b), 1.25 * b);
+    }
+    if left_fire {
+        put(Btn::FireL, Vec2::new(1.8 * b, (ly + 2.5 * b).min(h * 0.72)), 1.25 * b);
+    }
     // Menu and the inventory at the top, left of the augmentation column.
     let right = hud_rect("Active").filter(|(r, _)| r.width() > 1.0).map_or(w, |(r, _)| r.min.x);
     let ty = 0.9 * b;
@@ -320,7 +425,108 @@ fn layout(w: f32, h: f32, ui: bool) -> Vec<Placed> {
         put(Btn::Chat, Vec2::new(right - 4.2 * b, ty), 0.65 * b);
         put(Btn::Scores, Vec2::new(right - 5.8 * b, ty), 0.65 * b);
     }
+    // The player's own places.
+    for p in &mut v {
+        if let Some((_, c)) = custom.iter().find(|c| c.0 == p.btn) {
+            p.r *= c.size;
+            p.at = keep_in(Vec2::new(c.at.x * w, c.at.y * h), p.r, w, h);
+        }
+    }
     v
+}
+
+/// A button's centre kept so that all of it stays on the screen.
+fn keep_in(at: Vec2, r: f32, w: f32, h: f32) -> Vec2 {
+    Vec2::new(at.x.clamp(r.min(w / 2.0), (w - r).max(w / 2.0)), at.y.clamp(r.min(h / 2.0), (h - r).max(h / 2.0)))
+}
+
+/// Setting TouchFire ("Fire With"): (right button, left button, tapping the look side).
+fn fire_with() -> (bool, bool, bool) {
+    match setting!("TouchFire") as i32 {
+        1 => (false, true, false),
+        2 => (true, false, false),
+        3 => (false, false, true),
+        4 => (true, true, true),
+        _ => (true, true, false),
+    }
+}
+
+/// The layout editor's frame: fingers drag the buttons; the four keys at the top finish, reset and size.
+fn edit_frame(s: &mut State, w: f32, h: f32, list: &[(u64, Vec2, bool, bool)]) {
+    let mut custom = s.custom.clone().unwrap_or_default();
+    let mut buttons = layout(w, h, false, &custom);
+    let b = h.min(w * 0.6) * 0.07;
+    let keys = [(Btn::EditDone, -3.6), (Btn::EditReset, -1.2), (Btn::EditSmall, 1.2), (Btn::EditBig, 3.6)];
+    let tools: Vec<Placed> = keys.iter().map(|(k, x)| Placed { btn: *k, at: Vec2::new(w / 2.0 + x * b, h * 0.42), r: 1.05 * b, lit: false, down: false }).collect();
+    let mut done = false;
+    for &(id, p, started, end) in list {
+        if started {
+            let hit = button_at(&tools, p).or_else(|| button_at(&buttons, p));
+            if let Some(hit) = hit {
+                s.fingers.push(Finger { id, start: p, pos: p, prev: p, t0: s.now, travel: 0.0, role: Role::Button(hit) });
+                match hit {
+                    Btn::EditDone => done = true,
+                    Btn::EditReset => {
+                        custom.clear();
+                        s.edit_sel = None;
+                    }
+                    Btn::EditBig | Btn::EditSmall => {
+                        if let Some(sel) = s.edit_sel {
+                            let k = if hit == Btn::EditBig { 1.12 } else { 1.0 / 1.12 };
+                            set_custom(&mut custom, &buttons, sel, w, h, |c| c.size = (c.size * k).clamp(SIZE_MIN, SIZE_MAX));
+                        }
+                    }
+                    other => s.edit_sel = Some(other),
+                }
+            }
+        }
+        if let Some(f) = s.fingers.iter_mut().find(|f| f.id == id) {
+            let d = p - f.pos;
+            f.pos = p;
+            if let Role::Button(btn) = f.role {
+                if d != Vec2::ZERO && EDITABLE.iter().any(|e| e.0 == btn) {
+                    set_custom(&mut custom, &buttons, btn, w, h, |c| c.at += d / Vec2::new(w, h));
+                }
+            }
+        }
+        if end {
+            s.fingers.retain(|f| f.id != id);
+        }
+    }
+    buttons = layout(w, h, false, &custom);
+    for p in &mut buttons {
+        p.lit = s.edit_sel == Some(p.btn);
+        p.down = s.fingers.iter().any(|f| f.role == Role::Button(p.btn));
+    }
+    buttons.extend(tools);
+    s.buttons = buttons;
+    s.stick = None;
+    if done {
+        let text = layout_text(&custom);
+        if text.is_empty() {
+            let _ = std::fs::remove_file(layout_path());
+        } else if let Err(e) = std::fs::write(layout_path(), text) {
+            eprintln!("touch: the layout wasn't saved: {e}");
+        }
+        s.fingers.clear();
+        s.edit_sel = None;
+        EDITING.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    s.custom = Some(custom);
+}
+
+/// Change a button's place, starting from where it is drawn now.
+fn set_custom(custom: &mut Vec<(Btn, Custom)>, drawn: &[Placed], btn: Btn, w: f32, h: f32, f: impl FnOnce(&mut Custom)) {
+    let i = match custom.iter().position(|c| c.0 == btn) {
+        Some(i) => i,
+        None => {
+            let Some(p) = drawn.iter().find(|p| p.btn == btn) else { return };
+            custom.push((btn, Custom { at: p.at / Vec2::new(w, h), size: 1.0 }));
+            custom.len() - 1
+        }
+    };
+    f(&mut custom[i].1);
+    custom[i].1.at = custom[i].1.at.clamp(Vec2::ZERO, Vec2::ONE);
 }
 
 fn button_at(buttons: &[Placed], p: Vec2) -> Option<Btn> {
@@ -369,6 +575,8 @@ const TAP_SECS: f32 = 0.2;
 const TAP_TRAVEL: f32 = 14.0;
 const LONG_SECS: f32 = 0.45;
 const HUD_TAP_SECS: f32 = 0.8;
+/// How long the intro's Skip button stays after a touch.
+const SKIP_SHOWN: f32 = 4.0;
 
 /// The fingers this frame: (id, logical position, just started, just ended).
 fn fingers(touches: &Touches, emu: &mut Local<(bool, bool)>, mouse_ev: &mut MessageReader<MouseButtonInput>, cursor: Option<Vec2>) -> Vec<(u64, Vec2, bool, bool)> {
@@ -407,9 +615,20 @@ pub fn touch_system(
     binds: Res<crate::keybinds::Bindings>,
     mut mouse_ev: MessageReader<MouseButtonInput>,
     mut emu: Local<(bool, bool)>,
+    mut vtime: ResMut<Time<Virtual>>,
+    mut paused: Local<bool>,
 ) {
     if !enabled() {
         return;
+    }
+    // The layout editor holds the game still (not in multiplayer: the others play on).
+    let edit = editing();
+    if edit && !*paused && !vtime.is_paused() && !crate::netplay::active() {
+        vtime.pause();
+        *paused = true;
+    } else if !edit && *paused {
+        vtime.unpause();
+        *paused = false;
     }
     let Some(win) = windows.iter().next() else { return };
     let (w, h) = (win.width(), win.height());
@@ -417,16 +636,39 @@ pub fn touch_system(
     let ui = crate::keybinds::UI_MODE.load(std::sync::atomic::Ordering::Relaxed);
     let talking = crate::consys::third_person() && !crate::consys::choosing();
     let cine = crate::cinematic::active();
-    let tap_fire = setting!("TouchTapFire") > 0.5;
+    let tap_fire = fire_with().2;
+    let skippable = crate::cinematic::skippable();
+    let intro_waits = crate::cinematic::intro_waiting();
     let list = fingers(&touches, &mut emu, &mut mouse_ev, win.cursor_position());
     let map = &binds.map;
     with(|s| {
         s.now = now;
         s.held.clear();
         s.move_axes = Vec2::ZERO;
+        if s.custom.is_none() {
+            s.custom = Some(std::fs::read_to_string(layout_path()).map(|t| parse_layout(&t)).unwrap_or_default());
+        }
+        if edit {
+            if !list.is_empty() {
+                s.last_touch = now;
+            }
+            s.cursor = None;
+            edit_frame(s, w, h, &list);
+            return;
+        }
         // In a cut scene or a conversation the buttons aren't drawn (draw_system), so they take no fingers either: a
         // tap to skip a line landed on the hidden Crouch key and the player arrived crouched.
-        let mut buttons = if (cine || talking) && !ui { Vec::new() } else { layout(w, h, ui) };
+        let mut buttons = if (cine || talking) && !ui {
+            // The intro's Skip shows for a while after the screen is touched.
+            if skippable && !intro_waits && (now - s.last_touch < SKIP_SHOWN || !list.is_empty()) {
+                let b = h.min(w * 0.6) * 0.07;
+                vec![Placed { btn: Btn::Skip, at: Vec2::new(w - 1.6 * b, 1.6 * b), r: 1.1 * b, lit: false, down: false }]
+            } else {
+                Vec::new()
+            }
+        } else {
+            layout(w, h, ui, s.custom.as_deref().unwrap_or(&[]))
+        };
         if !list.is_empty() {
             s.last_touch = now;
             // A finger is the input in use, as keyboard and mouse are: the pad stops counting as "last used" (some
@@ -498,7 +740,7 @@ pub fn touch_system(
                     }
                 }
                 Role::Button(b) => match b {
-                    Btn::Menu => s.taps.push((Input::Key(KeyCode::Escape), 2)),
+                    Btn::Menu | Btn::Back | Btn::Skip => s.taps.push((Input::Key(KeyCode::Escape), 2)),
                     Btn::Keyboard => {
                         s.keyboard = !s.keyboard;
                         #[cfg(target_os = "android")]
@@ -578,6 +820,10 @@ pub fn touch_system(
                     s.fingers[i].role = if f.start.x < w * 0.5 { Role::Stick { origin: f.start } } else { Role::Look { firing: false } };
                 }
                 Role::Button(b) => {
+                    // The right thumb aims while it holds Fire.
+                    if b == Btn::Fire {
+                        s.look += d;
+                    }
                     if let Some((a, true)) = b.action() {
                         if b != Btn::Crouch || crate::settings::toggle_crouch() {
                             if let Some(i) = bound(map, a) {
@@ -709,7 +955,18 @@ fn draw_button(p: &Placed, unit: f32, alpha: f32, hud: &mut crate::classic_hud::
         let t = p.btn.label();
         let tc = if p.down { [10, 10, 12] } else { [240, 240, 240] };
         let tc = [(tc[0] as f32 * alpha) as u8, (tc[1] as f32 * alpha) as u8, (tc[2] as f32 * alpha) as u8];
-        c.text(&font, 0, 0, size, size, HAlign::Center, VAlign::Center, tc, t);
+        if font.width(t) <= size - 4 {
+            c.text(&font, 0, 0, size, size, HAlign::Center, VAlign::Center, tc, t);
+        } else {
+            // A small screen's button: the label at half the size, so it stays inside.
+            let mut l = Canvas::new(size * 2, size * 2, 1);
+            l.text(&font, 0, 0, size * 2, size * 2, HAlign::Center, VAlign::Center, tc, t);
+            for (d, s) in c.px.iter_mut().zip(&l.px) {
+                for k in 0..4 {
+                    d[k] = s[k] + d[k] * (1.0 - s[3]);
+                }
+            }
+        }
     }
     (c, size)
 }
@@ -734,14 +991,22 @@ pub fn draw_system(
     let unit = 2.0 / win.scale_factor();
     let (buttons, stick, alpha, hidden) = with(|s| {
         let a = overlay_alpha(s);
-        let hidden = crate::cinematic::active() || crate::consys::third_person() || crate::inventory_screen::screen_open() && !s.buttons.iter().any(|b| b.btn == Btn::Keyboard);
-        (s.buttons.clone(), s.stick, a, hidden)
+        // (touch_system lays out nothing it doesn't want seen: in a cut scene only Skip.)
+        let hidden = !editing()
+            && (crate::cinematic::active() && !s.buttons.iter().any(|b| b.btn == Btn::Skip)
+                || crate::consys::third_person() && !crate::cinematic::active()
+                || crate::inventory_screen::screen_open() && !s.buttons.iter().any(|b| b.btn == Btn::Keyboard));
+        (s.buttons.clone(), s.stick, if editing() { 0.9 } else { a }, hidden)
     });
     let alpha = if hidden { 0.0 } else { alpha };
     // Buttons: one node each (despawned and rebuilt when the layout's count changes).
-    if ds.imgs.len() != buttons.len() {
+    // (A new map despawns them with everything else: without the second test they stayed gone until something changed
+    // the count - straight into the training map, no buttons until the menu was opened by feel.)
+    if ds.imgs.len() != buttons.len() || ds.imgs.iter().any(|i| !btn_nodes.contains(i.2)) {
         for (_, _, e) in ds.imgs.drain(..) {
-            commands.entity(e).despawn();
+            if btn_nodes.contains(e) {
+                commands.entity(e).despawn();
+            }
         }
         for _ in 0..buttons.len() {
             let e = commands
@@ -841,5 +1106,31 @@ fn place_centred<F: bevy::ecs::query::QueryFilter>(nodes: &mut Query<(Entity, &m
             nd.top = t;
         }
         v.set_if_neq(Visibility::Inherited);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_round_trips() {
+        let c = vec![(Btn::Fire, Custom { at: Vec2::new(0.25, 0.5), size: 1.2 }), (Btn::LeanL, Custom { at: Vec2::new(0.1, 0.9), size: 0.8 })];
+        let back = parse_layout(&layout_text(&c));
+        assert_eq!(back.len(), 2);
+        for x in &c {
+            assert!(back.contains(x), "{x:?}");
+        }
+        // Rubbish and out-of-range values don't get through.
+        let odd = parse_layout("Fire=1\nNope=0,0,1\nJump=5,-1,99\nUse=NaN,0,1");
+        assert_eq!(odd, vec![(Btn::Jump, Custom { at: Vec2::new(1.0, 0.0), size: SIZE_MAX })]);
+    }
+
+    #[test]
+    fn moved_buttons_stay_on_the_screen() {
+        let c = vec![(Btn::Jump, Custom { at: Vec2::new(1.0, 1.0), size: 2.0 })];
+        let v = layout(1600.0, 720.0, false, &c);
+        let j = v.iter().find(|p| p.btn == Btn::Jump).unwrap();
+        assert!(j.at.x + j.r <= 1600.01 && j.at.y + j.r <= 720.01);
     }
 }

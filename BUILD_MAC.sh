@@ -8,6 +8,7 @@ set -e
 cd "$(dirname "$0")"
 VERSION="${1:-$(git describe --tags --always 2>/dev/null || echo dev)}"
 VERSION="${VERSION#v}"
+export DXR_VERSION="${DXR_VERSION:-$VERSION}"
 TOOLCHAIN=()
 [ -n "$RUST_TOOLCHAIN" ] && TOOLCHAIN=("+$RUST_TOOLCHAIN")
 

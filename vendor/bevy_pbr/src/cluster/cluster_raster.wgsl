@@ -393,11 +393,13 @@ fn cull_spot_light(
     );
     let world_light_direction_rev = vec3(
         world_light_direction_rev_xz.x,
-        world_light_direction_rev_y_sign * sqrt(
+        // DX RUST: rounding takes this a hair below 0 for a level light; sqrt(< 0) is NaN and culled it.
+        world_light_direction_rev_y_sign * sqrt(max(
+            0.0,
             1.0 -
                 world_light_direction_rev_xz.x * world_light_direction_rev_xz.x -
                 world_light_direction_rev_xz.y * world_light_direction_rev_xz.y
-        ),
+        )),
         world_light_direction_rev_xz.y
     );
     let world_light_direction = -world_light_direction_rev;
@@ -412,7 +414,9 @@ fn cull_spot_light(
     let spot_light_dist_sq = dot(spot_light_offset, spot_light_offset);
     let v1_len = dot(spot_light_offset, view_light_direction);
 
-    let distance_closest_point = angle_cos * sqrt(spot_light_dist_sq - v1_len * v1_len) -
+    // DX RUST: a cluster centred on the light's axis (the flashlight, down the middle of the view) rounds to a
+    // hair below 0: NaN, and some drivers then take the cull as true - a black tile in the beam (issue #78).
+    let distance_closest_point = angle_cos * sqrt(max(0.0, spot_light_dist_sq - v1_len * v1_len)) -
         v1_len * angle_sin;
     let angle_cull = distance_closest_point > cluster_aabb_sphere_radius;
 

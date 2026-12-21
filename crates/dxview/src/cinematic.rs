@@ -49,6 +49,8 @@ struct ITrigger {
 
 struct Rider {
     /// Reached a bEndOfPath point (InterpolationPoint.InterpolateEnd): stopped where it is (Vehicles are destroyed).
+    /// Interpolating destroys Vehicles at the path's end.
+    vehicle: bool,
     done: bool,
     actor: usize,
     pts: Vec<crate::interp::Point>,
@@ -111,6 +113,22 @@ static INTRO_WAIT: AtomicBool = AtomicBool::new(false);
 /// input off, AI blind to him.
 pub fn active() -> bool {
     ACTIVE.load(Ordering::Relaxed) || TRANSIT_ON.load(Ordering::Relaxed)
+}
+
+/// Vehicles on their way out along a path that ends them: a game saved now has them gone on load (the ride itself
+/// isn't saved, and one restored where it was hung in the air for good).
+pub fn leaving_vehicles() -> Vec<usize> {
+    RIDERS.lock().map(|r| r.iter().filter(|r| r.vehicle && !r.done && r.pts.iter().any(|p| p.end_of_path)).map(|r| r.actor).collect()).unwrap_or_default()
+}
+
+/// The cut scene running can be skipped (the intro).
+pub fn skippable() -> bool {
+    active() && STATE.lock().ok().is_some_and(|s| s.as_ref().is_some_and(|c| c.intro))
+}
+
+/// The intro is over and holds on "Press Enter to continue".
+pub fn intro_waiting() -> bool {
+    INTRO_WAIT.load(Ordering::Relaxed)
 }
 
 /// The cut scene's FOVAngle while one runs.
@@ -574,6 +592,8 @@ fn continue_prompt(pad: bool) -> String {
             n(crate::gamepad::PadBtn::Start),
             n(crate::gamepad::PadBtn::RT)
         )
+    } else if crate::touch::enabled() {
+        "Tap to continue".to_string()
     } else {
         "Press Enter or Fire to continue".to_string()
     }
@@ -671,7 +691,8 @@ pub fn cinematic_system(
                 let by_event = evs.iter().any(|e| e.eq_ignore_ascii_case(&t.tag));
                 let inside = DVec3::new(pl.x - t.loc.x, pl.y - t.loc.y, 0.0).length() < t.radius + pr
                     && (pl.z - t.loc.z).abs() < t.height + phh;
-                let by_touch = t.touch && !active() && inside && !t.inside;
+                // (A save made standing in it: he was in already.)
+                let by_touch = t.touch && !active() && inside && !t.inside && !crate::save::restoring();
                 t.inside = inside;
                 if by_event || by_touch {
                     fire.push(t.event.clone());
@@ -691,13 +712,17 @@ pub fn cinematic_system(
                     Some(Value::Name(n)) => n.clone(),
                     _ => continue,
                 };
+                let vehicle = matches!(a.class.as_str(), "AttackHelicopter" | "BlackHelicopter" | "MiniSub" | "NYPoliceBoat" | "Van");
+                if vehicle && crate::scriptworld::is_hidden(ai) {
+                    continue; // (Flown off: gone.)
+                }
                 let pts = crate::interp::path(lvl, &path);
                 if let Some(first) = crate::interp::at_position(&pts, 1) {
                     println!("cinematic: {} rides {path}", a.name);
                     let it = crate::interp::Interp::start(&pts, first);
                     if let Ok(mut r) = RIDERS.lock() {
                         r.retain(|x| x.actor != ai);
-                        r.push(Rider { done: false, actor: ai, pts, it });
+                        r.push(Rider { done: false, vehicle, actor: ai, pts, it });
                     }
                 }
             }
@@ -717,10 +742,7 @@ pub fn cinematic_system(
                     // back to Position 0 otherwise, and the helicopter took off again and again). Vehicles.
                     // Interpolating destroys the vehicle there; anything else drops (PHYS_Falling).
                     let end = ended.iter().any(|&i| r.pts.get(i).is_some_and(|p| p.end_of_path));
-                    let vehicle = matches!(
-                        level.0.actors[r.actor].class.as_str(),
-                        "AttackHelicopter" | "BlackHelicopter" | "MiniSub" | "NYPoliceBoat" | "Van"
-                    );
+                    let vehicle = r.vehicle;
                     for (mut d, mut tf, mr, mut vis) in q.iter_mut() {
                         if owners.get(mr.0) != Some(&r.actor) {
                             continue;
@@ -729,6 +751,8 @@ pub fn cinematic_system(
                             r.done = true;
                             if vehicle {
                                 vis.set_if_neq(Visibility::Hidden);
+                                // Gone in the level's save too (GitHub #81: after a load it hung in the sky).
+                                crate::scriptworld::mark_hidden(r.actor, true);
                                 crate::sound::own_ambient(r.actor);
                             } else {
                                 d.body.physics = imsim_core::body::BodyPhysics::Falling;
@@ -880,7 +904,8 @@ pub fn cinematic_system(
                 let eye = player.eye_height;
                 c.loc = player.body.location + DVec3::Z * eye;
                 c.rot = rot;
-                c.fov = crate::weapons::base_fov() as f64;
+                // (In 16:9 terms, as the points' own FOVs: fov_system widens them for the window.)
+                c.fov = crate::weapons::unwiden_fov(crate::weapons::base_fov()) as f64;
                 c.tnm = Some((player.body.location, eye, rot));
             }
             c.points = points;

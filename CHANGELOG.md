@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Updates in the game and the launcher**: *Settings > Updates* (and the launcher's *Check for Updates* row) looks on
+  GitHub for a newer build, downloads it, checks it, puts it in and restarts. *Update Channel* picks the releases or the
+  nightly builds (made from every change). Saves, settings, key bindings and mods stay as they are; saves are also
+  copied to `SaveBackup` first, and an update that fails puts the old files back. A new release is offered once at the
+  main menu (*Check On Start*). On Android it opens the APK's download.
+- **Touch controls**
+  - They show up at once on every map (they were lost on a map change until a hidden button was touched).
+  - Fire buttons on both sides; drag from the right one to aim while shooting. *Settings > Touch Controls > Fire*
+    chooses left, right, both, or tapping the view as before.
+  - *Edit Layout...* moves and resizes every button.
+  - *Back* on keypads and every other screen; *Skip* in the intro; the touch stick swims.
+  - Saving works while someone talks on the infolink (the infolink plays again on load).
+- **Conversations**: replies can't be picked for a moment after they appear (longer if you were skipping), so skipping
+  fast no longer picks an answer. A "Skip" hint shows at the start of a conversation. A controller's A / X no longer
+  skips twice. (#80)
+- **Menus**: a half-scrolled last row no longer runs out of the bottom of a list, and labels and values too long for
+  their box are set smaller or cut short instead of running over the art. (#79)
+- **Intro**: Bob Page and Walton Simons stand as the map places them in cut scenes, so the camera goes into Page's eye.
+- **Ultrawide**: the first start picks a field of view for the screen's shape (90 on 21:9, 115 on 32:9), and cut
+  scenes, scopes and the weapon follow it.
+- **Flashlight**: no black rectangle in the middle of the beam. (#78)
+- **Liberty Island's helicopter** no longer comes back in the sky after loading a save made during or after its flight.
+  (#81)
+- **LAMs and other items with no ammo name** are picked up by their own name. (#82)
+- **Wooden crates** get darker as they're damaged, not lighter.
+- **Mirrored and stretched doors** (brushes the map scales or flips) stand where they should: The Nameless Mod's
+  elevator doors, and glass and doors in ten of the original's maps.
 - **GEP gun gibs**: blowing a guard apart throws far less blood. The burst is half the size and slower, gibs trail
   fewer drops, at most 400 drops fly at once, drops at the eye are left out, the drops are a lighter red (they read
   black at night), and the body's old blood pool is dropped when it's gibbed.

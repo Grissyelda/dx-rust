@@ -2881,7 +2881,7 @@ dependencies = [
 
 [[package]]
 name = "dxandroid"
-version = "0.15.0"
+version = "0.15.1"
 dependencies = [
  "bevy",
  "dxview",
@@ -2897,6 +2897,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dxupdate"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "dxview"
 version = "0.1.0"
 dependencies = [
@@ -2906,6 +2914,7 @@ dependencies = [
  "bincode",
  "cpal 0.15.3",
  "dx-level",
+ "dxupdate",
  "gilrs",
  "glam",
  "half",

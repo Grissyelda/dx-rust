@@ -378,6 +378,23 @@ impl Canvas {
         }
     }
 
+    /// Ours: what's drawn at (sx, sy) copied over (dx, dy), alpha and all: a piece of a screen's art put where the
+    /// art has none (a value well for a row we added).
+    pub fn copy(&mut self, sx: i32, sy: i32, w: i32, h: i32, dx: i32, dy: i32) {
+        if sx < 0 || sy < 0 || dx < 0 || dy < 0 || w <= 0 || h <= 0 || sx.max(dx) + w > self.w || sy.max(dy) + h > self.h {
+            return;
+        }
+        let s = self.s as usize;
+        let stride = self.w as usize * s;
+        let (n, rows) = (w as usize * s, h as usize * s);
+        let (from, to) = (sy as usize * s * stride + sx as usize * s, dy as usize * s * stride + dx as usize * s);
+        for r in 0..rows {
+            // (Last row first when it moves down, so overlapping pieces copy right.)
+            let r = if to > from { rows - 1 - r } else { r } * stride;
+            self.px.copy_within(from + r..from + r + n, to + r);
+        }
+    }
+
     /// Ours: darkens what's behind a box (premultiplied black "over" at `a`): DSTY_Modulated black windows.
     pub fn shade(&mut self, x: i32, y: i32, w: i32, h: i32, a: f32) {
         let (x0, y0, x1, y1) = self.clip;

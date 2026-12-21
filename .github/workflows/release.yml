@@ -29,6 +29,8 @@ on:
 
 env:
   CARGO_TERM_COLOR: never
+  # What the build says it is (Settings > Updates compares it with the newest release).
+  DXR_VERSION: ${{ inputs.version }}
 
 jobs:
   macos:

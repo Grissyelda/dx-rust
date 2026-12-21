@@ -582,7 +582,7 @@ fn weapon_info(
         rows.push(Row::Line);
     }
     let ammo_item =
-        |a: &str, assets: &mut RuntimeAssets| str_p(&assets.classes.defaults(a), "ItemName");
+        |a: &str, assets: &mut RuntimeAssets| crate::pickups::display_name(&mut assets.classes, a);
     if ammo_name != "AmmoNone" && !h2h && reload != 0 {
         rows.push(Row::Item(
             "Ammo loaded:".into(),
@@ -771,7 +771,7 @@ fn weapon_info(
         rows.push(Row::Line);
         rows.push(Row::Text(format!(
             "{}\n{}",
-            str_p(&ad, "ItemName"),
+            crate::pickups::display_name(&mut assets.classes, &current),
             str_p(&ad, "Description")
         )));
     }
@@ -3048,7 +3048,7 @@ fn load_ammo(
     if let Some(h) = weapons.held.as_mut().filter(|h| h.stats.class == class) {
         h.stats.ammo_class = Some(n.clone());
     }
-    let an = str_p(&assets.classes.defaults(&n), "ItemName");
+    let an = crate::pickups::display_name(&mut assets.classes, &n);
     st.set_status(format!("{an} loaded"));
 }
 

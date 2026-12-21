@@ -323,6 +323,24 @@ pub struct Play {
     pub forced: bool,
     /// Wait::Decode: how long this line has waited for its recording.
     decode_held: f32,
+    /// Ours (GitHub #80): seconds since the player last skipped a line, and how long the choices still ignore a
+    /// press, so mashing through the lines can't pick an answer.
+    since_skip: f32,
+    pub choice_lock: f32,
+    /// Seconds this conversation has been on screen (the "Skip" hint shows over its first lines).
+    pub shown_t: f32,
+}
+
+/// The choices take no press for this long after coming up while the player is skipping lines, and for the short
+/// time otherwise (GitHub #80).
+const CHOICE_LOCK_SKIPPING: f32 = 1.5;
+const CHOICE_LOCK: f32 = 0.35;
+/// A skip this recent counts as "still skipping".
+const SKIP_RECENT: f32 = 1.5;
+
+/// How long the choices that just came up ignore presses, given when a line was last skipped.
+fn choice_lock_for(since_skip: f32) -> f32 {
+    if since_skip < SKIP_RECENT { CHOICE_LOCK_SKIPPING } else { CHOICE_LOCK }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -458,6 +476,11 @@ pub fn conversing(blocker: usize) -> Option<Option<DVec3>> {
     if !involved {
         return None;
     }
+    // In a cut scene (forced play) nobody is turned: they stand as the map placed them, and the cameras are set to
+    // that (the intro's push into Bob Page's eye missed it by the 11 degrees he used to turn).
+    if p.forced {
+        return Some(None);
+    }
     // Speakers face whoever they talk to; everyone else in it watches the player.
     let look = if p.speaker == Some(me) {
         p.speaking_to.and_then(|w| s.actors.get(&w)).map(|a| a.pos)
@@ -487,6 +510,9 @@ pub fn look_targets(out: &mut Vec<(usize, DVec3)>) {
     let g = lock();
     let Some(s) = g.as_ref() else { return };
     let Some(p) = s.play.as_ref() else { return };
+    if p.forced {
+        return; // (Cut scenes are shot for the pose alone.)
+    }
     let eye = |w: Who| s.actors.get(&w).map(|a| a.pos + DVec3::Z * a.eye);
     let speaker = p.speaker;
     for (w, a) in &s.actors {
@@ -656,6 +682,10 @@ pub struct ConSave {
     /// DataVaultImage.firstNote chains, by image class.
     #[serde(default)]
     pub image_notes: std::collections::HashMap<String, Vec<ImageNote>>,
+    /// Ours: the infolink playing when the game was saved and those waiting behind it (conversation names); they
+    /// start over on load.
+    #[serde(default)]
+    pub links: Vec<String>,
 }
 
 /// DataVaultImageNote: a note placed on a DataVault image (persona Images screen).
@@ -710,6 +740,14 @@ impl ConState {
             images: self.images.clone(),
             history: self.history.clone(),
             image_notes: self.image_notes.clone(),
+            links: self
+                .link
+                .iter()
+                .filter(|l| !matches!(l.phase, LinkPhase::End(_)))
+                .map(|l| l.start_con)
+                .chain(self.link_queue.iter().copied())
+                .map(|i| self.db.cons[i].name.clone())
+                .collect(),
         }
     }
     /// Put the logs back and drop anything the fresh level started (its opening infolink, barks): the saved
@@ -730,6 +768,19 @@ impl ConState {
         self.gives.clear();
         self.finished_triggers.clear();
         self.queued_text.clear();
+        // Saved in the middle of an infolink: it plays again from its start.
+        let mut cons: Vec<usize> = Vec::new();
+        for n in &s.links {
+            let ci = self.owners.get("jcdenton").and_then(|l| l.iter().copied().find(|&i| self.db.cons[i].name.eq_ignore_ascii_case(n)));
+            if let Some(ci) = ci.filter(|c| !cons.contains(c)) {
+                cons.push(ci);
+            }
+        }
+        if !cons.is_empty() {
+            let first = cons.remove(0);
+            self.link_queue = cons;
+            self.begin_link(first, None);
+        }
     }
 }
 
@@ -1082,6 +1133,11 @@ pub fn add_vault_note(text: &str) {
     let m = st.strings.get("NoteAdded").cloned().unwrap_or_else(|| "Note added".into());
     st.messages.push(m);
     crate::sound::play_player("DeusExSounds.UserInterface.LogNoteAdded", 1.0, 0.0);
+}
+
+/// Seconds the third-person conversation has been up while its lines can be skipped (the "Skip" hint, prompts.rs).
+pub fn skippable_for() -> Option<f32> {
+    lock().as_ref().and_then(|s| s.play.as_ref()).filter(|p| !p.first_person && !p.forced && p.choices.is_empty() && !p.text.is_empty()).map(|p| p.shown_t)
 }
 
 pub fn choosing() -> bool {
@@ -1666,6 +1722,9 @@ impl ConState {
             no_played_flag: false,
             forced: std::mem::take(&mut self.force_next),
             decode_held: 0.0,
+            since_skip: 100.0,
+            choice_lock: 0.0,
+            shown_t: 0.0,
         });
         true
     }
@@ -2156,6 +2215,7 @@ impl ConState {
                     p.ev = next;
                 } else {
                     p.choices = shown;
+                    p.choice_lock = choice_lock_for(p.since_skip);
                     p.focus = 0;
                     p.hover_was = None;
                     p.wait = Wait::Input;
@@ -3257,8 +3317,12 @@ pub fn consys_system(
             st.finish_play(fl, false);
         }
         if let Some(p) = st.play.as_mut() {
-            p.started += 0.0;
+            p.shown_t += dt;
+            p.since_skip += dt;
             let interactive = !p.first_person && !p.restrict;
+            if !p.first_person && p.choices.is_empty() && (input.advance || input.click) {
+                p.since_skip = 0.0;
+            }
             match p.wait {
                 Wait::Speech(t) => {
                     let t = t - dt;
@@ -3308,9 +3372,11 @@ pub fn consys_system(
                                 p.focus = (p.focus as i32 + steps).clamp(0, n as i32 - 1) as usize;
                             }
                         }
+                        p.choice_lock = (p.choice_lock - dt).max(0.0);
                         // A click picks the choice under the pointer (anywhere else does nothing); Enter picks the
-                        // highlighted one.
-                        if let Some(k) = input.pick.filter(|&k| k < n) {
+                        // highlighted one. Nothing is picked while the choices are locked (just come up).
+                        if p.choice_lock > 0.0 {
+                        } else if let Some(k) = input.pick.filter(|&k| k < n) {
                             p.focus = k;
                             st.choose(fl, k);
                         } else if let Some(k) = hover.filter(|_| input.click) {

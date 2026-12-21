@@ -69,7 +69,7 @@ pub fn start() {
     let _ = writeln!(
         file,
         "DX RUST {} ({} {}) started {} UTC, args {:?}",
-        env!("CARGO_PKG_VERSION"),
+        dxupdate::build_name(),
         std::env::consts::OS,
         std::env::consts::ARCH,
         stamp(now()),

@@ -10,6 +10,9 @@ use crate::uicanvas::{Canvas, HAlign, VAlign};
 use bevy::prelude::*;
 use std::sync::atomic::Ordering;
 
+/// How long a conversation shows what skips a line.
+const SKIP_HINT_SECS: f32 = 6.0;
+
 #[derive(Component)]
 pub struct HintNode;
 #[derive(Component)]
@@ -124,11 +127,20 @@ pub fn prompts_system(
     // ---- the hint bar
     // A keypad used in the world (Diegetic Screens) has no window to carry "Tab: code from notes": it's here.
     let notes = crate::diegetic::keypad_active() && crate::menus::keypad_noted();
+    let skip_t = (setting!("PadHints") > 0.5).then(crate::consys::skippable_for).flatten();
+    let mut text_hint = notes && !pad;
     let items: Vec<(PadBtn, &str)> = if notes && pad {
         vec![(PadBtn::North, "Code from notes"), (PadBtn::East, "Back")]
     } else if notes {
         // Keyboard: text only (Tab has no glyph).
         vec![(PadBtn::Touch, "Tab: code from notes")]
+    } else if let Some(t) = skip_t {
+        // Over the first lines of a conversation: what skips a line.
+        text_hint = !pad;
+        vec![(PadBtn::South, if pad { "Skip" } else if crate::touch::enabled() { "Tap to skip" } else { "Space / Click: skip" })]
+            .into_iter()
+            .filter(|_| t < SKIP_HINT_SECS)
+            .collect()
     } else if !pad || !ui || setting!("PadHints") < 0.5 {
         Vec::new()
     } else if crate::consys::third_person() {
@@ -151,10 +163,12 @@ pub fn prompts_system(
         present::<HintNode, _>(&mut commands, &mut images, &mut layers, &mut hint, hint_img, None, (1, 1), s, Vec2::ZERO, k);
         *hint_key = 0;
     } else {
-        let text_only = notes && !pad;
+        let text_only = text_hint;
         let w = if text_only { font.width(items[0].1) + 14 } else { bar_width(&items, &font) };
         let h = 19;
-        let pos = Vec2::new((win.width() - w as f32 * k) / 2.0, win.height() - (h as f32 + 6.0) * k);
+        // (In the bottom right corner over a conversation, clear of the speech.)
+        let x = if skip_t.is_some() { win.width() - (w as f32 + 8.0) * k } else { (win.width() - w as f32 * k) / 2.0 };
+        let pos = Vec2::new(x, win.height() - (h as f32 + 6.0) * k);
         let key = hash(&format!("{items:?}{kind:?}{s}{w}{}{text_only}", win.width()));
         if key != *hint_key || hint.is_empty() {
             *hint_key = key;

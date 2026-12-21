@@ -792,6 +792,9 @@ enum MsgPurpose {
     AchReset,
     /// Ours: the Mods screen's Restart.
     ModRestart,
+    /// Ours (updates.rs): "Update now?", and the box while it looks or downloads (Cancel stops it).
+    Update,
+    Updating,
 }
 
 /// Open the controller layout picture (paddiagram).
@@ -1129,7 +1132,7 @@ const DISPLAY_ADVANCED: [&str; 8] = [
 
 /// Ours, Android only (touch::enabled): Settings > Touch Controls, the touch and gyro options on one screen.
 const TOUCH_SCREEN: [&str; 9] = [
-    "TouchLookSpeed", "TouchLookVertical", "TouchInvertY", "TouchTapFire", "TouchSize", "TouchOpacity", "TouchVibrate",
+    "TouchLookSpeed", "TouchLookVertical", "TouchInvertY", "TouchFire", "TouchSize", "TouchOpacity", "TouchVibrate",
     "GyroAim", "GyroSensitivity",
 ];
 
@@ -1151,6 +1154,10 @@ fn enhancement_picks(keys: &[&str]) -> Vec<Choice> {
 
 /// The Display screen's Advanced button (action 23 in its bar).
 const ACT_DISPLAY_ADVANCED: u8 = 23;
+/// "Check Now" on the Updates screen.
+const CHECK_UPDATES: &str = "CheckUpdates";
+/// "Edit Layout..." on the Touch Controls screen: closes the menus and starts the on-screen editor (touch.rs).
+const TOUCH_LAYOUT: &str = "TouchLayoutEditor";
 
 fn tag(mut c: Choice, group: &str) -> Choice {
     c.label = format!("{group}: {}", label(&c.label));
@@ -1410,7 +1417,7 @@ impl Enhance {
             let mut c = debug_mode_choice();
             c.key = "FOV".into();
             c.label = "Field of View".into();
-            c.help = "How wide you see, in degrees across the screen (the original's DefaultFOV; 75 as it shipped, made for 4:3). Wider suits widescreen and ultrawide monitors. The weapon in your hands keeps its own view, so it never stretches or shows its cut-off ends; scopes and binoculars zoom as before.".into();
+            c.help = "How wide you see, in degrees across the screen (the original's DefaultFOV; 75 as it shipped, made for 4:3). Ultrawide screens start wider, so they see as much up and down as 16:9. The weapon in your hands keeps its own view, so it never stretches or shows its cut-off ends; scopes and binoculars zoom as before.".into();
             let vals: Vec<i32> = (60..=130).step_by(5).collect();
             c.kind = ChoiceKind::Slider {
                 ticks: vals.len() as i32,
@@ -1550,7 +1557,7 @@ impl Enhance {
             ("TouchLookSpeed", "Touch Look Speed", "How far the view turns for a drag on the right half of the screen.", vec!["1", "2", "3", "4", "5 (Normal)", "6", "7", "8", "9", "10"]),
             ("TouchLookVertical", "Up / Down Look Speed", "How fast the view tilts up and down, against the turn left and right.", vec!["50%", "75%", "100%", "125%", "150%"]),
             ("TouchInvertY", "Invert Touch Look", "Dragging up looks down (touch only; the mouse has its own switch).", vec!["Off", "On"]),
-            ("TouchTapFire", "Tap / Hold To Fire", "A quick tap on the look side fires once, holding a finger still fires; off, only the look drag.", vec!["Off", "On"]),
+            ("TouchFire", "Fire With", "Fire buttons for either thumb (dragging from the right one aims while it fires), or tapping / holding still on the look side.", vec!["Both Buttons", "Left Button", "Right Button", "Tap Screen", "Buttons + Tap"]),
             ("TouchSize", "Touch Button Size", "The size of the on-screen buttons.", vec!["Small", "Normal", "Large"]),
             ("TouchOpacity", "Touch Button Opacity", "How solid the on-screen buttons and the move stick are drawn.", vec!["25%", "50%", "70%", "90%"]),
             ("TouchVibrate", "Vibrate On Button Press", "A short buzz when a finger lands on an on-screen button.", vec!["Off", "On"]),
@@ -1938,8 +1945,8 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
                     MenuBtn { label: "Enhancements".into(), y, action: 1, invoke: "MenuScreenEnhancements".into(), key: String::new(), enabled: true },
                 );
                 // Ours: Mods (the mod manager; not on Classic-only phones, which play without mods) and, on Android,
-                // Touch Controls. The art has no wells for them: the Enhancements well is drawn again (as the main
-                // menu's Achievements) and Previous Menu moves down a row for each.
+                // Touch Controls. The art has no wells for them: one is drawn again (as the main menu's Achievements)
+                // and Previous Menu moves down a row for each.
                 let mut extra: Vec<(&str, &str)> = Vec::new();
                 if crate::touch::enabled() {
                     extra.push(("Touch Controls", "MenuScreenTouch"));
@@ -1947,9 +1954,14 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
                 if !crate::platform::classic_only() {
                     extra.push(("Mods", "MenuScreenMods"));
                 }
+                extra.push(("Updates", "MenuScreenUpdates"));
+                // (The slot Enhancements sits in has no button well in the art either: it's left out, and the well two
+                // rows up - the last one's corner differs - is drawn again for each of ours.)
+                f.cuts.push((y - 9, 36));
+                f.dups.push((y - 81, 36));
                 for (n, (label, invoke)) in extra.into_iter().enumerate() {
                     let row = y + 36 * (n as i32 + 1);
-                    f.dups.push((y - 9, 36));
+                    f.dups.push((y - 81, 36));
                     f.ch += 36;
                     let at = at + 1 + n;
                     buttons.insert(
@@ -2175,6 +2187,35 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
             f.class = class.to_string();
             f.title = "Touch Controls".into();
             let choices = enhancement_picks(&TOUCH_SCREEN);
+            let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
+            f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Edit Layout...".into(), TOUCH_LAYOUT.into()));
+            let slots = art_rows(&f);
+            cut_empty_rows(&mut f, choices.len(), slots);
+            Body::Choices { choices }
+        }
+        "MenuScreenUpdates" => {
+            // Ours, on the Display screen's frame: which builds, looking at the start, Check Now.
+            f = frame(assets, "MenuScreenDisplay");
+            f.class = class.to_string();
+            f.title = format!("Updates ({})", dxupdate::build_name());
+            let choices = [
+                ("UpdateChannel", "Update Channel", "Releases: tested versions. Nightly: built from every change as it's made - the newest fixes, with less testing.", ["Releases", "Nightly"]),
+                ("UpdateCheck", "Check On Start", "Ask GitHub for a newer build when the main menu opens. Nothing is installed without asking.", ["Disabled", "Enabled"]),
+            ]
+            .into_iter()
+            .map(|(key, label, help, values)| {
+                let mut c = debug_mode_choice();
+                c.key = key.into();
+                c.label = label.into();
+                c.help = help.into();
+                c.kind = ChoiceKind::Enum(values.iter().map(|v| v.to_string()).collect());
+                c.value = crate::settings::get(key);
+                c.saved = c.value;
+                c
+            })
+            .collect::<Vec<_>>();
+            let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
+            f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Check Now".into(), CHECK_UPDATES.into()));
             let slots = art_rows(&f);
             cut_empty_rows(&mut f, choices.len(), slots);
             Body::Choices { choices }
@@ -2314,8 +2355,39 @@ fn main_menu_achievements(f: &mut Frame, buttons: &mut Vec<MenuBtn>) {
 /// Leave the art's unused choice wells out: rows are 36 apart from y 27, so the band from just above row `used`
 /// to just above row `slots` goes, and the help line and buttons move up with the window's bottom.
 fn cut_empty_rows(f: &mut Frame, used: usize, slots: usize) {
-    let rows: Vec<usize> = (used..slots).collect();
+    let spare = slots.saturating_sub(used);
+    // The Display art's first rows have no value wells: they're the first to go.
+    let top = if display_art(f) { spare.min(DISPLAY_BARE_ROWS) } else { 0 };
+    let rows: Vec<usize> = (0..top).chain(used + top..slots).collect();
     cut_rows(f, &rows);
+}
+
+/// The Display screen's art (its own screen and the many of ours that borrow it): value wells 98 wide at x 277, but
+/// none in the first three rows (the original has buttons alone there).
+fn display_art(f: &Frame) -> bool {
+    f.textures.first().is_some_and(|t| crate::util::contains_ci(t, "MenuDisplayBackground"))
+}
+const DISPLAY_BARE_ROWS: usize = 3;
+const DISPLAY_INFO_W: i32 = 98;
+
+/// Pieces of art moved to where our rows need them (before anything is drawn over it).
+fn patch_art(u: &mut Ui<W>, f: &Frame, body: &Body, cx: i32, cy: i32) {
+    if let (true, Body::Choices { choices }) = (display_art(f), body) {
+        let gone = f.cuts.iter().filter(|c| c.0 < 21 + DISPLAY_BARE_ROWS as i32 * 36).count();
+        let first = DISPLAY_BARE_ROWS.saturating_sub(gone);
+        let y = |r: usize| cy + 25 + r as i32 * 36;
+        if first < choices.len() {
+            for (r, c) in choices.iter().enumerate().take(first) {
+                if !matches!(c.kind, ChoiceKind::Action { .. }) {
+                    u.c.copy(cx + 275, y(first), 103, 24, cx + 275, y(r));
+                }
+            }
+        }
+    }
+    // The Customize Keys art's line between its two columns, on our screens whose columns lie elsewhere.
+    if f.class != "MenuScreenCustomizeKeys" && f.textures.first().is_some_and(|t| crate::util::contains_ci(t, "CustomizeKeysBackground")) {
+        u.c.copy(cx + 162, cy + 23, 8, 270, cx + 172, cy + 23);
+    }
 }
 
 /// How many choice rows the screen's art has wells for (rows 36 apart from y 27, above the help line).
@@ -3024,6 +3096,7 @@ fn draw_win(u: &mut Ui<W>, win: &mut Win, fonts: &Fonts, help_text: &str, waitin
         }
     }
     u.c.set_clip(None);
+    patch_art(u, &f, &win.body, cx, cy);
     draw_body(u, win, fonts, cx, cy, waiting_keys);
     // Action buttons.
     if f.bar {
@@ -3031,8 +3104,15 @@ fn draw_win(u: &mut Ui<W>, win: &mut Win, fonts: &Fonts, help_text: &str, waitin
         let rgap = if f.right_edge { 2 } else { 0 };
         let (bx, by, bw) = (cx + gap, cy + f.ch, f.cw - 1 - rgap);
         let (mut left, mut right) = (0, bw);
+        // More buttons than the bar has room for (Restore Defaults, one of ours, OK, Cancel): the short ones on the
+        // right give up their extra width.
+        let total: i32 = f.actions.iter().map(|a| action_width(fonts, &a.2) + 2).sum();
+        let tight = total > bw;
         for (i, (align, action, lbl, key)) in f.actions.iter().enumerate() {
-            let w = action_width(fonts, lbl);
+            let mut w = action_width(fonts, lbl);
+            if tight && *align == 2 {
+                w = w.min(8 + fonts.title.width(lbl) + 14);
+            }
             let x = if *align == 2 {
                 right -= w;
                 let x = right;
@@ -3182,23 +3262,27 @@ fn draw_menu_buttons(u: &mut Ui<W>, buttons: &[MenuBtn], x: i32, w: i32, fonts: 
 /// MenuUIScreenWindow: choice rows (enum value boxes, sliders), the colours example, an open drop-down, the
 /// brightness bars.
 fn draw_choices(u: &mut Ui<W>, choices: &[Choice], f: &Frame, open_drop: &mut Option<(u8, i32)>, cx: i32, cy: i32) {
+    // (x, width) of a row's value box: the art's well on the Display art, and never past the window's edge.
+    let display = display_art(f);
+    let boxed = |c: &Choice| if display { (270, DISPLAY_INFO_W) } else { (c.info_x, c.info_w.min(f.cw - 7 - c.info_x - 8)) };
     for (i, c) in choices.iter().enumerate() {
         let y = cy + 27 + i as i32 * 36 - c.voff;
+        let (info_x, info_w) = boxed(c);
         action_button(u, W::ChoiceBtn(i as u8), cx + 7, y + c.voff, 243, &c.label, true);
         match &c.kind {
             ChoiceKind::Enum(_) => {
-                info_button(u, cx + 7 + c.info_x, y, c.info_w, &c.value_text(), m_btn(0));
+                crate::menuui::info_button_room(u, cx + 7 + info_x, y, info_w, if c.dropdown { 17 } else { 0 }, &c.value_text(), m_btn(0));
                 if c.dropdown {
                     let st = if open_drop.map(|d| d.0) == Some(i as u8) { "Pressed" } else { "Normal" };
-                    u.draw(&format!("MenuVScrollDownButton_{st}"), cx + 7 + c.info_x + c.info_w - 17, y + 2, 15, 15, Style::Masked, m_col(3));
+                    u.draw(&format!("MenuVScrollDownButton_{st}"), cx + 7 + info_x + info_w - 17, y + 2, 15, 15, Style::Masked, m_col(3));
                 }
-                u.hit(W::ChoiceVal(i as u8), (cx + 7 + c.info_x, y, c.info_w, 19), true);
+                u.hit(W::ChoiceVal(i as u8), (cx + 7 + info_x, y, info_w, 19), true);
             }
             // Ours: a slider with no room for its bar on this frame (Field of View on the Display screen) is a
             // value box that steps through its ticks on click, like an enum.
             ChoiceKind::Slider { .. } if 7 + c.control_x + 177 > f.cw => {
-                info_button(u, cx + 7 + c.info_x, y, c.info_w, &c.value_text(), m_btn(0));
-                u.hit(W::ChoiceVal(i as u8), (cx + 7 + c.info_x, y, c.info_w, 19), true);
+                info_button(u, cx + 7 + info_x, y, info_w, &c.value_text(), m_btn(0));
+                u.hit(W::ChoiceVal(i as u8), (cx + 7 + info_x, y, info_w, 19), true);
             }
             ChoiceKind::Slider { .. } => {
                 let wide = c.key != "AdjustBrightness";
@@ -3215,20 +3299,21 @@ fn draw_choices(u: &mut Ui<W>, choices: &[Choice], f: &Frame, open_drop: &mut Op
     // An open drop-down: the list under (or, near the bottom, over) its value box.
     if let Some((di, mut scroll)) = *open_drop {
         if let Some(c) = choices.get(di as usize) {
+            let (info_x, info_w) = boxed(c);
             if let ChoiceKind::Enum(items) = &c.kind {
-                let (bx, by) = (cx + 7 + c.info_x, cy + 27 + di as i32 * 36 - c.voff);
+                let (bx, by) = (cx + 7 + info_x, cy + 27 + di as i32 * 36 - c.voff);
                 let rows: Vec<Vec<String>> = items.iter().map(|t| vec![t.clone()]).collect();
                 let h = (rows.len() as i32 * ROW_H).min(10 * ROW_H) + 2;
                 let bottom = cy + f.ch;
                 let ly = if by + 19 + h <= bottom { by + 19 } else { (by - h).max(cy) };
-                u.c.fill(bx, ly, c.info_w, h, Style::Normal, BLACK);
-                u.c.fill(bx, ly, c.info_w, 1, Style::Normal, m_col(3));
-                u.c.fill(bx, ly + h - 1, c.info_w, 1, Style::Normal, m_col(3));
+                u.c.fill(bx, ly, info_w, h, Style::Normal, BLACK);
+                u.c.fill(bx, ly, info_w, 1, Style::Normal, m_col(3));
+                u.c.fill(bx, ly + h - 1, info_w, 1, Style::Normal, m_col(3));
                 u.c.fill(bx, ly, 1, h, Style::Normal, m_col(3));
-                u.c.fill(bx + c.info_w - 1, ly, 1, h, Style::Normal, m_col(3));
+                u.c.fill(bx + info_w - 1, ly, 1, h, Style::Normal, m_col(3));
                 let sel = Some(c.value.max(0.0) as usize);
-                u.hit(W::Header(50), (bx, ly, c.info_w, h), true);
-                list(u, 50, (bx + 1, ly + 1, c.info_w - 2, h - 2), &[c.info_w - 2], &rows, sel, &mut scroll, false);
+                u.hit(W::Header(50), (bx, ly, info_w, h), true);
+                list(u, 50, (bx + 1, ly + 1, info_w - 2, h - 2), &[info_w - 2], &rows, sel, &mut scroll, false);
             }
         }
         *open_drop = Some((di, scroll));
@@ -3452,7 +3537,7 @@ fn draw_tnm_ach(u: &mut Ui<W>, tv: &mut TnmAchView, fonts: &Fonts, cx: i32, cy: 
                 1 => &r.1,
                 _ => &r.2,
             };
-            u.c.set_clip(Some((x.max(lx), ly.max(ry), (*w).min(lx + inner - x), lh)));
+            u.c.set_clip(Some((x.max(lx), ly.max(ry), (*w).min(lx + inner - x), ly + lh - ly.max(ry))));
             u.c.text(&fh, x + 2, ry, *w, rh, HAlign::Left, VAlign::Center, col, t);
             u.c.set_clip(Some((lx, ly, inner, lh)));
             x += w;
@@ -3674,6 +3759,7 @@ pub struct Menus {
     grabbed_before: bool,
     /// The DX.dx flyby.
     intro: Option<(Vec<crate::interp::Point>, crate::interp::Interp)>,
+    editing_layout: bool,
     intro_menu_shown: bool,
     waiting_key: Option<f32>,
     others_last: bool,
@@ -4170,6 +4256,9 @@ pub fn menu_system(
     quick_save_load(st, &binds, &ph, others || others_before, &mut hud, &mut assets);
     mp_tick(st, dt, &mut hud, &mut assets);
     mods_tick(st, &mut hud, &mut assets);
+    if let Some(s) = crate::updates::poll(dt) {
+        show_update(st, &mut hud, &mut assets, s);
+    }
     let was_open = OPEN.load(Ordering::Relaxed);
     // A live keypad (diegetic.rs) is worked with the crosshair in the running game: its window neither pauses the
     // game nor frees the pointer.
@@ -4343,6 +4432,13 @@ fn intro_flyby(
     hud: &mut ResMut<ClassicHud>,
     assets: &mut ResMut<RuntimeAssets>,
 ) {
+    // The touch layout editor from the title's menus: they come back when it's done.
+    if crate::touch::editing() {
+        st.editing_layout = true;
+    } else if st.intro.is_some() && std::mem::take(&mut st.editing_layout) && st.stack.is_empty() {
+        let w = open_window(hud, assets, "MenuMain");
+        st.push(w);
+    }
     let Some((pts, it)) = st.intro.as_mut() else {
         // A title map without the IntroCam path (The Nameless Mod's DX.dx moves its camera by its own script):
         // the main menu at once.
@@ -4372,7 +4468,7 @@ fn intro_flyby(
     player.body.velocity = glam::DVec3::ZERO;
     player.noclip = true;
     binds.capture = true;
-    if st.stack.is_empty() {
+    if st.stack.is_empty() && !crate::touch::editing() {
         let at_rest = it.target.is_some_and(|t| pts[t].rate == 0.0 || pts[t].next.is_some_and(|n| pts[n].rate == 0.0)) && it.alpha > 0.9;
         let clicked = binds.buttons.just_pressed(MouseButton::Left)
             || binds.keys.just_pressed(KeyCode::Escape)
@@ -4391,6 +4487,7 @@ fn intro_flyby(
             }
             // The last run crashed: offer to share its report (crashshare.rs).
             crate::crashshare::offer();
+            crate::updates::check_at_start();
         }
     }
 }
@@ -4436,7 +4533,7 @@ fn open_from_game(
     DEAD.store(ph.dead, Ordering::Relaxed);
     st.dead_t = if ph.dead { st.dead_t + dt } else { 0.0 };
     let dead_click = ph.dead && st.dead_t > 2.0 && binds.buttons.just_pressed(MouseButton::Left) && !crate::mphud::death_screen();
-    if st.stack.is_empty() && st.intro.is_none() && !others && (binds.keys.just_pressed(KeyCode::Escape) || dead_click) {
+    if st.stack.is_empty() && st.intro.is_none() && !others && !crate::touch::editing() && (binds.keys.just_pressed(KeyCode::Escape) || dead_click) {
         let w = open_window(hud, assets, "MenuMain");
         st.push(w);
     }
@@ -5776,7 +5873,7 @@ fn set_scroll(win: &mut Win, id: u8, v: i32) {
 }
 
 /// A message box answer (BoxOptionSelected in the window that opened it).
-fn box_answer(st: &mut Menus, top: usize, yes: bool, _hud: &mut ClassicHud, _assets: &mut RuntimeAssets, acts: &mut Vec<Act>) {
+fn box_answer(st: &mut Menus, top: usize, yes: bool, hud: &mut ClassicHud, assets: &mut RuntimeAssets, acts: &mut Vec<Act>) {
     let Body::Msg(m) = &st.stack[top].body else { return };
     let purpose = m.purpose;
     crate::sound::play_player("DeusExSounds.UserInterface.Menu_Press", 0.25, 0.0);
@@ -5860,6 +5957,12 @@ fn box_answer(st: &mut Menus, top: usize, yes: bool, _hud: &mut ClassicHud, _ass
             crate::online::disconnect();
             st.mp.online = false;
         }
+        MsgPurpose::Update => {
+            if let Some(s) = crate::updates::answer(yes) {
+                show_update(st, hud, assets, s);
+            }
+        }
+        MsgPurpose::Updating => crate::updates::cancel(),
         MsgPurpose::Info | MsgPurpose::NameBlank | MsgPurpose::Restart | MsgPurpose::PadMap | MsgPurpose::Joining | MsgPurpose::MpResult => {}
     }
 }
@@ -6019,6 +6122,24 @@ fn activate(st: &mut Menus, top: usize, w: W, right: bool, hud: &mut ClassicHud,
                     if mp_action(win, action, acts) {
                         st.mp.hosting = false;
                     }
+                }
+                ACT_DISPLAY_ADVANCED if key == CHECK_UPDATES => {
+                    save_choices(win);
+                    crate::settings::save();
+                    crate::sound::play_player("DeusExSounds.UserInterface.Menu_Press", 0.25, 0.0);
+                    match crate::updates::check_now() {
+                        Ok(t) => {
+                            let w = mp_wait_box(hud, assets, "Updates", &t, MsgPurpose::Updating);
+                            st.push(w);
+                        }
+                        Err(t) => acts.push(Act::Msg("Updates".into(), t, false, MsgPurpose::Info)),
+                    }
+                }
+                ACT_DISPLAY_ADVANCED if key == TOUCH_LAYOUT => {
+                    save_choices(win);
+                    crate::settings::save();
+                    crate::touch::edit_layout();
+                    acts.push(Act::PopAll);
                 }
                 ACT_DISPLAY_ADVANCED => acts.push(Act::Push(key.clone())),
                 // The Achievements screen's Reset All: asked first.
@@ -6554,7 +6675,7 @@ fn mp_choice(key: &str, label: &str, help: &str, values: Vec<String>, value: usi
         kind: ChoiceKind::Enum(values),
         value: value as f32,
         saved: value as f32,
-        info_w: 110,
+        info_w: 88,
         info_x: 270,
         control_x: 270,
         voff: 0,
@@ -8159,6 +8280,33 @@ fn mods_msg(t: String, ask: bool) -> Act {
 
 /// The mod manager: the main button's label for the selected mod, and the install running on its thread (its
 /// row's progress, the message when it's done).
+/// The updater's boxes (updates.rs).
+fn show_update(st: &mut Menus, hud: &mut ClassicHud, assets: &mut RuntimeAssets, s: crate::updates::Show) {
+    use crate::updates::Show;
+    if let Show::Wait(t) = &s {
+        // The box is up: only its text changes. (Closed, it was cancelled.)
+        if let Some(m) = st.stack.iter_mut().find_map(|w| if let Body::Msg(m) = &mut w.body { (m.purpose == MsgPurpose::Updating).then_some(m) } else { None }) {
+            if m.text != *t {
+                m.text = t.clone();
+            }
+            return;
+        }
+        let w = mp_wait_box(hud, assets, "Updates", t, MsgPurpose::Updating);
+        st.push(w);
+        return;
+    }
+    st.stack.retain(|w| !matches!(&w.body, Body::Msg(m) if m.purpose == MsgPurpose::Updating));
+    let w = match s {
+        Show::Info(t) => msg_box(hud, assets, "Updates", &t, false, MsgPurpose::Info),
+        Show::Ask(t) => msg_box(hud, assets, "Updates", &t, true, MsgPurpose::Update),
+        Show::Close | Show::Wait(_) => {
+            st.stack.clear();
+            return;
+        }
+    };
+    st.push(w);
+}
+
 fn mods_tick(st: &mut Menus, hud: &mut ClassicHud, assets: &mut RuntimeAssets) {
     let Some(Win { f, body: Body::Mods(m), .. }) = st.stack.last_mut() else { return };
     let (l0, l1, l2) = m.labels();
@@ -8481,6 +8629,9 @@ mod tests {
             "MenuScreenDisplay",
             "MenuScreenDisplayAdvanced",
             "MenuScreenTouch",
+            "MenuScreenUpdates",
+            "MenuScreenEnhancements",
+            "MenuScreenEnhancements#2",
             "MenuScreenSound",
             "MenuScreenControls",
             "MenuScreenAdjustColors",
@@ -8504,8 +8655,18 @@ mod tests {
                 let d = assets.classes.defaults("MenuMain");
                 msg_box(&mut hud, &mut assets, &pstr(&d, "MessageBoxTitle"), &pstr(&d, "ExitMessage"), true, MsgPurpose::Exit).unwrap()
             } else {
-                open_window(&mut hud, &mut assets, class).unwrap()
+                open_window(&mut hud, &mut assets, class.trim_end_matches("#2")).unwrap()
             };
+            if std::env::var_os("MENU_PREVIEW_ART").is_some() && !matches!(win.body, Body::Msg(_) | Body::Keypad(_)) {
+                // The screen's bare art (for lining our own rows up with its wells).
+                win.body = Body::Choices { choices: Vec::new() };
+                win.f.actions.clear();
+            }
+            if let (Body::Enhance(en), true) = (&mut win.body, class.ends_with("#2")) {
+                // Every group open, scrolled to where a row is cut at both ends of the list.
+                en.search.text = "a".chars().collect();
+                en.scroll = 7;
+            }
             if let Body::Keys(k) = &mut win.body {
                 k.map = crate::keybinds::ACTIONS.iter().map(|a| a.1).collect();
             }
@@ -8531,7 +8692,7 @@ mod tests {
         let mut hits = vec![];
         let pos = (320 - ww / 2, 240 - wh / 2);
         let help = match (&win.body, win.focus) {
-            (Body::Choices { choices }, _) => choices[0].help.clone(),
+            (Body::Choices { choices }, _) => choices.first().map(|c| c.help.clone()).unwrap_or_default(),
             _ => help_text(win, assets),
         };
         let mut ui = Ui { c: Canvas::new(ww, wh, 1), hud, assets, f: fonts, o: pos, hits: &mut hits, pressed: None, hover: None, focus: win.focus };
@@ -9121,7 +9282,7 @@ fn draw_tnm_list(u: &mut Ui<W>, l: &mut TnmList, class: &str, fonts: &Fonts, cx:
         let mut x = lx;
         for (k, w) in widths.iter().enumerate() {
             let t = r.cols.get(k).cloned().unwrap_or_default();
-            u.c.set_clip(Some((x.max(lx), ly.max(ry), (*w).min(lx + inner - x), lh)));
+            u.c.set_clip(Some((x.max(lx), ly.max(ry), (*w).min(lx + inner - x), ly + lh - ly.max(ry))));
             u.c.text(&fh, x + 2, ry, *w, rh, HAlign::Left, VAlign::Center, col, &t);
             u.c.set_clip(Some((lx, ly, inner, lh)));
             x += w;

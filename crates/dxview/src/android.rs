@@ -61,7 +61,7 @@ pub fn startup() -> String {
         use bevy::android::android_activity::WindowManagerFlags as F;
         a.set_window_flags(F::KEEP_SCREEN_ON, F::empty());
     }
-    crate::platform::note(&format!("DX RUST {} starting (Android SDK {})", env!("CARGO_PKG_VERSION"), sdk()));
+    crate::platform::note(&format!("DX RUST {} starting (Android SDK {})", dxupdate::build_name(), sdk()));
     // Crash capture (panics and native crashes, with the earlier log lines after a crash) from here on.
     crate::crash::install();
     winit::platform::android::gamepad::set_hook(pad_event);

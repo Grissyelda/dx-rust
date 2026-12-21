@@ -229,6 +229,7 @@ mod killphrase;
 mod counters;
 mod fps;
 mod hudfade;
+mod updates;
 mod upscale;
 mod grass;
 mod trees;
@@ -836,6 +837,9 @@ pub fn run() {
     // screen until it is).
     #[cfg(target_os = "android")]
     let android_root = android::startup();
+    // The updater: where this program is (before an update moves it), and what the last update left cleared away.
+    #[cfg(not(target_os = "android"))]
+    dxupdate::start();
     // RecompLauncher's setup step: `--prepare --game <folder>` checks the copy and exits, no window.
     #[cfg(not(target_os = "android"))]
     if std::env::args().any(|a| a == "--prepare") {
@@ -3355,6 +3359,12 @@ fn swim_wish(cx: &FlyCx, test: TestIn, w: &mut Walk, player: &Player) {
         }
         if keys.pressed(KeyCode::KeyA) {
             side -= 1.0;
+        }
+        // The pad's or the touch stick (they move by a vector, not by keys: without this nothing swam by stick).
+        if let Some(a) = gamepad::move_axes() {
+            if !crate::inventory_screen::screen_open() && !crate::consys::third_person() {
+                (fwd_in, side) = (a.y as f64, a.x as f64);
+            }
         }
         let w3 = x * fwd_in + w.ru.normalize_or_zero() * side * 0.83 + DVec3::Z * swim_up * 0.83;
         w.wish = if w3.length() > 1.0 {

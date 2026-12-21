@@ -492,6 +492,9 @@ pub fn deco_damage_system(
             deco.scale_glow = *hp / max * 0.9 + 0.1;
             let ma = &lvl.mesh_actors[deco.mesh_actor];
             let draw = deco.body.location + deco.pre;
+            // Lit as everywhere else: by the lights that can see it. (All the level's lights at once made a crate in a
+            // dim room brighter with every hit - the training course's crates.)
+            let lights = crate::dynlight::lights_at(lvl, draw.as_vec3().to_array(), deco.body.height as f32);
             for (h, pi) in &deco.parts {
                 if let Some(mut m) = meshes.get_mut(h) {
                     m.insert_attribute(
@@ -501,7 +504,7 @@ pub fn deco_damage_system(
                             draw.as_vec3().to_array(),
                             deco.rotation,
                             deco.scale_glow,
-                            &lvl.lights,
+                            &lights,
                         ),
                     );
                 }

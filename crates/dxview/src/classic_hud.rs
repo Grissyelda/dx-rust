@@ -1659,7 +1659,7 @@ fn window_key(
             use std::hash::{Hash, Hasher};
             let mut h = std::collections::hash_map::DefaultHasher::new();
             (ww, wh, s, y, sw).hash(&mut h);
-            con.play.as_ref().map(|p| (&p.name, &p.text, p.player_line, p.forced, &p.choices, p.focus)).hash(&mut h);
+            con.play.as_ref().map(|p| (&p.name, &p.text, p.player_line, p.forced, &p.choices, p.focus, p.locked)).hash(&mut h);
             crate::gamepad::pad_in_use().hash(&mut h);
             std::mem::discriminant(&crate::gamepad::glyph_kind()).hash(&mut h);
             Some(h.finish())

@@ -51,6 +51,8 @@ pub struct PlayView {
     pub win_pos: f32,
     /// bForcePlay: a cut scene's conversation (text centred).
     pub forced: bool,
+    /// The choices just came up and take no press yet (GitHub #80): drawn dimmed.
+    pub locked: bool,
 }
 
 pub fn view() -> ConView {
@@ -100,6 +102,7 @@ pub fn view() -> ConView {
             focus: p.focus,
             win_pos: p.win_pos,
             forced: p.forced,
+            locked: p.choice_lock > 0.0,
         }),
     }
 }
@@ -530,16 +533,17 @@ pub fn draw_lower(
         let bh = sf.height + pad;
         rows.push((top + y, top + y + bh));
         let focus = i == p.focus;
-        if focus {
+        if focus && !p.locked {
             c.fill(2, y, w - 4, bh, Style::Normal, COL_CHOICE);
         }
-        let col = if focus {
+        let col = if focus && !p.locked {
             COL_FOCUS
         } else if *skill {
             COL_SKILL
         } else {
             COL_CHOICE
         };
+        let col = if p.locked { col.map(|v| (v as u16 * 45 / 100) as u8) } else { col };
         // Dialogue Hotkeys: "1." for the keys, or the pad's button (X / Y / LB / RB) when it was last used.
         let mut tx = 12;
         let shown = if hotkeys && i < 4 && crate::gamepad::pad_in_use() {

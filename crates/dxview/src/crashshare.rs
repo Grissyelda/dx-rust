@@ -25,7 +25,7 @@ pub fn offer() {
     }
     let Some(crash) = crate::crash::take_previous() else { return };
     let dir = unreal_pkg::paths::data_dir();
-    let mut r = format!("DX RUST {} crash report\n\n", env!("CARGO_PKG_VERSION"));
+    let mut r = format!("DX RUST {} crash report\n\n", dxupdate::build_name());
     r.push_str(&crash);
     for (name, n) in [("gpu_errors.log", 8 * 1024), ("startup.log", 24 * 1024)] {
         let t = tail(&dir.join(name), n);

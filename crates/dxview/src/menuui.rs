@@ -473,6 +473,24 @@ pub(crate) fn action_width(f: &Fonts, s: &str) -> i32 {
     (8 + f.title.width(&label(s)) + 11).max(83)
 }
 
+/// Text as it fits in `w`: whole, or cut short with "..." (ours: the original's labels all fit their boxes, ours and
+/// translations don't always).
+pub(crate) fn fit<'a>(f: &UiFont, s: &'a str, w: i32) -> std::borrow::Cow<'a, str> {
+    if f.width(s) <= w {
+        return s.into();
+    }
+    let room = w - f.width("...");
+    let mut used = 0;
+    let cut: String = s
+        .chars()
+        .take_while(|&c| {
+            used += f.char_width(c);
+            used <= room
+        })
+        .collect();
+    format!("{}...", cut.trim_end()).into()
+}
+
 /// MenuUIActionButtonWindow / MenuUIChoiceButton (19 high, FontMenuTitle).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn action_button<W: KitWid>(u: &mut Ui<W>, w: W, x: i32, y: i32, width: i32, s: &str, enabled: bool) {
@@ -486,12 +504,19 @@ pub(crate) fn action_button<W: KitWid>(u: &mut Ui<W>, w: W, x: i32, y: i32, widt
     u.draw(&format!("MenuActionButton{set}_Right"), x + width - rw, y, rw, 19, Style::Masked, m_col(3));
     let off = if st == 2 { 1 } else { 0 };
     let f = u.f.title.clone();
-    u.text(&f, x + 8 + off, y + 1 + off, width, 19 - 1, HAlign::Left, VAlign::Center, m_btn(st), s);
+    let s = label(s);
+    let s = fit(&f, &s, width - 8 - 5);
+    u.c.text(&f, x + 8 + off, y + 1 + off, width, 19 - 1, HAlign::Left, VAlign::Center, m_btn(st), &s);
     u.hit(w, (x, y, width, 19), enabled);
 }
 
 /// MenuUIInfoButtonWindow: the box behind edit fields and enum values.
 pub(crate) fn info_button<W: KitWid>(u: &mut Ui<W>, x: i32, y: i32, width: i32, s: &str, col: Rgb) {
+    info_button_room(u, x, y, width, 0, s, col);
+}
+
+/// The same with `taken` units at the right end kept free of text (a drop-down's arrow).
+pub(crate) fn info_button_room<W: KitWid>(u: &mut Ui<W>, x: i32, y: i32, width: i32, taken: i32, s: &str, col: Rgb) {
     u.draw("MenuInfoButton_Left", x, y, 6, 19, Style::Masked, m_col(3));
     if let Some(t) = u.tex("MenuInfoButton_Center") {
         u.c.texture(x + 6, y, width - 6 - 11, 19, 0, 0, &t, Style::Masked, m_col(3));
@@ -499,7 +524,16 @@ pub(crate) fn info_button<W: KitWid>(u: &mut Ui<W>, x: i32, y: i32, width: i32, 
     u.draw("MenuInfoButton_Right", x + width - 11, y, 11, 19, Style::Masked, m_col(3));
     if !s.is_empty() {
         let f = u.f.title.clone();
-        u.text(&f, x + 8, y + 1, width - 8, 18, HAlign::Left, VAlign::Center, col, s);
+        // A value too long for its box in the title font is set in the small one, and cut short only if that is too
+        // long as well.
+        let s = label(s);
+        let room = width - 8 - 4 - taken;
+        if f.width(&s) <= room {
+            u.c.text(&f, x + 8, y + 1, width - 8, 18, HAlign::Left, VAlign::Center, col, &s);
+        } else {
+            let f = u.f.small.clone();
+            u.c.text(&f, x + 6, y + 1, width - 6, 18, HAlign::Left, VAlign::Center, col, &fit(&f, &s, width - 6 - 4 - taken));
+        }
     }
 }
 
@@ -514,7 +548,9 @@ pub(crate) fn header_button<W: KitWid>(u: &mut Ui<W>, w: W, x: i32, y: i32, widt
     u.draw(&format!("MenuListHeaderButton{set}_Right"), x + width - 13, y, 13, 15, Style::Masked, m_col(3));
     let off = if st == 2 { 1 } else { 0 };
     let f = u.f.headers.clone();
-    u.text(&f, x + 8 + off, y + 1 + off, width, 14, HAlign::Left, VAlign::Center, m_btn(st.min(2)), s);
+    let s = label(s);
+    let s = fit(&f, &s, width - 8 - 3);
+    u.c.text(&f, x + 8 + off, y + 1 + off, width, 14, HAlign::Left, VAlign::Center, m_btn(st.min(2)), &s);
     u.hit(w, (x, y, width, 15), true);
 }
 
@@ -605,8 +641,12 @@ pub(crate) fn list<W: KitWid>(u: &mut Ui<W>, id: u8, r: Rect, cols: &[i32], rows
         let mut cx = x;
         for (k, cw) in cols.iter().enumerate() {
             if let Some(s) = row.get(k) {
-                u.c.set_clip(Some((cx.max(x), y.max(ry), (*cw).min(x + inner - cx), h)));
-                u.c.text(&f, cx + 2, ry, *cw, ROW_H, HAlign::Left, VAlign::Center, if selected { hi_text } else { text }, s);
+                // (To the list's bottom, not a list's height below the row: the last row, half scrolled in, ran out of
+                // the frame.)
+                let top = y.max(ry);
+                let cell = (*cw).min(x + inner - cx);
+                u.c.set_clip(Some((cx.max(x), top, cell, y + h - top)));
+                u.c.text(&f, cx + 2, ry, *cw, ROW_H, HAlign::Left, VAlign::Center, if selected { hi_text } else { text }, &fit(&f, s, cell - 3));
                 u.c.set_clip(Some((x, y, inner, h)));
             }
             cx += cw;

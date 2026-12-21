@@ -137,6 +137,11 @@ pub fn autosave(reason: &str) {
     }
 }
 
+/// An autosave is still waiting to be written.
+pub fn autosave_pending() -> bool {
+    AUTO_PENDING.lock().is_ok_and(|p| p.is_some())
+}
+
 /// A new game: no maps visited, play time and save count from zero.
 pub fn new_game() {
     if let Ok(mut v) = VISITED.lock() {
@@ -1016,6 +1021,11 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
     }
     l.triggers = world.resource::<crate::triggers::Triggers>().save();
     l.hidden_actors = crate::scriptworld::save();
+    for a in crate::cinematic::leaving_vehicles() {
+        if !l.hidden_actors.contains(&a) {
+            l.hidden_actors.push(a);
+        }
+    }
     l.security = world.resource::<crate::security::Security>().save();
     l.computers = world.resource::<crate::computers::Computers>().save();
     l.alarms_disabled = world.resource::<crate::alarms::Alarms>().save();
@@ -1654,7 +1664,10 @@ pub fn can_save(dead: bool) -> bool {
             && crate::menus::mission() != 95
             && link_ok;
     }
-    !crate::menus::intro_map() && !dead && !restoring() && !crate::radish::active() && crate::consys::lock().as_ref().is_none_or(|c| c.link.is_none())
+    // Deviation: the original refuses while an infolink plays (the menu pauses it, so the training courses, which talk
+    // most of the time, left Save Game greyed out with nothing to say why). The save keeps the infolink instead
+    // (consys::ConSave::links) and it starts over on load.
+    !crate::menus::intro_map() && !dead && !restoring() && !crate::radish::active()
 }
 
 #[cfg(test)]

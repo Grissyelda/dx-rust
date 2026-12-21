@@ -1,0 +1,247 @@
+# Nightly builds: every change to main is built for each system and published on the one rolling "nightly" pre-release,
+# which the game's and launcher's updater reads (crates/dxupdate, Update Channel: Nightly). Changes that arrive while a
+# build runs wait, and only the newest of them is built next. Files are named with their commit; the release's text
+# holds a "commit: <sha>" line.
+name: Nightly builds
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  # Read by crates/dxupdate at compile time.
+  DXR_CHANNEL: nightly
+  DXR_COMMIT: ${{ github.sha }}
+  # A quicker link than the releases' (they use fat LTO).
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+
+jobs:
+  windows:
+    if: github.repository == 'Grissyelda/dx-rust'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly-windows
+          workspaces: |
+            . -> target
+            crates/dxlauncher -> target
+      - name: Build
+        shell: bash
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release -p dxview
+          (cd crates/dxlauncher && cargo build --release)
+      - name: Package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18-win32-x64.zip' -OutFile sdl3.zip
+          if ((Get-FileHash -Algorithm SHA256 sdl3.zip).Hash -ne '75C2C0FC74E7D1206AAEDC22893A35887332F4F85F5C8B74FDDC10D177985F2C') { throw 'SDL3 download hash mismatch' }
+          Expand-Archive -Force sdl3.zip sdl3
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item sdl3/SDL3.dll dist/SDL3.dll
+          Copy-Item sdl3/LICENSE.txt dist/LICENSE-SDL3.txt
+          Copy-Item target/release/dxview.exe, crates/dxlauncher/target/release/dxlauncher.exe, README.md, THIRD_PARTY.md, recomplauncher.json dist
+          Copy-Item LICENSE dist/LICENSE.txt
+          Compress-Archive -Path dist/* -DestinationPath dxrust-windows-x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-windows
+          path: dxrust-windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    if: github.repository == 'Grissyelda/dx-rust'
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly-macos
+      - name: Build
+        run: bash BUILD_MAC.sh "$(cat VERSION)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-macos
+          path: dist/dxrust-macos-arm64.zip
+          if-no-files-found: error
+
+  linux:
+    if: github.repository == 'Grissyelda/dx-rust'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly-linux
+      - name: System packages
+        run: sudo bash tools/release/setup_linux.sh root
+      - name: zig
+        run: python3 -m pip install --user ziglang
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Build
+        env:
+          DXR_TARGET: ${{ github.workspace }}/target/linux
+          DXR_FAST: 1
+        run: bash tools/release/build_linux.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-steamdeck
+          path: dist/dxrust-linux-x64.tar.gz
+          if-no-files-found: error
+
+  # Arm Linux (boards and handhelds, e.g. with Mali GPUs on Panfrost / Panthor): built natively on GitHub's Arm runner.
+  linux-arm64:
+    if: github.repository == 'Grissyelda/dx-rust'
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly-linux-arm64
+      - name: System packages
+        run: sudo bash tools/release/setup_linux.sh root
+      - name: zig
+        run: python3 -m pip install --user ziglang
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Build
+        env:
+          DXR_ARCH: aarch64
+          DXR_TARGET: ${{ github.workspace }}/target/linux-arm64
+          DXR_FAST: 1
+        run: bash tools/release/build_linux.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-linux-arm64
+          path: dist/dxrust-linux-arm64.tar.gz
+          if-no-files-found: error
+
+  android:
+    if: github.repository == 'Grissyelda/dx-rust'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: nightly-android
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-apk
+      # An APK only installs over another signed with the same key, so without the key there is no Android nightly.
+      - name: Signing key
+        id: key
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/dxrust.keystore"
+            echo "DXR_KEYSTORE=$RUNNER_TEMP/dxrust.keystore" >> "$GITHUB_ENV"
+            echo "DXR_KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+            echo "have=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "No signing key in the repository's secrets: no Android nightly (an APK signed with another key can't update the installed one)."
+          fi
+      - name: Build
+        if: steps.key.outputs.have == '1'
+        env:
+          DXR_TARGET: ${{ github.workspace }}/target/android
+          DXR_FAST: 1
+        run: |
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_LATEST_HOME"
+          bash tools/release/build_android.sh
+      - uses: actions/upload-artifact@v4
+        if: steps.key.outputs.have == '1'
+        with:
+          name: nightly-android
+          path: dist/dxrust-android-arm64.apk
+          if-no-files-found: error
+
+  publish:
+    needs: [windows, macos, linux, linux-arm64, android]
+    # What was built is published even if one system's build failed (that one keeps its older file).
+    if: ${{ !cancelled() && github.repository == 'Grissyelda/dx-rust' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: nightly-*
+          path: files
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          set -euo pipefail
+          sha="$DXR_COMMIT"
+          short="${sha:0:10}"
+          mkdir -p files
+          cd files
+          ls -la
+          [ -n "$(ls)" ] || { echo "nothing was built"; exit 1; }
+          for f in dxrust-*; do
+            case "$f" in
+              *.tar.gz) mv "$f" "${f%.tar.gz}-$short.tar.gz" ;;
+              *) mv "$f" "${f%.*}-$short.${f##*.}" ;;
+            esac
+          done
+          {
+            echo "Built from every change to the project: the newest fixes, with less testing than a release."
+            echo "The game (Settings > Updates) and the launcher can switch to these with Update Channel: Nightly."
+            echo
+            echo "${MESSAGE%%$'\n'*}"
+            echo
+            echo "commit: $sha"
+          } > ../notes.md
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$sha" -F force=true >/dev/null 2>&1 || true
+          gh release view nightly >/dev/null 2>&1 || \
+            gh release create nightly --prerelease --target "$sha" --title "Nightly" --notes-file ../notes.md
+          old="$(gh release view nightly --json assets --jq '.assets[].name')"
+          gh release upload nightly dxrust-* --clobber
+          gh release edit nightly --prerelease --title "Nightly ($short)" --notes-file ../notes.md
+          # Take away each system's older file now that its new one is up.
+          for f in dxrust-*; do
+            base="${f%%-$short*}"
+            for o in $old; do
+              if [[ "$o" == "$base"-* && "$o" != "$f" ]]; then
+                gh release delete-asset nightly "$o" --yes
+              fi
+            done
+          done

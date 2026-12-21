@@ -57,7 +57,7 @@ fn write_kv(path: &Path, header: &str, kv: &[(String, String)]) -> std::io::Resu
 
 // ------------------------------------------------------------------------------------------------ window layout
 // MenuScreenDisplay's frame (UI units): client 391 x 408 on four 256 tiles, rows from y 27 every 36, value boxes
-// at x 270 (98 wide), help line at 354. Six rows are used; the three spare choice wells are cut out (like dxview's
+// at x 270 (98 wide), help line at 354. Seven rows are used; the two spare choice wells are cut out (like dxview's
 // Frame::cuts) and the window closes up.
 
 const TITLE_H: i32 = 23;
@@ -65,7 +65,7 @@ const LEFT_BOTTOM: (i32, i32) = (10, 53);
 const BAR_H: i32 = 21;
 const CW: i32 = 391;
 const CH_ART: i32 = 408;
-const CUT: (i32, i32) = (27 + 36 * 6 - 9, 36 * 3);
+const CUT: (i32, i32) = (27 + 36 * 7 - 9, 36 * 2);
 const CH: i32 = CH_ART - CUT.1;
 const HELP_Y: i32 = 354 - CUT.1;
 const MARGIN: i32 = 8;
@@ -99,10 +99,13 @@ enum Wid {
     Game,
     /// The Mods page's Install Download... button (modkit: archives and self-extracting installers).
     Install,
+    /// The main page's Update row: look for a newer build (or put the one found in), and which builds.
+    Update,
+    Channel,
 }
 
-/// Mods shown per page (the window's six rows, the first being the Mod Assets folder).
-const MODS_PER_PAGE: usize = 5;
+/// Mods shown per page (the window's seven rows, the first being the Mod Assets folder).
+const MODS_PER_PAGE: usize = 6;
 
 /// An install running on its thread: progress, the file being written, the result.
 #[derive(Default)]
@@ -149,6 +152,13 @@ struct Launcher {
     tnm: String,
     play_tnm: bool,
     job: Option<std::sync::Arc<std::sync::Mutex<Job>>>,
+    /// The updater (crate dxupdate, shared with the game): which builds (settings.txt UpdateChannel), the check or
+    /// download running, whether it was asked for (the one at the start only speaks up when there's something), and
+    /// the newer build found.
+    nightly: bool,
+    updating: Option<dxupdate::Worker>,
+    asked: bool,
+    update: Option<dxupdate::Update>,
 }
 
 impl Launcher {
@@ -197,7 +207,14 @@ impl Launcher {
             tnm: lk.iter().find(|(k, _)| k == "TNMPath").map(|(_, v)| v.clone()).unwrap_or_default(),
             play_tnm: lk.iter().any(|(k, v)| k == "Game" && v.eq_ignore_ascii_case("tnm")),
             job: None,
+            nightly: get("UpdateChannel").is_some_and(|v| v > 0.5),
+            updating: None,
+            asked: false,
+            update: None,
         };
+        if get("UpdateCheck").is_none_or(|v| v > 0.5) && dxupdate::blocked().is_none() && std::env::var_os("DXL_DUMP").is_none() {
+            l.updating = Some(dxupdate::Worker::check(l.channel()));
+        }
         l.try_art();
         if !assets.is_empty() {
             l.apply_assets(&assets, false);
@@ -321,6 +338,103 @@ impl Launcher {
                     .into();
                 false
             }
+        }
+    }
+
+    fn channel(&self) -> dxupdate::Channel {
+        if self.nightly { dxupdate::Channel::Nightly } else { dxupdate::Channel::Release }
+    }
+
+    /// The Update button: look, or put in what was found.
+    fn update_pressed(&mut self) {
+        if self.updating.is_some() {
+            return;
+        }
+        if let Some(why) = dxupdate::blocked() {
+            self.status = why;
+            return;
+        }
+        self.asked = true;
+        self.updating = Some(match self.update.take() {
+            Some(u) => dxupdate::Worker::install(u, unreal_pkg::paths::data_dir()),
+            None => dxupdate::Worker::check(self.channel()),
+        });
+    }
+
+    /// Releases or nightlies: kept at once, and looked at again.
+    fn set_channel(&mut self) {
+        if matches!(self.updating.as_ref().map(|w| w.state()), Some(dxupdate::State::Working(..))) {
+            return;
+        }
+        self.nightly = !self.nightly;
+        let path = unreal_pkg::paths::data_dir().join("settings.txt");
+        let mut kv = read_kv(&path);
+        let v = if self.nightly { "1" } else { "0" }.to_string();
+        match kv.iter_mut().find(|(k, _)| k == "UpdateChannel") {
+            Some(x) => x.1 = v,
+            None => kv.push(("UpdateChannel".into(), v)),
+        }
+        if let Err(e) = write_kv(&path, "DX RUST settings (written by the Settings menus)", &kv) {
+            self.status = format!("Can't save settings.txt: {e}");
+        }
+        self.update = None;
+        self.updating = None;
+        self.update_pressed();
+    }
+
+    /// The updater's progress in the help line; the new launcher starts by itself once it's in.
+    fn poll_update(&mut self) -> bool {
+        use dxupdate::State;
+        let Some(w) = &self.updating else { return false };
+        match w.state() {
+            State::Checking => {
+                if self.asked {
+                    self.status = "Looking for a newer build...".into();
+                }
+            }
+            State::Working(f, what) => {
+                self.status = if what == "Downloading" { format!("Downloading the update... {:.0}%", f * 100.0) } else { format!("{what}...") }
+            }
+            State::Checked(None) => {
+                self.updating = None;
+                if self.asked {
+                    self.status = format!("You have the newest build ({}).", dxupdate::build_name());
+                }
+            }
+            State::Checked(Some(u)) => {
+                self.updating = None;
+                self.status = format!(
+                    "DX RUST {} is out (you have {}). Update downloads {:.0} MB and restarts; your saves and settings stay.",
+                    u.name,
+                    dxupdate::build_name(),
+                    u.size as f64 / 1e6
+                );
+                self.update = Some(u);
+            }
+            State::Failed(e) => {
+                self.updating = None;
+                if self.asked {
+                    self.status = e;
+                } else {
+                    self.status.clear();
+                }
+            }
+            State::Installed => {
+                self.updating = None;
+                if valid_game(Path::new(&self.game)) {
+                    self.save();
+                }
+                let args: Vec<String> = std::env::args().skip(1).collect();
+                self.status = dxupdate::restart(&args);
+            }
+        }
+        true
+    }
+
+    fn update_label(&self) -> String {
+        match &self.update {
+            Some(u) => format!("Update to {}", u.name),
+            None => "Check for Updates".into(),
         }
     }
 
@@ -488,6 +602,9 @@ impl Launcher {
             Some(Wid::Back) => "Back to the launcher",
             Some(Wid::Prev) => "The previous page of mods",
             Some(Wid::Next) => "The next page of mods",
+            Some(Wid::Update) if self.update.is_some() => "Download the newer build, put it in and restart the launcher; saves and settings stay as they are",
+            Some(Wid::Update) => "Look on GitHub for a newer build of DX RUST",
+            Some(Wid::Channel) => "Releases: tested versions. Nightly: built from every change as it's made - the newest fixes, less testing",
             Some(Wid::Play) => "Save these settings and start the game",
             Some(Wid::Save) => "Keep these settings without starting the game",
             Some(Wid::Quit) => "Close the launcher",
@@ -539,6 +656,8 @@ impl Launcher {
         let (mode, res, translucent) = (self.mode, self.res, self.translucent);
         let mods_summary = self.mods_summary();
         let game_label = if self.play_tnm && self.tnm_found() { "Nameless Mod" } else { "Deus Ex" };
+        let (update_label, channel_label) = (self.update_label(), if self.nightly { "Nightly" } else { "Releases" });
+        let updating = matches!(self.updating.as_ref().map(|w| w.state()), Some(dxupdate::State::Working(..)));
         let page = self.mods_page;
         let installing = self.job.is_some();
         let n_mods = unreal_pkg::mods::MODS.len();
@@ -603,6 +722,12 @@ impl Launcher {
         c.set_clip(None);
         let mut hits = Vec::new();
         let row_y = |i: i32| cy + 27 + i * 36;
+        // The art has no value wells in its first three rows: the fourth's is put there.
+        for r in 0..3 {
+            if page.is_some() || r != 1 {
+                c.copy(cx + 275, row_y(3) - 2, 103, 24, cx + 275, row_y(r) - 2);
+            }
+        }
         if page.is_none() {
             // Row 0: the folder button and whether the game is there.
             action_button(&mut c, a, cx + ROW_X, row_y(0), LABEL_W, "Game Folder...", stof(Wid::Folder));
@@ -652,6 +777,14 @@ impl Launcher {
                 let vcol = a.btn(if stof(Wid::Game) >= 1 { 1 } else { 0 });
                 info_button(&mut c, a, cx + ROW_X + INFO_X, row_y(5), INFO_W, game_label, vcol);
                 hits.push((Wid::Game, (cx + ROW_X, row_y(5), INFO_X + INFO_W, 19), true));
+            }
+            // Row 6: the updater, and which builds it looks at.
+            {
+                action_button(&mut c, a, cx + ROW_X, row_y(6), LABEL_W, &update_label, if updating { 3 } else { stof(Wid::Update) });
+                hits.push((Wid::Update, (cx + ROW_X, row_y(6), LABEL_W, 19), !updating));
+                let vcol = a.btn(if stof(Wid::Channel) >= 1 { 1 } else { 0 });
+                info_button(&mut c, a, cx + ROW_X + INFO_X, row_y(6), INFO_W, channel_label, vcol);
+                hits.push((Wid::Channel, (cx + ROW_X + INFO_X, row_y(6), INFO_W, 19), !updating));
             }
         } else {
             // The Mods page: the Mod Assets folder, then one row per mod - its folder button and On / Off.
@@ -799,6 +932,8 @@ impl Launcher {
                 }
             }
             Wid::Install => self.install_download(),
+            Wid::Update => self.update_pressed(),
+            Wid::Channel => self.set_channel(),
         }
     }
 
@@ -868,6 +1003,9 @@ impl Launcher {
                 if ui.add_enabled(valid_game(Path::new(&self.game)), egui::Button::new("Play")).clicked() && self.play() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
+                if ui.add_enabled(self.updating.is_none(), egui::Button::new(self.update_label())).clicked() {
+                    self.update_pressed();
+                }
                 if ui.button("Quit").clicked() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 }
@@ -918,6 +1056,9 @@ fn info_button(c: &mut Canvas, a: &mut Art, x: i32, y: i32, width: i32, s: &str,
 
 impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if self.poll_update() && self.updating.is_some() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
         if self.art.is_none() {
             self.plain(ctx);
             return;
@@ -990,6 +1131,8 @@ impl eframe::App for Launcher {
 }
 
 fn main() -> eframe::Result<()> {
+    // (Before anything else: takes away what the last update left.)
+    dxupdate::start();
     let mut app = Launcher::load();
     // DXL_DUMP=out.ppm: draw the window once (hovering DXL_HOVER = folder/path/mode/res/play/quit/save) and exit.
     if let Ok(out) = std::env::var("DXL_DUMP") {
@@ -1002,6 +1145,7 @@ fn main() -> eframe::Result<()> {
             "quit" => Some(Wid::Quit),
             "save" => Some(Wid::Save),
             "game" => Some(Wid::Game),
+            "update" => Some(Wid::Update),
             "install" => Some(Wid::Install),
             _ => None,
         };

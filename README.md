@@ -74,6 +74,8 @@ underneath.
 
 ## Getting started
 Download your platform's file from [Releases](../../releases).
+Once installed it updates itself: *Settings > Updates* in the game, or *Check for Updates* in the launcher, with a
+choice of releases or nightly builds. Your saves, settings and mods stay as they are.
 
 ### RecompLauncher
 [RecompLauncher](https://recomplauncher.com/game/dx-rust) installs DX RUST, keeps it up to date and starts it:

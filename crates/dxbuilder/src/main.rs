@@ -321,6 +321,7 @@ fn build_windows(job: &Shared, ctl: &Ctl, ctx: &egui::Context, cfg: &Cfg) -> Res
     c.current_dir(&root)
         .args(["build", "--release", "-p", "dxview"])
         .env("RUSTFLAGS", "-C target-feature=+crt-static")
+        .env("DXR_VERSION", cfg.version())
         .env("CARGO_TARGET_DIR", root.join("target").join("dist-build"));
     fast_env(&mut c, cfg.fast);
     run::run(job, ctl, ctx, c)?;
@@ -329,6 +330,7 @@ fn build_windows(job: &Shared, ctl: &Ctl, ctx: &egui::Context, cfg: &Cfg) -> Res
     c.current_dir(root.join("crates").join("dxlauncher"))
         .args(["build", "--release"])
         .env("RUSTFLAGS", "-C target-feature=+crt-static")
+        .env("DXR_VERSION", cfg.version())
         .env("CARGO_TARGET_DIR", root.join("target").join("dist-launcher"));
     fast_env(&mut c, cfg.fast);
     run::run(job, ctl, ctx, c)?;
@@ -393,8 +395,9 @@ fn build_linux_wsl(job: &Shared, ctl: &Ctl, ctx: &egui::Context, cfg: &Cfg, dist
     std::fs::create_dir_all(cfg.dist()).map_err(|e| e.to_string())?;
     lock(job).set(Status::Running(format!("building in WSL ({distro})")));
     let script = format!(
-        "sed 's/\\r$//' tools/release/build_linux.sh | DXR_ROOT={} DXR_FAST={} bash -s -- {}",
+        "sed 's/\\r$//' tools/release/build_linux.sh | DXR_ROOT={} DXR_VERSION={} DXR_FAST={} bash -s -- {}",
         sq(&root),
+        sq(&cfg.version()),
         if cfg.fast { 1 } else { 0 },
         sq(&out)
     );

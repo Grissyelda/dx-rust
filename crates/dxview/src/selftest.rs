@@ -420,7 +420,7 @@ fn scene(
     let only = std::env::var("DXVIEW_SELFTEST_ONLY").ok();
     test.stages = STAGES.iter().copied().filter(|s| only.as_deref().is_none_or(|o| o == s.name())).collect();
     let g = crate::gpuinit::caps();
-    let _ = writeln!(test.report, "DX RUST {} GPU self-test", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(test.report, "DX RUST {} GPU self-test", dxupdate::build_name());
     let _ = writeln!(test.report, "{} ({}, {}, {})", g.name, g.kind, g.driver, g.backend);
 }
 

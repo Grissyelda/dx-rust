@@ -52,7 +52,7 @@ pub fn install() {
     std::panic::set_hook(Box::new(move |info| {
         let msg = format!(
             "dxview {} crashed (panic): {info}\nlast step: {}\n{}\n",
-            env!("CARGO_PKG_VERSION"),
+            dxupdate::build_name(),
             last_step(),
             std::backtrace::Backtrace::force_capture()
         );
@@ -203,7 +203,7 @@ mod native {
             );
             if fd >= 0 {
                 put(fd, b"dxview ");
-                put(fd, env!("CARGO_PKG_VERSION").as_bytes());
+                put(fd, dxupdate::version().as_bytes());
                 put(fd, b" crashed (native): ");
                 let name = SIGNALS.iter().find(|(s, _)| *s == sig).map(|(_, n)| *n).unwrap_or(b"signal");
                 put(fd, name);
@@ -257,7 +257,7 @@ mod native {
         };
         let msg = format!(
             "dxview {} crashed (native): {what} 0x{code:08x} at address 0x{addr:x}\nlast step: {}\n",
-            env!("CARGO_PKG_VERSION"),
+            dxupdate::build_name(),
             super::last_step()
         );
         if let Some(p) = PATH.get() {
