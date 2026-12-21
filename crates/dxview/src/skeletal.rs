@@ -240,7 +240,35 @@ fn parse_body(name: &str, b: &[u8]) -> Body {
         let style = it.next().unwrap_or("NORMAL").to_string();
         sections.push(Section { slot, style, positions, normals, uvs, joints, weights, indices, morphs: morph_d });
     }
-    Body { joint_names, ibm, morphs, sections, female: name.starts_with("GF") }
+    let female = name.starts_with("GF");
+    if !female {
+        for sec in sections.iter_mut().filter(|s: &&mut Section| s.slot == 0) {
+            for uv in &mut sec.uvs {
+                *uv = lip_uv(*uv);
+            }
+        }
+    }
+    Body { joint_names, ibm, morphs, sections, female }
+}
+
+/// The men's lips (GitHub #77): their face pictures have the mouth's dark line at v 0.752..0.768, but the mesh (the
+/// original's too) cuts the mouth open at 0.742..0.754, so an open mouth left the painted line behind on the lower lip.
+/// The lips' edges go to the line's: the upper lip ends where it starts, the lower lip starts where it ends. (The
+/// women's already meet.)
+fn lip_uv([u, v]: [f32; 2]) -> [f32; 2] {
+    let middle = (0.24..0.295).contains(&u);
+    let v = if middle && (0.7415..0.7430).contains(&v) {
+        0.7505
+    } else if middle && (0.7475..0.7490).contains(&v) {
+        0.7580
+    } else if middle && (0.7530..0.7550).contains(&v) {
+        0.7675
+    } else if ((0.195..0.205).contains(&u) || (0.330..0.340).contains(&u)) && (0.7495..0.7555).contains(&v) {
+        v + 0.004
+    } else {
+        v
+    };
+    [u, v]
 }
 
 fn rigs() -> &'static [Rig; 2] {
@@ -2430,3 +2458,45 @@ pub fn cloth_on() -> bool {
     setting!("CoatCloth") > 0.5
 }
 
+
+#[cfg(test)]
+mod face_uv {
+    /// FACE_UV=<out dir> HUD_GAME=<root>: where each body's mouth lies on the face picture, next to the original mesh.
+    #[test]
+    fn mouth_uvs() {
+        let (Ok(out), Ok(root)) = (std::env::var("FACE_UV"), std::env::var("HUD_GAME")) else { return };
+        let classes = unreal_pkg::classes::ClassDb::open(&std::path::Path::new(&root).join("System"));
+        for (name, _) in super::BODIES {
+            let body = super::body_for(name).unwrap();
+            let k = body.morphs.iter().position(|m| m == "MouthO").unwrap();
+            let mut lines = Vec::new();
+            for sec in &body.sections {
+                let Some(Some(d)) = sec.morphs.get(k) else { continue };
+                for t in sec.indices.chunks(3) {
+                    let mv = t.iter().any(|&i| d[i as usize].iter().any(|x| x.abs() > 1e-4));
+                    let u: Vec<String> = t.iter().map(|&i| format!("{:.4} {:.4} {:.5}", sec.uvs[i as usize][0], sec.uvs[i as usize][1], d[i as usize].iter().map(|x| x.abs()).sum::<f32>())).collect();
+                    lines.push(format!("R {} {} {}", sec.slot, mv as u8, u.join(" ")));
+                }
+            }
+            if let Some((m, _)) = dx_level::actors::load_mesh(&classes, &format!("DeusExCharacters.{name}")) {
+                let f = |n: &str| m.anim_seqs.iter().find(|s| s.name.eq_ignore_ascii_case(n)).map(|s| s.start_frame as usize);
+                if let (Some(a), Some(b)) = (f("MouthClosed"), f("MouthO")) {
+                    for t in &m.faces {
+                        let mut mv = false;
+                        let u: Vec<String> = t.wedges.iter().map(|&w| {
+                            let w = &m.wedges[w as usize];
+                            let v = w.vertex as usize + m.special_verts;
+                            let (p, q) = (m.verts[a * m.frame_verts + v], m.verts[b * m.frame_verts + v]);
+                            let e = (0..3).map(|i| (p[i] - q[i]).abs()).sum::<f32>();
+                            mv |= e > 1e-3;
+                            format!("{:.4} {:.4} {e:.3}", w.u as f32 / 255.0, w.v as f32 / 255.0)
+                        }).collect();
+                        lines.push(format!("O {} {} {}", m.materials[t.material as usize].texture_index, mv as u8, u.join(" ")));
+                    }
+                }
+            }
+            std::fs::write(format!("{out}/{name}.txt"), lines.join("\n")).unwrap();
+        }
+    }
+
+}

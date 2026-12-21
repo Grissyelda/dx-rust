@@ -176,6 +176,8 @@ impl Launcher {
         let get = |k: &str| st.iter().find(|(a, _)| a == k).and_then(|(_, v)| v.parse::<f32>().ok());
         let mode = get("DisplayMode").map(|v| v.round() as usize).unwrap_or(1).min(2);
         let res = get("Resolution").filter(|v| *v >= 0.0).map(|v| v as usize).unwrap_or(10).min(RESOLUTIONS.len() - 1);
+        // The launcher's own window follows the game's HD Interface (on in a new copy).
+        uicanvas::set_hd(get("HDInterface").is_none_or(|v| v > 0.5));
         let mods = unreal_pkg::mods::from_lines(&lk);
         let mut assets = lk.iter().find(|(k, _)| k == "ModAssets").map(|(_, v)| v.clone()).unwrap_or_default();
         // A MOD ASSETS folder beside the launcher (or a few folders up) is offered when no mods are set up yet.

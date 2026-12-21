@@ -243,7 +243,7 @@ fn item_icon(hud: &mut ClassicHud, assets: &mut RuntimeAssets, path: &str, size:
             .entry(path.to_string())
             .or_insert_with(|| {
                 let (w, h) = ((size.0.max(1) as u32).min(t.w), (size.1.max(1) as u32).min(t.h));
-                let mut crop = UiTex { w, h, px: Vec::with_capacity((w * h) as usize) };
+                let mut crop = UiTex { w, h, px: Vec::with_capacity((w * h) as usize), hd: Default::default() };
                 for y in 0..h {
                     for x in 0..w {
                         crop.px.push(t.px[(y * t.w + x) as usize]);
@@ -4007,6 +4007,7 @@ mod tests {
         let (Ok(out), Ok(root)) = (std::env::var("INV_PREVIEW"), std::env::var("HUD_GAME")) else {
             return;
         };
+        crate::uicanvas::set_hd(std::env::var_os("UI_HD").is_some());
         let root = std::path::PathBuf::from(root);
         let mut assets = RuntimeAssets {
             classes: unreal_pkg::classes::ClassDb::open(&root.join("System")),

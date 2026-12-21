@@ -1130,6 +1130,12 @@ const DISPLAY_ADVANCED: [&str; 8] = [
     "FPSCounter",
 ];
 
+/// Ours: Game Options > Accessibility... (access.rs).
+const ACCESSIBILITY: [&str; 9] = [
+    "SubtitleSize", "SubtitleBacking", "SoundCaptions", "ColorBlind", "ScreenFlashes", "CameraShake", "NoStrobeLights",
+    "PadAimSlowdown", "FOV",
+];
+
 /// Ours, Android only (touch::enabled): Settings > Touch Controls, the touch and gyro options on one screen.
 const TOUCH_SCREEN: [&str; 9] = [
     "TouchLookSpeed", "TouchLookVertical", "TouchInvertY", "TouchFire", "TouchSize", "TouchOpacity", "TouchVibrate",
@@ -1213,6 +1219,7 @@ impl Enhance {
             ("NotesAutofill", "Gameplay", "Codes From Notes", "Keypad codes and computer logins you've noted are offered: Tab (pad: Y) types a keypad code or fills in a login."),
             ("DialogueHotkeys", "Interface", "Dialogue Hotkeys", "Number the first four conversation choices; keys 1-4 pick them."),
             ("InventorySort", "Interface", "Inventory Auto-Sort", "A Sort button on the inventory screen packs the items neatly, weapons first."),
+            ("HDInterface", "Interface", "HD Interface", "The HUD, menus, inventory, computers and conversations at your screen's own resolution: the original art with smooth edges, and its lettering redrawn sharp from the game's own largest font. Nothing moves or changes size."),
             ("InventoryRotate", "Interface", "Item Rotation", "Items can lie turned in the inventory grid: R or right click while dragging (the pad's X) turns one, R turns the selected item in place. A Pack button turns and rearranges everything to free the most room, Shift-click puts an item on the belt, and pickups that only fit turned go in turned. Controller: Y uses / equips the item under the cursor, LT drops it, LB / RB change screens."),
             ("PersistentDebris", "Visuals", "Casings And Blood Stay", "Shell casings never vanish, many more blood splats stay, and blood, bullet holes and casings are still there when you come back to a map or load a save."),
             ("DiscordPresence", "Interface", "Discord Rich Presence", "Show your location, mission and difficulty in Discord."),
@@ -1299,7 +1306,7 @@ impl Enhance {
             ("Clouds", "Visuals", "Night Clouds", "Volumetric clouds drifting over the open-air maps, lit by the moon and the city; in the rain they close into a dark overcast with lightning and thunder."),
             ("ModernWater", "Visuals", "Modern Water", "Water with real reflections of what's around it, a dark see-through body, fine wind waves, rain rings and glints from the lights - like a modern shader pack. See Water Reflections for how the reflections are made."),
             ("OpenSea", "Visuals", "Open Sea", "Without Modern Water: the sea runs on past the edge of the map to the horizon, in the original water's look, instead of fading into black before the walls at the map's edge. Costs almost nothing. Takes effect on the next map."),
-            ("NoStrobeLights", "Visuals", "No Flickering Lights", "Flickering and blinking lights burn steady (GMDX's Lighting Accessibility, for photosensitive players)."),
+            ("NoStrobeLights", "Accessibility", "No Flickering Lights", "Flickering and blinking lights burn steady (GMDX's Lighting Accessibility, for photosensitive players)."),
         ] {
             let mut c = debug_mode_choice();
             c.key = key.into();
@@ -1601,6 +1608,23 @@ impl Enhance {
             c.value = crate::settings::get(&c.key);
             c.saved = c.value;
             items.push(tag(c, "HUD"));
+        }
+        for (key, label, help, values) in [
+            ("SubtitleSize", "Subtitle Size", "The size of conversation, overheard and infolink text.", &["Normal", "Large", "Very Large"][..]),
+            ("SubtitleBacking", "Subtitle Backing", "A dark box behind infolinks, overheard lines and first-person conversations, so the text stands out from the scene.", &["Off", "Dim", "Dark"][..]),
+            ("SoundCaptions", "Sound Captions", "Writes down what can be heard - gunfire, alarms, footsteps, doors, animals - with an arrow to the side it comes from.", &["Off", "On"][..]),
+            ("ColorBlind", "Color-Blind Mode", "Friend and foe, health and meters in blue and orange instead of green and red, and the picture's colors shifted so what your eyes miss still shows.", &["Off", "Red-Blind", "Green-Blind", "Blue-Blind"][..]),
+            ("ScreenFlashes", "Screen Flashes", "How strongly the screen flashes when you're hit, gassed or near an explosion.", &["Full", "Reduced", "Off"][..]),
+            ("CameraShake", "Camera Shake", "How much hits, explosions and heavy landings shake the view.", &["Full", "Reduced", "Off"][..]),
+        ] {
+            let mut c = debug_mode_choice();
+            c.key = key.into();
+            c.label = label.into();
+            c.help = help.into();
+            c.kind = ChoiceKind::Enum(values.iter().map(|v| v.to_string()).collect());
+            c.value = crate::settings::get(key);
+            c.saved = c.value;
+            items.push(tag(c, "Accessibility"));
         }
         let mut lip = debug_mode_choice();
         lip.key = "SmoothLipSync".into();
@@ -2220,6 +2244,15 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
             cut_empty_rows(&mut f, choices.len(), slots);
             Body::Choices { choices }
         }
+        "MenuScreenAccessibility" => {
+            f = frame(assets, "MenuScreenDisplay");
+            f.class = class.to_string();
+            f.title = "Accessibility".into();
+            let choices = enhancement_picks(&ACCESSIBILITY);
+            let slots = art_rows(&f);
+            cut_empty_rows(&mut f, choices.len(), slots);
+            Body::Choices { choices }
+        }
         "MenuScreenDisplayAdvanced" => {
             // Ours, on the Display screen's frame: the performance side of the display options.
             f = frame(assets, "MenuScreenDisplay");
@@ -2312,6 +2345,10 @@ fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, class: &str) ->
                 // Advanced... (left, after Reset to Defaults): the rest of them.
                 let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
                 f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Advanced...".into(), "MenuScreenDisplayAdvanced".into()));
+            }
+            if class == "MenuScreenOptions" {
+                let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
+                f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Accessibility...".into(), "MenuScreenAccessibility".into()));
             }
             for c in choices.iter_mut().filter(|c| c.key == "Resolution") {
                 c.info_w = 110;
@@ -2508,7 +2545,7 @@ fn pad_option_choices() -> Vec<Choice> {
         e("PadLookSensitivityV", "Controller |&Vertical Sensitivity", "How fast the right stick tilts the view up and down.", &["Very Slow", "Slow", "Normal", "Fast", "Very Fast"]),
         e("PadInvertLook", "|&Invert Controller Look", "Push the right stick up to look down.", &["Disabled", "Enabled"]),
         e("PadDeadzone", "Stick |&Deadzone", "How far a stick moves before it counts.", &["Very Small", "Small", "Normal", "Large", "Very Large"]),
-        e("PadAimSlowdown", "|&Aim Slowdown", "The right stick turns more slowly while the crosshair is on an enemy.", &["Disabled", "Enabled"]),
+        e("PadAimSlowdown", "|&Aim Assist", "The right stick turns more slowly while the crosshair is on an enemy; Slow + Pull also draws it gently toward one nearby (not against other players).", &["Disabled", "Slowdown", "Slow + Pull"]),
         e("PadAugPages", "Aug |&Hotkey Pages", "The D-pad toggles pages of three augmentations; tap the wheel button to turn the page, hold it for the wheel.", &["Disabled", "Enabled"]),
         e("PadHints", "Button |&Hints", "A bar at the bottom of menus and screens showing what the controller's buttons do there.", &["Disabled", "Enabled"]),
         e("PadFrobPrompt", "Button Prompts on |&Objects", "Show the Use button beside the name of what you're looking at (not in the original).", &["Disabled", "Enabled"]),
@@ -2631,7 +2668,7 @@ fn mechanics_choices() -> Vec<Choice> {
             "DmKillphrases",
             "|&Killphrases",
             "Every player has a three-word phrase, new each life. Its words hide in datacubes, intercepted messages at the security computers and interrogations. Know all three and say them to his face (Use on him): he dies at once.",
-            false,
+            true,
         ),
     ]
 }
@@ -8630,6 +8667,7 @@ mod tests {
             "MenuScreenDisplayAdvanced",
             "MenuScreenTouch",
             "MenuScreenUpdates",
+            "MenuScreenAccessibility",
             "MenuScreenEnhancements",
             "MenuScreenEnhancements#2",
             "MenuScreenSound",
@@ -8687,7 +8725,10 @@ mod tests {
     /// One window centred on a 640 x 480 frame, written as raw RGBA.
     fn render(hud: &mut ClassicHud, assets: &mut RuntimeAssets, fonts: &Fonts, win: &mut Win, path: &str) {
         let (ww, wh) = win_size(&win.f, fonts);
-        let mut full = Canvas::new(640, 480, 1);
+        // MENU_PREVIEW_HD=<scale>: the HD Interface at that scale.
+        let k = std::env::var("MENU_PREVIEW_HD").ok().and_then(|v| v.parse::<i32>().ok()).unwrap_or(1);
+        crate::uicanvas::set_hd(k > 1);
+        let mut full = Canvas::new(640, 480, k);
         full.fill(0, 0, 640, 480, Style::Normal, [20, 30, 40]);
         let mut hits = vec![];
         let pos = (320 - ww / 2, 240 - wh / 2);
@@ -8695,20 +8736,20 @@ mod tests {
             (Body::Choices { choices }, _) => choices.first().map(|c| c.help.clone()).unwrap_or_default(),
             _ => help_text(win, assets),
         };
-        let mut ui = Ui { c: Canvas::new(ww, wh, 1), hud, assets, f: fonts, o: pos, hits: &mut hits, pressed: None, hover: None, focus: win.focus };
+        let mut ui = Ui { c: Canvas::new(ww, wh, k), hud, assets, f: fonts, o: pos, hits: &mut hits, pressed: None, hover: None, focus: win.focus };
         let over = !win.hides_below;
         draw_win(&mut ui, win, fonts, &help, false, over);
         let Ui { c, .. } = ui;
-        for y in 0..c.h {
-            for x in 0..c.w {
-                let (dx, dy) = (x + pos.0, y + pos.1);
-                if dx < 0 || dy < 0 || dx >= 640 || dy >= 480 {
+        for y in 0..c.h * k {
+            for x in 0..c.w * k {
+                let (dx, dy) = (x + pos.0 * k, y + pos.1 * k);
+                if dx < 0 || dy < 0 || dx >= 640 * k || dy >= 480 * k {
                     continue;
                 }
-                let sp = c.px[(y * c.w + x) as usize];
-                let d = &mut full.px[(dy * 640 + dx) as usize];
-                for k in 0..3 {
-                    d[k] = (sp[k] + d[k] * (1.0 - sp[3])).min(1.0);
+                let sp = c.px[(y * c.w * k + x) as usize];
+                let d = &mut full.px[(dy * 640 * k + dx) as usize];
+                for i in 0..3 {
+                    d[i] = (sp[i] + d[i] * (1.0 - sp[3])).min(1.0);
                 }
             }
         }

@@ -15,6 +15,8 @@ pub struct UiTex {
     pub w: u32,
     pub h: u32,
     pub px: Vec<[u8; 4]>,
+    /// HD Interface: the picture enlarged for the scale last drawn at.
+    pub hd: HdCell,
 }
 
 impl UiTex {
@@ -28,7 +30,7 @@ impl UiTex {
                 px[x * h + (h - 1 - y)] = self.px[y * w + x];
             }
         }
-        UiTex { w: self.h, h: self.w, px }
+        UiTex { w: self.h, h: self.w, px, hd: Default::default() }
     }
 
     pub fn from_rgba(w: u32, h: u32, bytes: &[u8]) -> UiTex {
@@ -39,9 +41,10 @@ impl UiTex {
                 .chunks_exact(4)
                 .map(|c| [c[0], c[1], c[2], c[3]])
                 .collect(),
+            hd: Default::default(),
         }
     }
-    fn at(&self, u: i32, v: i32) -> [u8; 4] {
+    pub(crate) fn at(&self, u: i32, v: i32) -> [u8; 4] {
         let x = u.rem_euclid(self.w as i32) as u32;
         let y = v.rem_euclid(self.h as i32) as u32;
         self.px[(y * self.w + x) as usize]
@@ -54,6 +57,11 @@ pub struct UiFont {
     pub pages: Vec<Arc<UiTex>>,
     pub font: Font,
     pub height: i32,
+    /// Subtitle Size: the letters drawn this many times as big (`zoomed`).
+    pub zoom: f32,
+    /// HD Interface: the big font of the same typeface its letters are redrawn from, and the letters made so far.
+    pub master: Option<Arc<UiFont>>,
+    pub letters: HdLetters,
 }
 
 impl UiFont {
@@ -69,7 +77,27 @@ impl UiFont {
             pages,
             font,
             height,
+            zoom: 1.0,
+            master: None,
+            letters: Default::default(),
         }
+    }
+
+    /// This font's letters `k` times as big (accessibility: subtitles).
+    pub fn zoomed(&self, k: f32) -> UiFont {
+        UiFont { zoom: k, height: (self.height as f32 * k).ceil() as i32, letters: Default::default(), ..self.clone() }
+    }
+
+    /// HD Interface: redraw this font's letters from `master` (FontMenuExtraLarge: the menu typeface at 20 pixels).
+    pub fn with_master(mut self, master: Option<Arc<UiFont>>) -> UiFont {
+        self.master = master;
+        self
+    }
+
+    /// Whether a DeusExUI font is the menu typeface at a small size, so the big one can stand in for it.
+    pub fn in_menu_face(name: &str) -> bool {
+        let n = name.rsplit('.').next().unwrap_or(name).to_ascii_lowercase();
+        n != "fontmenuextralarge" && (n.starts_with("fontmenu") || n.starts_with("fontfixedwidth") || matches!(n.as_str(), "fonttiny" | "techsmall" | "techmedium" | "fonttitlelarge"))
     }
     /// Width of a string in UI units (glyph cells already carry their spacing).
     pub fn width(&self, s: &str) -> i32 {
@@ -83,7 +111,7 @@ impl UiFont {
 
     /// Width of one character (0 for one the font lacks).
     pub fn char_width(&self, c: char) -> i32 {
-        self.font.glyph(c).map_or(0, |g| g.1.w)
+        self.font.glyph(c).map_or(0, |g| if self.zoom == 1.0 { g.1.w } else { (g.1.w as f32 * self.zoom).round() as i32 })
     }
 
     /// The caret position for a click `rel` UI units into `text`: before the first character whose middle is past it.
@@ -161,6 +189,8 @@ pub struct Canvas {
     /// Premultiplied linear-in-byte-space pixels, (w*s) x (h*s).
     pub px: Vec<[f32; 4]>,
     clip: (i32, i32, i32, i32),
+    /// HD Interface: art enlarged smoothly and letters redrawn at the canvas's own resolution (scale 2 and up).
+    hd: bool,
 }
 
 impl Canvas {
@@ -172,6 +202,7 @@ impl Canvas {
             s,
             px: vec![[0.0; 4]; (w * s * h * s).max(0) as usize],
             clip: (0, 0, w, h),
+            hd: hd_on() && s > 1,
         }
     }
 
@@ -185,6 +216,7 @@ impl Canvas {
         self.px.clear();
         self.px.resize((w * s * h * s).max(0) as usize, [0.0; 4]);
         self.clip = (0, 0, w, h);
+        self.hd = hd_on() && s > 1;
     }
 
     /// Limit drawing to a rectangle (a child window's area); `None` resets to the whole canvas.
@@ -234,6 +266,34 @@ impl Canvas {
         }
         let k = [col[0] as f32 / 255.0 / 255.0, col[1] as f32 / 255.0 / 255.0, col[2] as f32 / 255.0 / 255.0];
         let masked = style == Style::Masked;
+        if self.hd {
+            let big = tex.hd.get(tex, self.s);
+            let s = self.s;
+            let (bw, bh) = ((tw * s) as usize, (th * s) as usize);
+            let src = if masked { &big.cut } else { &big.flat };
+            let k = [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0];
+            let row = (self.w * s) as usize;
+            for py in dy_lo * s..dy_hi * s {
+                let ty = (v * s + py).rem_euclid(bh as i32) as usize;
+                let line = &src[ty * bw..(ty + 1) * bw];
+                let mut tx = ((u + dx_lo) * s).rem_euclid(bw as i32) as usize;
+                let at = (y * s + py) as usize * row + ((x + dx_lo) * s) as usize;
+                for p in &mut self.px[at..at + ((dx_hi - dx_lo) * s) as usize] {
+                    let t = line[tx];
+                    tx += 1;
+                    if tx == bw {
+                        tx = 0;
+                    }
+                    let rgb = [t[0] * k[0], t[1] * k[1], t[2] * k[2]];
+                    if masked {
+                        cover(p, rgb, t[3]);
+                    } else {
+                        blend(p, rgb, style);
+                    }
+                }
+            }
+            return;
+        }
         let tw_u = tw as usize;
         for dy in dy_lo..dy_hi {
             let ty = (v + dy).rem_euclid(th) as usize;
@@ -279,6 +339,38 @@ impl Canvas {
         }
         let k = [col[0] as f32 / 255.0 / 255.0, col[1] as f32 / 255.0 / 255.0, col[2] as f32 / 255.0 / 255.0];
         let masked = style == Style::Masked;
+        if self.hd {
+            let big = tex.hd.get(tex, self.s);
+            let s = self.s;
+            let (bw, bh) = ((tw * s) as usize, (th * s) as usize);
+            let src = if masked { &big.cut } else { &big.flat };
+            let k = [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0];
+            let row = (self.w * s) as usize;
+            // Texels of the enlarged picture per canvas pixel.
+            let (rx, ry) = (uw as f32 / w as f32, vh as f32 / h as f32);
+            for py in dy_lo * s..dy_hi * s {
+                let fy = (v * s) as f32 + (py as f32 + 0.5) * ry - 0.5;
+                let (iy, wy) = (fy.floor() as i32, fy - fy.floor());
+                let (l0, l1) = ((iy.rem_euclid(bh as i32)) as usize * bw, ((iy + 1).min((v + vh) * s - 1).rem_euclid(bh as i32)) as usize * bw);
+                for px in dx_lo * s..dx_hi * s {
+                    let fx = (u * s) as f32 + (px as f32 + 0.5) * rx - 0.5;
+                    let (ix, wx) = (fx.floor() as i32, fx - fx.floor());
+                    let (a, b) = (ix.rem_euclid(bw as i32) as usize, (ix + 1).min((u + uw) * s - 1).rem_euclid(bw as i32) as usize);
+                    let (p00, p10, p01, p11) = (src[l0 + a], src[l0 + b], src[l1 + a], src[l1 + b]);
+                    let t: [f32; 4] = std::array::from_fn(|i| {
+                        (p00[i] * (1.0 - wx) + p10[i] * wx) * (1.0 - wy) + (p01[i] * (1.0 - wx) + p11[i] * wx) * wy
+                    });
+                    let rgb = [t[0] * k[0], t[1] * k[1], t[2] * k[2]];
+                    let p = &mut self.px[(y * s + py) as usize * row + (x * s + px) as usize];
+                    if masked {
+                        cover(p, rgb, t[3]);
+                    } else {
+                        blend(p, rgb, style);
+                    }
+                }
+            }
+            return;
+        }
         for dy in dy_lo..dy_hi {
             let ty = (v + dy * vh / h).rem_euclid(th) as usize;
             for dx in dx_lo..dx_hi {
@@ -357,14 +449,18 @@ impl Canvas {
     /// once and copies it in afterwards. Only for the first thing drawn on a blank canvas.
     pub fn cached(&mut self, key: impl std::hash::Hash, draw: impl FnOnce(&mut Canvas)) {
         use std::hash::{Hash, Hasher};
-        static LAYERS: std::sync::Mutex<Vec<(u64, Vec<[f32; 4]>)>> = std::sync::Mutex::new(Vec::new());
+        /// (Kept as bytes: a 3x screen is 2.7 million pixels.)
+        type Kept = (u64, Vec<[u8; 4]>);
+        static LAYERS: std::sync::Mutex<Vec<Kept>> = std::sync::Mutex::new(Vec::new());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut h);
-        (self.w, self.h, self.s).hash(&mut h);
+        (self.w, self.h, self.s, self.hd).hash(&mut h);
         let k = h.finish();
         if let Ok(g) = LAYERS.lock() {
             if let Some((_, px)) = g.iter().find(|(kk, px)| *kk == k && px.len() == self.px.len()) {
-                self.px.copy_from_slice(px);
+                for (d, s) in self.px.iter_mut().zip(px) {
+                    *d = s.map(|v| v as f32 / 255.0);
+                }
                 return;
             }
         }
@@ -374,7 +470,7 @@ impl Canvas {
             if g.len() >= 12 {
                 g.remove(0);
             }
-            g.push((k, self.px.clone()));
+            g.push((k, self.px.iter().map(rgba8).collect()));
         }
     }
 
@@ -554,15 +650,23 @@ impl Canvas {
             VAlign::Center => y + (h - font.height) / 2,
             VAlign::Bottom => y + h - font.height,
         };
+        if self.hd {
+            self.hd_text(font, cx, cy, col, s, style);
+            return;
+        }
         for c in s.chars() {
             let Some((page, g)) = font.font.glyph(c) else {
                 continue;
             };
             if let Some(tex) = font.pages.get(page) {
                 let tex = tex.clone();
-                self.texture(cx, cy, g.w, g.h, g.u, g.v, &tex, style, col);
+                if font.zoom == 1.0 {
+                    self.texture(cx, cy, g.w, g.h, g.u, g.v, &tex, style, col);
+                } else {
+                    self.texture_stretched(cx, cy, font.char_width(c), (g.h as f32 * font.zoom).round() as i32, (g.u, g.v, g.w, g.h), &tex, style, col);
+                }
             }
-            cx += g.w;
+            cx += font.char_width(c);
         }
     }
 
@@ -589,6 +693,392 @@ impl Canvas {
             }
         }
         changed
+    }
+}
+
+// ------------------------------------------------------------------------------------------------- HD Interface
+// Ours (setting HDInterface): the original's art and lettering at the screen's own resolution instead of as blocks of
+// pixels. Nothing new is shipped: pictures are enlarged with their edges followed, and the small menu fonts are redrawn
+// from the player's own copy of the same typeface at its largest size, each letter where and as wide as it was.
+
+static HD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_hd(on: bool) {
+    HD.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn hd_on() -> bool {
+    HD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// `rgb` (already times its coverage) over what's there.
+#[inline(always)]
+fn cover(p: &mut [f32; 4], rgb: [f32; 3], a: f32) {
+    if a <= 0.0 {
+        return;
+    }
+    let k = 1.0 - a;
+    *p = [rgb[0] + p[0] * k, rgb[1] + p[1] * k, rgb[2] + p[2] * k, a + p[3] * k];
+}
+
+/// A picture enlarged s times.
+pub struct HdTex {
+    s: i32,
+    /// Its colours whatever the mask says (0..1, alpha 1): additive, opaque and modulated drawing.
+    flat: Vec<[f32; 4]>,
+    /// Masked: premultiplied, with a smooth edge.
+    cut: Vec<[f32; 4]>,
+}
+
+#[derive(Default)]
+pub struct HdCell(std::sync::Mutex<Option<Arc<HdTex>>>);
+
+impl Clone for HdCell {
+    fn clone(&self) -> Self {
+        HdCell::default()
+    }
+}
+
+impl std::fmt::Debug for HdCell {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HdCell")
+    }
+}
+
+impl HdCell {
+    fn get(&self, t: &UiTex, s: i32) -> Arc<HdTex> {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(h) = g.as_ref().filter(|h| h.s == s) {
+            return h.clone();
+        }
+        let h = Arc::new(enlarge(t, s));
+        *g = Some(h.clone());
+        h
+    }
+}
+
+/// Catmull-Rom weights at fraction t.
+#[inline(always)]
+fn cubic(t: f32) -> [f32; 4] {
+    let (t2, t3) = (t * t, t * t * t);
+    [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1.0, -1.5 * t3 + 2.0 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]
+}
+
+/// Scale2x, with near-equal colours counted as equal: diagonals and corners of line art stay sharp steps half as big.
+fn scale2x(src: &[[f32; 4]], w: usize, h: usize) -> Vec<[f32; 4]> {
+    let same = |a: &[f32; 4], b: &[f32; 4]| (a[0] - b[0]).abs() + (a[1] - b[1]).abs() + (a[2] - b[2]).abs() + 2.0 * (a[3] - b[3]).abs() < 0.09;
+    let mut out = vec![[0.0; 4]; w * h * 4];
+    for y in 0..h {
+        for x in 0..w {
+            let at = |dx: i32, dy: i32| &src[(y as i32 + dy).clamp(0, h as i32 - 1) as usize * w + (x as i32 + dx).clamp(0, w as i32 - 1) as usize];
+            let (e, b, d, f, hh) = (at(0, 0), at(0, -1), at(-1, 0), at(1, 0), at(0, 1));
+            let mut q = [*e; 4];
+            if !same(b, hh) && !same(d, f) {
+                if same(d, b) {
+                    q[0] = *d;
+                }
+                if same(b, f) {
+                    q[1] = *f;
+                }
+                if same(d, hh) {
+                    q[2] = *d;
+                }
+                if same(hh, f) {
+                    q[3] = *f;
+                }
+            }
+            let o = y * 2 * w * 2 + x * 2;
+            out[o] = q[0];
+            out[o + 1] = q[1];
+            out[o + w * 2] = q[2];
+            out[o + w * 2 + 1] = q[3];
+        }
+    }
+    out
+}
+
+/// A picture s times as big: sharp edges followed (Scale2x twice, then averaged down to size, so diagonals come out
+/// smooth), soft shading interpolated (bicubic); each pixel mixes the two by how hard the edges round it are.
+fn enlarge(t: &UiTex, s: i32) -> HdTex {
+    let (w, h, k) = (t.w as usize, t.h as usize, s as usize);
+    let flat: Vec<[f32; 4]> = t.px.iter().map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0]).collect();
+    let has_mask = t.px.iter().any(|p| p[3] < 128);
+    let run = |src: &[[f32; 4]]| -> Vec<[f32; 4]> {
+        let four = scale2x(&scale2x(src, w, h), w * 2, h * 2);
+        let (fw, fh) = (w * 4, h * 4);
+        // How hard the edges are round each texel (largest step to a neighbour).
+        let mut hard = vec![0f32; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                let c = src[y * w + x];
+                let mut m = 0f32;
+                for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+                    let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                        continue;
+                    }
+                    let n = src[ny as usize * w + nx as usize];
+                    m = m.max((c[0] - n[0]).abs().max((c[1] - n[1]).abs()).max((c[2] - n[2]).abs()).max((c[3] - n[3]).abs()));
+                }
+                hard[y * w + x] = ((m - 0.10) / 0.20).clamp(0.0, 1.0);
+            }
+        }
+        let mut out = vec![[0f32; 4]; w * k * h * k];
+        let r = 4.0 / k as f32;
+        for py in 0..h * k {
+            let (y0, y1) = (py as f32 * r, (py + 1) as f32 * r);
+            let sy = (py as f32 + 0.5) / k as f32 - 0.5;
+            let (iy, wy) = (sy.floor() as i32, cubic(sy - sy.floor()));
+            for px in 0..w * k {
+                let hd = hard[(py / k) * w + px / k];
+                let mut e = [0f32; 4];
+                if hd > 0.0 {
+                    // The 4x picture averaged over this pixel.
+                    let (x0, x1) = (px as f32 * r, (px + 1) as f32 * r);
+                    let mut area = 0.0;
+                    let mut fy = y0.floor();
+                    while fy < y1 {
+                        let hy = (fy + 1.0).min(y1) - fy.max(y0);
+                        let line = (fy as usize).min(fh - 1) * fw;
+                        let mut fx = x0.floor();
+                        while fx < x1 {
+                            let a = hy * ((fx + 1.0).min(x1) - fx.max(x0));
+                            let q = four[line + (fx as usize).min(fw - 1)];
+                            for i in 0..4 {
+                                e[i] += q[i] * a;
+                            }
+                            area += a;
+                            fx += 1.0;
+                        }
+                        fy += 1.0;
+                    }
+                    e = e.map(|v| v / area);
+                }
+                let mut b = [0f32; 4];
+                if hd < 1.0 {
+                    let sx = (px as f32 + 0.5) / k as f32 - 0.5;
+                    let (ix, wx) = (sx.floor() as i32, cubic(sx - sx.floor()));
+                    for (j, wj) in wy.iter().enumerate() {
+                        let line = (iy + j as i32 - 1).clamp(0, h as i32 - 1) as usize * w;
+                        for (i, wi) in wx.iter().enumerate() {
+                            let q = src[line + (ix + i as i32 - 1).clamp(0, w as i32 - 1) as usize];
+                            for c in 0..4 {
+                                b[c] += q[c] * wi * wj;
+                            }
+                        }
+                    }
+                }
+                out[py * w * k + px] = std::array::from_fn(|i| (e[i] * hd + b[i] * (1.0 - hd)).clamp(0.0, 1.0));
+            }
+        }
+        out
+    };
+    let big = run(&flat);
+    let cut = if has_mask {
+        let src: Vec<[f32; 4]> = t.px.iter().zip(&flat).map(|(p, f)| if p[3] < 128 { [0.0; 4] } else { *f }).collect();
+        run(&src)
+    } else {
+        big.clone()
+    };
+    HdTex { s, flat: big, cut }
+}
+
+/// One letter's coverage at a canvas scale, and its shadow's (the _DS fonts have one drawn in).
+struct Letter {
+    /// Cell size in canvas pixels, with `PAD` more on every side.
+    w: usize,
+    h: usize,
+    ink: Vec<f32>,
+    shadow: bool,
+}
+
+const PAD: i32 = 2;
+
+#[derive(Default)]
+pub struct HdLetters(std::sync::Mutex<std::collections::HashMap<(char, i32), Option<Arc<Letter>>>>);
+
+impl Clone for HdLetters {
+    fn clone(&self) -> Self {
+        HdLetters::default()
+    }
+}
+
+impl std::fmt::Debug for HdLetters {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HdLetters")
+    }
+}
+
+/// A bitmap letter's ink: how much of each pixel the stroke covers, and the box round it.
+struct Ink {
+    w: i32,
+    h: i32,
+    c: Vec<f32>,
+    /// (x0, y0, x1, y1), edges.
+    b: (f32, f32, f32, f32),
+    /// Opaque dark pixels: a drawn-in shadow.
+    dark: bool,
+}
+
+fn ink(font: &UiFont, ch: char) -> Option<Ink> {
+    let (page, g) = font.font.glyph(ch)?;
+    let t = font.pages.get(page)?;
+    let mut c = vec![0f32; (g.w * g.h) as usize];
+    let mut dark = false;
+    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, -1, -1);
+    for y in 0..g.h {
+        for x in 0..g.w {
+            let p = t.at(g.u + x, g.v + y);
+            if p[3] == 0 {
+                continue;
+            }
+            let l = p[0].max(p[1]).max(p[2]) as f32 / 255.0;
+            dark |= l < 0.25;
+            c[(y * g.w + x) as usize] = l;
+            if l > 0.35 {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x);
+                y1 = y1.max(y);
+            }
+        }
+    }
+    (x1 >= 0).then(|| {
+        // A soft edge pixel counts for the part of it that's covered.
+        let (w, get) = (g.w, |x: i32, y: i32| c[(y * g.w + x) as usize]);
+        let col = |x: i32| (y0..=y1).map(|y| get(x, y)).fold(0.0, f32::max);
+        let line = |y: i32| (x0..=x1).map(|x| get(x, y)).fold(0.0, f32::max);
+        let b = (x0 as f32 + 1.0 - col(x0), y0 as f32 + 1.0 - line(y0), x1 as f32 + col(x1), y1 as f32 + line(y1));
+        Ink { w, h: g.h, b, dark, c }
+    })
+}
+
+impl Ink {
+    /// Bicubic coverage at a point (pixel edges at whole numbers).
+    fn at(&self, x: f32, y: f32) -> f32 {
+        let (sx, sy) = (x - 0.5, y - 0.5);
+        let (ix, iy) = (sx.floor() as i32, sy.floor() as i32);
+        let (wx, wy) = (cubic(sx - sx.floor()), cubic(sy - sy.floor()));
+        let mut v = 0.0;
+        for (j, wj) in wy.iter().enumerate() {
+            let yy = iy + j as i32 - 1;
+            if yy < 0 || yy >= self.h {
+                continue;
+            }
+            for (i, wi) in wx.iter().enumerate() {
+                let xx = ix + i as i32 - 1;
+                if xx >= 0 && xx < self.w {
+                    v += self.c[(yy * self.w + xx) as usize] * wi * wj;
+                }
+            }
+        }
+        v
+    }
+
+    fn area(&self) -> f32 {
+        self.c.iter().sum()
+    }
+}
+
+/// A letter of `font` at `s` canvas pixels a unit: from the master typeface (its ink fitted to this letter's box, its
+/// strokes thinned or thickened until the letter weighs the same), else the letter's own pixels smoothed.
+fn letter(font: &UiFont, ch: char, scale: i32) -> Option<Letter> {
+    let s = scale as f32 * font.zoom;
+    let own = ink(font, ch)?;
+    let from = font.master.as_ref().and_then(|m| ink(m, ch));
+    let src = from.as_ref().unwrap_or(&own);
+    let (ob, sb) = (own.b, src.b);
+    let (kx, ky) = ((sb.2 - sb.0) / (ob.2 - ob.0), (sb.3 - sb.1) / (ob.3 - ob.1));
+    // Source pixels per canvas pixel: how sharp the edge can be made.
+    let step = (kx.max(ky) / s).max(0.02);
+    let (w, h) = ((own.w as f32 * s).ceil() as usize + PAD as usize * 2, (own.h as f32 * s).ceil() as usize + PAD as usize * 2);
+    const SUB: usize = 3;
+    let sharp = (1.0 / step).clamp(1.0, 8.0);
+    let draw = |bias: f32| -> Vec<f32> {
+        let mut out = vec![0f32; w * h];
+        for py in 0..h {
+            for px in 0..w {
+                let mut v = 0.0;
+                for j in 0..SUB {
+                    for i in 0..SUB {
+                        let x = (px as f32 + (i as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
+                        let y = (py as f32 + (j as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
+                        let q = src.at(sb.0 + (x - ob.0) * kx, sb.1 + (y - ob.1) * ky);
+                        v += ((q - 0.5 + bias) * sharp + 0.5).clamp(0.0, 1.0);
+                    }
+                }
+                out[py * w + px] = v / (SUB * SUB) as f32;
+            }
+        }
+        out
+    };
+    let mut got = draw(0.0);
+    if from.is_some() {
+        // The same weight as the small letter, within reason.
+        let want = own.area() * (s * s);
+        let (mut lo, mut hi) = (-0.28f32, 0.28f32);
+        for _ in 0..5 {
+            let mid = (lo + hi) / 2.0;
+            got = draw(mid);
+            if got.iter().sum::<f32>() > want {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+    }
+    Some(Letter { w, h, ink: got, shadow: own.dark })
+}
+
+impl Canvas {
+    fn hd_text(&mut self, font: &UiFont, cx: i32, cy: i32, col: Rgb, text: &str, style: Style) {
+        let s = self.s;
+        let mut run: Vec<(i32, Arc<Letter>)> = Vec::with_capacity(text.len());
+        let mut x = cx;
+        {
+            let mut g = font.letters.0.lock().unwrap_or_else(|e| e.into_inner());
+            for ch in text.chars() {
+                let w = font.char_width(ch);
+                if w == 0 {
+                    continue;
+                }
+                if let Some(l) = g.entry((ch, s)).or_insert_with(|| letter(font, ch, s).map(Arc::new)) {
+                    run.push((x, l.clone()));
+                }
+                x += w;
+            }
+        }
+        let (c0, c1, c2, c3) = (self.clip.0 * s, self.clip.1 * s, self.clip.2 * s, self.clip.3 * s);
+        let row = (self.w * s) as usize;
+        let rgb = [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0];
+        // Every letter's shadow first, so none falls on the letter before it.
+        for pass in 0..2 {
+            for (lx, l) in &run {
+                if pass == 0 && !l.shadow {
+                    continue;
+                }
+                let off = if pass == 0 { ((s as f32 * font.zoom * 0.8).round() as i32).max(1) } else { 0 };
+                let (ax, ay) = (lx * s - PAD + off, cy * s - PAD + off);
+                for py in (c1 - ay).max(0)..(c3 - ay).min(l.h as i32) {
+                    let at = (ay + py) as usize * row;
+                    let line = &l.ink[py as usize * l.w..(py as usize + 1) * l.w];
+                    for px in (c0 - ax).max(0)..(c2 - ax).min(l.w as i32) {
+                        let a = line[px as usize];
+                        if a <= 0.003 {
+                            continue;
+                        }
+                        let p = &mut self.px[at + (ax + px) as usize];
+                        if pass == 0 {
+                            cover(p, [0.0; 3], a * 0.9);
+                        } else if style == Style::Translucent {
+                            blend(p, rgb.map(|v| v * a), style);
+                        } else {
+                            cover(p, rgb.map(|v| v * a), a);
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -638,8 +1128,32 @@ pub fn wrap(font: &UiFont, text: &str, width: i32) -> Vec<String> {
     out
 }
 
+static BLIND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Colour-Blind Mode: meters go from blue (full) through yellow to orange (nearly empty).
+pub fn set_blind_palette(on: bool) {
+    BLIND.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Window.GetColorScaled: green above 80%, through yellow (40%) to red (10%), black at 0.
 pub fn color_scaled(percent: f32) -> Rgb {
+    if BLIND.load(std::sync::atomic::Ordering::Relaxed) {
+        let mix = |a: Rgb, b: Rgb, t: f32| std::array::from_fn(|i| (a[i] as f32 + (b[i] as f32 - a[i] as f32) * t) as u8);
+        const FULL: Rgb = [70, 160, 255];
+        const HALF: Rgb = [255, 235, 90];
+        const LOW: Rgb = [255, 110, 0];
+        return if percent > 0.80 {
+            FULL
+        } else if percent > 0.40 {
+            mix(HALF, FULL, (percent - 0.40) / 0.40)
+        } else if percent > 0.10 {
+            mix(LOW, HALF, (percent - 0.10) / 0.30)
+        } else if percent > 0.0 {
+            LOW
+        } else {
+            [0, 0, 0]
+        };
+    }
     if percent > 0.80 {
         [0, 255, 0]
     } else if percent > 0.40 {
@@ -665,6 +1179,7 @@ mod tests {
             w: 1,
             h: 1,
             px: vec![[255, 255, 255, 255]],
+            hd: Default::default(),
         };
         let mut c = Canvas::new(2, 1, 2);
         c.texture(0, 0, 2, 1, 0, 0, &tex, Style::Translucent, [100, 0, 0]);

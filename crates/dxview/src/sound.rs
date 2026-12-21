@@ -934,6 +934,9 @@ pub fn sound_system(
         } else {
             DEFAULT_RADIUS
         };
+        if let Some(p) = r.pos {
+            crate::access::heard(&r.sound, p, place(r.pos, radius).0 * r.volume, false);
+        }
         if r.slot != slot::NONE && r.owner != 0 {
             if let Some(&(old, t)) = st.slots.get(&(r.owner, r.slot)) {
                 let busy = st.audio.is_playing(old);

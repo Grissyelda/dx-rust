@@ -4413,6 +4413,7 @@ mod tests {
         else {
             return;
         };
+        crate::uicanvas::set_hd(std::env::var_os("UI_HD").is_some());
         let root = std::path::PathBuf::from(root);
         let mut assets = RuntimeAssets {
             classes: unreal_pkg::classes::ClassDb::open(&root.join("System")),

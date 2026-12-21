@@ -1091,7 +1091,7 @@ pub fn icon(i: usize, unlocked: bool, col: [u8; 3]) -> UiTex {
             }
         }
     }
-    UiTex { w: N as u32, h: N as u32, px }
+    UiTex { w: N as u32, h: N as u32, px, hd: Default::default() }
 }
 
 /// The persona Achievements screen's list (inside the Logs screen's frame): returns the scroll range.
@@ -1242,7 +1242,7 @@ fn lock_tex(col: [u8; 3]) -> UiTex {
             }
         }
     }
-    UiTex { w: W as u32, h: H as u32, px }
+    UiTex { w: W as u32, h: H as u32, px, hd: Default::default() }
 }
 
 /// A unix time as a calendar date (UTC), MM/DD/YYYY.

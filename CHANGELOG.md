@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **HD Interface** (Modern; *Enhancements*): menus, the HUD, inventory, computers and conversations are drawn at the
+  screen's own resolution, with the small text redrawn from the game's large lettering and the art smoothed instead of
+  doubled into blocks. Same layout, colors and themes. The launcher uses it too.
+- **Accessibility** (*Settings > Game Options > Accessibility...*, both looks): subtitle size and backing, captions for
+  sounds with the side they come from, color-blind palettes and picture correction, softer or no screen flashes and
+  camera shake, no flickering lights, and controller aim assist (slowdown, or slowdown and pull).
+- **Multiplayer**: Killphrases are now on in new rooms, along with Uniforms, Framing, Overwatch and Lockdowns.
+- **Skeletal Characters**: men's lips meet along the mouth painted on their faces, instead of just above it. (#77)
 - **Updates in the game and the launcher**: *Settings > Updates* (and the launcher's *Check for Updates* row) looks on
   GitHub for a newer build, downloads it, checks it, puts it in and restarts. *Update Channel* picks the releases or the
   nightly builds (made from every change). Saves, settings, key bindings and mods stay as they are; saves are also

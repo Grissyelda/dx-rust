@@ -134,6 +134,7 @@ pub fn draw_infolink(
 /// The InfoLink's background and border, the part that doesn't change with the transmission: with Lean Updates the
 /// HUD keeps it drawn and starts each redraw from a copy of it (classic_hud.rs).
 pub fn draw_infolink_frame(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas) {
+    c.shade(4, 4, c.w - 8, c.h - 8, crate::access::subtitle_backing());
     let h = c.h;
     for (i, (x, w)) in [(0, 256), (256, 175)].into_iter().enumerate() {
         if let Some(t) = hud.ui(assets, &format!("HUDInfolinkBackground_{}", i + 1)) {
@@ -281,8 +282,8 @@ fn wrap_cols(text: &str, cols: usize) -> Vec<String> {
 /// HUDConWindowFirst: the size it asks for at a given width.
 pub fn first_height(hud: &mut ClassicHud, assets: &mut RuntimeAssets, p: &PlayView, w: i32) -> i32 {
     let (Some(nf), Some(tf)) = (
-        hud.font(assets, "FontMenuHeaders_DS"),
-        hud.font(assets, "FontMenuSmall_DS"),
+        hud.font(assets, crate::access::subtitle_font("FontMenuHeaders_DS")),
+        hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")),
     ) else {
         return 40;
     };
@@ -297,13 +298,14 @@ pub fn first_height(hud: &mut ClassicHud, assets: &mut RuntimeAssets, p: &PlayVi
 
 pub fn draw_first(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas, p: &PlayView) {
     let (w, h) = (c.w, c.h);
+    c.shade(4, 4, c.w - 8, c.h - 8, crate::access::subtitle_backing());
     let bg = nine(hud, assets, "Background");
     let border = nine(hud, assets, "Border");
     c.borders(0, 0, w, h, &bg, crate::menuui::bg_style(), crate::menuui::h_col(0));
     c.borders(0, 0, w, h, &border, crate::menuui::border_style(), crate::menuui::border_col());
     let (Some(nf), Some(tf)) = (
-        hud.font(assets, "FontMenuHeaders_DS"),
-        hud.font(assets, "FontMenuSmall_DS"),
+        hud.font(assets, crate::access::subtitle_font("FontMenuHeaders_DS")),
+        hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")),
     ) else {
         return;
     };
@@ -363,8 +365,8 @@ fn bark_rows(
 /// HUDBarkDisplay.ParentRequestedPreferredSize: topMargin 13, rows 2 apart, bottomMargin 10, at least 40.
 pub fn bark_height(hud: &mut ClassicHud, assets: &mut RuntimeAssets, barks: &[(String, String)], w: i32) -> i32 {
     let (Some(nf), Some(tf)) = (
-        hud.font(assets, "FontMenuHeaders_DS"),
-        hud.font(assets, "FontMenuSmall_DS"),
+        hud.font(assets, crate::access::subtitle_font("FontMenuHeaders_DS")),
+        hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")),
     ) else {
         return 40;
     };
@@ -375,13 +377,14 @@ pub fn bark_height(hud: &mut ClassicHud, assets: &mut RuntimeAssets, barks: &[(S
 
 pub fn draw_barks(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: &mut Canvas, barks: &[(String, String)]) {
     let (w, h) = (c.w, c.h);
+    c.shade(4, 4, c.w - 8, c.h - 8, crate::access::subtitle_backing());
     let bg = nine(hud, assets, "Background");
     let border = nine(hud, assets, "Border");
     c.borders(0, 0, w, h, &bg, crate::menuui::bg_style(), crate::menuui::h_col(0));
     c.borders(0, 0, w, h, &border, crate::menuui::border_style(), crate::menuui::border_col());
     let (Some(nf), Some(tf)) = (
-        hud.font(assets, "FontMenuHeaders_DS"),
-        hud.font(assets, "FontMenuSmall_DS"),
+        hud.font(assets, crate::access::subtitle_font("FontMenuHeaders_DS")),
+        hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")),
     ) else {
         return;
     };
@@ -430,6 +433,7 @@ fn con_fonts(
     } else {
         ("FontConversation", "FontConversationBold")
     };
+    let (s, n) = (crate::access::subtitle_font(s), crate::access::subtitle_font(n));
     Some((hud.font(assets, s)?, hud.font(assets, n)?))
 }
 
@@ -577,6 +581,7 @@ mod tests {
         else {
             return;
         };
+        crate::uicanvas::set_hd(std::env::var_os("UI_HD").is_some());
         let root = std::path::PathBuf::from(root);
         let mut assets = RuntimeAssets {
             classes: unreal_pkg::classes::ClassDb::open(&root.join("System")),

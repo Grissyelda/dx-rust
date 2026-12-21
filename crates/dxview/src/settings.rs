@@ -112,6 +112,14 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("DialogueHotkeys", 0.0),
     ("InventorySort", 0.0),
     ("InventoryRotate", 0.0),
+    ("HDInterface", 0.0),
+    // Accessibility (access.rs).
+    ("SubtitleSize", 0.0),
+    ("SubtitleBacking", 0.0),
+    ("SoundCaptions", 0.0),
+    ("ColorBlind", 0.0),
+    ("ScreenFlashes", 0.0),
+    ("CameraShake", 0.0),
     ("PersistentDebris", 0.0),
     ("DiscordPresence", 1.0),
     // v2 medium enhancements (all off unless noted).

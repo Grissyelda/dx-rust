@@ -251,7 +251,7 @@ impl Default for DmRules {
             overwatch: true,
             lockdowns: true,
             framing: true,
-            killphrases: false,
+            killphrases: true,
         }
     }
 }
@@ -312,7 +312,7 @@ pub fn rules_from_settings(mode: Mode, friendly_fire: bool) -> DmRules {
         overwatch: on_unless_off("DmOverwatch"),
         lockdowns: on_unless_off("DmLockdowns"),
         framing: on_unless_off("DmFraming"),
-        killphrases: crate::settings::get("DmKillphrases") > 0.5,
+        killphrases: on_unless_off("DmKillphrases"),
     }
 }
 

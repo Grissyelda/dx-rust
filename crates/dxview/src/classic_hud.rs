@@ -148,6 +148,8 @@ enum Win {
     /// Multiplayer (ours): the news of the game (joined, left, went down, chat) at the top, and the chat line
     /// being typed under it.
     Net,
+    /// Accessibility: Sound Captions (access.rs).
+    Captions,
     /// The Nameless Mod's Radish Adventure (RadishHUD): lives, health radishes, the radish count, breath.
     Radish,
     /// The Nameless Mod's challenge timer (TNMTimerDisplay): time, limit and par, bottom right above the belt.
@@ -220,7 +222,7 @@ pub fn quote_text(lines: &[String], secs: f32) {
 }
 
 impl Win {
-    const ALL: [Win; 25] = [
+    const ALL: [Win; 26] = [
         Win::Hit,
         Win::Compass,
         Win::Ammo,
@@ -242,6 +244,7 @@ impl Win {
         Win::Fps,
         Win::Debug,
         Win::Net,
+        Win::Captions,
         Win::Radish,
         Win::ChallengeTimer,
         Win::Invader,
@@ -268,7 +271,8 @@ impl Win {
             | Win::Msg
             | Win::Fps
             | Win::Debug
-            | Win::Net => (0, 0),
+            | Win::Net
+            | Win::Captions => (0, 0),
             Win::ConCursor | Win::InfoLinkFace => (64, 64),
             // RadishHUD's children: the counters reach x 74 + 128, the breath gauge y 256 + 64.
             Win::Radish => (210, 330),
@@ -519,6 +523,12 @@ impl ClassicHud {
         if let Some(f) = self.fonts.get(name) {
             return f.clone();
         }
+        // "Name@150": that font half as big again (Subtitle Size).
+        if let Some((base, k)) = name.split_once('@').and_then(|(b, k)| Some((b, k.parse::<f32>().ok()? / 100.0))) {
+            let f = self.font(assets, base).map(|f| Arc::new(f.zoomed(k)));
+            self.fonts.insert(name.to_string(), f.clone());
+            return f;
+        }
         let f = load_font(assets, name).map(Arc::new);
         if f.is_none() {
             warn!("HUD font {name} not found");
@@ -562,6 +572,17 @@ impl ClassicHud {
 
 /// A Font from DeusExUI.u with its page textures.
 pub(crate) fn load_font(assets: &mut RuntimeAssets, name: &str) -> Option<UiFont> {
+    let f = load_font_plain(assets, name)?;
+    if !UiFont::in_menu_face(name) {
+        return Some(f);
+    }
+    // HD Interface: the small sizes are redrawn from the typeface's biggest.
+    static MASTER: std::sync::OnceLock<Option<Arc<UiFont>>> = std::sync::OnceLock::new();
+    let m = MASTER.get_or_init(|| load_font_plain(assets, "FontMenuExtraLarge").map(Arc::new)).clone();
+    Some(f.with_master(m))
+}
+
+fn load_font_plain(assets: &mut RuntimeAssets, name: &str) -> Option<UiFont> {
     // "Package.Font" names a font in a texture package (DXFonts.MainMenuTrueType) or a code package
     // (Engine.LargeFont in System/Engine.u); a bare name is in DeusExUI.u.
     let (pkg_name, name, root) = match name.split_once('.') {
@@ -679,6 +700,8 @@ pub struct Snapshot {
     swim_time: f32,
     /// Unreal yaw units.
     yaw: i32,
+    /// The eye, in Unreal units (Sound Captions' sides).
+    at: glam::DVec3,
     dead: bool,
     held: Option<HeldView>,
     pending: Option<usize>,
@@ -734,7 +757,11 @@ struct HudFrame {
     debug_w: i32,
     debug_h: i32,
     net_lines: Vec<(String, [u8; 3])>,
+    /// Sound Captions (access.rs).
+    cap_lines: Vec<(String, [u8; 3])>,
     net_w: i32,
+    cap_w: i32,
+    cap_h: i32,
     net_h: i32,
     msg_w: i32,
     msg_h: i32,
@@ -815,6 +842,8 @@ pub fn classic_hud_system(
         *swim_clock += dt;
     }
     gather_snapshot(&mut snap_keep, &ph, &weapons, &clips, lock.0, lock.1, &charged, yaw, *swim_clock);
+    let eye = cam.translation / dx_level::METERS_PER_UNIT;
+    snap_keep.at = glam::DVec3::new(eye.x as f64, eye.z as f64, eye.y as f64);
     let snap = &*snap_keep;
     take_messages(hud, assets, &mut msg, &mut ph, dt);
     let f = hud_frame(hud, assets, &msg, snap, s, sw, sh, dt);
@@ -862,13 +891,14 @@ pub fn classic_hud_system(
             Win::Fps => "hud::Fps",
             Win::Debug => "hud::Debug",
             Win::Net => "hud::Net",
+            Win::Captions => "hud::Captions",
             Win::Radish => "hud::Radish",
             Win::ChallengeTimer => "hud::ChallengeTimer",
             Win::Invader => "hud::Invader",
             Win::RadishWeapon => "hud::RadishWeapon",
         });
         // Windows that only change with what they show are redrawn only when that changes.
-        let key = window_key(w, &f, snap, hud, &inv, ww, wh, y, dt);
+        let key = window_key(w, &f, snap, hud, &inv, ww, wh, y, dt).map(|k| k ^ (crate::uicanvas::hd_on() as u64 * 0x9e37_79b9_7f4a_7c15));
         // A settings change (theme, translucency, borders) redraws everything.
         let key = key.map(|k| k ^ crate::settings::generation().wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let unchanged = key.is_some() && hud.keys.get(&w) == key.as_ref() && hud.last.contains_key(&w);
@@ -1145,6 +1175,12 @@ fn hud_frame(
         ),
         _ => (1, 1),
     };
+    let cap_font = hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS"));
+    let cap_lines = if snap.dead { Vec::new() } else { crate::access::captions(dt, snap.at, snap.yaw as f64 / 65536.0 * std::f64::consts::TAU) };
+    let (cap_w, cap_h) = match &cap_font {
+        Some(f) if !cap_lines.is_empty() => (cap_lines.iter().map(|(l, _)| f.width(l)).max().unwrap_or(1) + 16, cap_lines.len() as i32 * (f.height + 1) + 8),
+        _ => (1, 1),
+    };
     let (msg_w, msg_h) = match (&stay_msg, &msg_font) {
         (Some(t), Some(f)) => (f.width(t) + 2, f.height + 2),
         _ => (1, 1),
@@ -1211,7 +1247,8 @@ fn hud_frame(
         debug_w,
         debug_h,
         net_lines,
-        net_w,
+        cap_lines,
+        net_w, cap_w, cap_h,
         net_h,
         msg_w,
         msg_h,
@@ -1364,8 +1401,8 @@ impl HudFrame {
             ref debug_lines,
             debug_w,
             debug_h,
-            ref net_lines,
-            net_w,
+            ref net_lines, ref cap_lines,
+            net_w, cap_w, cap_h,
             net_h,
             msg_w,
             msg_h,
@@ -1461,6 +1498,8 @@ impl HudFrame {
             Win::Fps => (sw - fps_w - 4, 2, fps_w.max(1), fps_h.max(1), fps_text.is_some()),
             Win::Debug => (4, 4, debug_w.max(1), debug_h.max(1), !debug_lines.is_empty()),
             Win::Net => (sw / 2 - net_w / 2, 8, net_w.max(1), net_h.max(1), !net_lines.is_empty()),
+            // Above the ammo display's corner, clear of the belt and the InfoLink.
+            Win::Captions => (12, sh * 60 / 100 - cap_h / 2, cap_w.max(1), cap_h.max(1), !cap_lines.is_empty() && !menu),
             Win::Radish => (0, 0, ww, wh, crate::radish::active() && !menu),
             // TNMHUD: right edge, above the belt.
             Win::ChallengeTimer => (sw - 100, sh - 108 - Win::Belt.size().1 - 10, 100, 108, crate::tnmbonus::timer().is_some() && !menu),
@@ -1556,7 +1595,7 @@ fn window_key(
     y: i32,
     dt: f32,
 ) -> Option<u64> {
-    let HudFrame { s, sw, face_split, ref con, info_id, ref stay_msg, ref fps_text, ref debug_lines, ref net_lines, ref log_lines, .. } = *f;
+    let HudFrame { s, sw, face_split, ref con, info_id, ref stay_msg, ref fps_text, ref debug_lines, ref net_lines, ref cap_lines, ref log_lines, .. } = *f;
     match w {
         // With the portrait on a window of its own, the InfoLink changes only with its text.
         Win::InfoLink if face_split => con.link.as_ref().map(|l| {
@@ -1595,6 +1634,7 @@ fn window_key(
         Win::Fps => Some(hkey(&(fps_text, ww, wh, s))),
         Win::Debug => Some(hkey(&(debug_lines, ww, wh, s))),
         Win::Net => Some(hkey(&(net_lines, ww, wh, s))),
+        Win::Captions => Some(hkey(&(cap_lines, ww, wh, s))),
         Win::Radish => Some(hkey(&(crate::radish::hud_state(snap.breath), ww, wh, s))),
         Win::ChallengeTimer => Some(hkey(&(
             crate::tnmbonus::timer().map(|t| (t.0 as i32, t.1 as i32, t.2 as i32, t.3 && (crate::tnmbonus::clock() % 1.0) >= 0.75)),
@@ -1713,7 +1753,7 @@ fn draw_window(
         ref msg_font,
         ref fps_text,
         ref debug_lines,
-        ref net_lines,
+        ref net_lines, ref cap_lines,
         ref log_font,
         ref log_lines,
         ..
@@ -1796,6 +1836,14 @@ fn draw_window(
                     let x = (ww - f.width(l).min(ww)) / 2;
                     canvas.text(f, x + 1, y + 1, ww, f.height, HAlign::Left, VAlign::Top, [0, 0, 0], l);
                     canvas.text(f, x, y, ww, f.height, HAlign::Left, VAlign::Top, *c, l);
+                }
+            }
+        }
+        Win::Captions => {
+            canvas.shade(0, 0, ww, wh, crate::access::subtitle_backing().max(0.45));
+            if let Some(f) = hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")) {
+                for (i, (l, c)) in cap_lines.iter().enumerate() {
+                    canvas.text(&f, 8, 4 + i as i32 * (f.height + 1), ww, f.height, HAlign::Left, VAlign::Top, *c, l);
                 }
             }
         }
@@ -1962,6 +2010,8 @@ fn hud_part(w: Win) -> (bool, f32, f32) {
         Win::Log => 4,
         Win::Active => 5,
         Win::Damage => 6,
+        // Subtitle Size: the InfoLink (a fixed window of typed text) grows whole.
+        Win::InfoLink | Win::InfoLinkFace => return (true, crate::access::subtitle_scale(), 1.0),
         _ => return (true, 1.0, 1.0),
     };
     let gen = crate::settings::generation();
@@ -3417,6 +3467,8 @@ mod tests {
                 .unwrap_or_default();
             hud.received.push((icon, label));
         }
+        // HUD_PREVIEW_HD=1: the HD Interface.
+        crate::uicanvas::set_hd(env_on!("HUD_PREVIEW_HD"));
         let (fw, fh, s) = (1920i32, 1080i32, 2i32);
         let (sw, sh) = (fw / s, fh / s);
         let mut frame = vec![[0.16f32, 0.18, 0.2]; (fw * fh) as usize];

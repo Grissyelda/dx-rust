@@ -35,8 +35,9 @@ impl Art {
         let sys = root.join("System");
         let ui = ["DeusExUI.u", "deusexui.u"].iter().map(|f| sys.join(f)).find(|p| p.exists())?;
         let mut lib = TexLib::new(root);
-        let title = Arc::new(load_font(&mut lib, &ui, "FontMenuTitle")?);
-        let small = Arc::new(load_font(&mut lib, &ui, "FontMenuSmall")?);
+        let master = load_font(&mut lib, &ui, "FontMenuExtraLarge").map(Arc::new);
+        let title = Arc::new(load_font(&mut lib, &ui, "FontMenuTitle")?.with_master(master.clone()));
+        let small = Arc::new(load_font(&mut lib, &ui, "FontMenuSmall")?.with_master(master));
         let mut colors = [[255u8; 3]; 13];
         let mut db = unreal_pkg::classes::ClassDb::open(&sys);
         let name = MENU_THEMES.get(theme).copied().unwrap_or("Grey");

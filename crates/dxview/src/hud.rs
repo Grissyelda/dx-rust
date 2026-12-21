@@ -51,6 +51,14 @@ pub fn screen_scales(win: &Window, w: i32, h: i32) -> (i32, f32) {
     let (pw, ph) = (win.physical_width() as f32, win.physical_height() as f32);
     let fitf = (pw / w as f32).min(ph / h as f32).max(1.0);
     let fit = fitf.floor() as i32;
+    // HD Interface: drawn at the resolution it's shown at (up to 3x: a 4K screen's 4x is filtered up from that).
+    if crate::uicanvas::hd_on() {
+        let k = match crate::settings::hud_scale_step() {
+            s if s > 0 => fitf,
+            s => (fit + s).clamp(1, fit) as f32,
+        };
+        return ((k.ceil() as i32).clamp(1, 3), k);
+    }
     match crate::settings::hud_scale_step() {
         s if s > 0 => (fitf.ceil() as i32, fitf),
         s => {
@@ -61,6 +69,11 @@ pub fn screen_scales(win: &Window, w: i32, h: i32) -> (i32, f32) {
             (1, k as f32)
         }
     }
+}
+
+/// Settings > Enhancements > Interface: HD Interface.
+pub fn hd_system() {
+    crate::uicanvas::set_hd(setting!("HDInterface") > 0.5);
 }
 
 /// Linear filtering for a screen canvas shown at a fractional scale (nearest when whole).
@@ -316,7 +329,7 @@ pub fn crosshair_system(
     let critter = crate::critters::trace_birds(eye, eye + dir * 8000.0).filter(|&(_, f)| f <= hit.fraction && mover_target.is_none_or(|m| f < m.1));
     if let Some((_, f)) = critter {
         target_dist = Some(8000.0 * f);
-        color = Color::srgb(0.0, 1.0, 0.0);
+        color = Color::srgb_from_array(crate::access::friendly());
     } else if let Some((_, f)) = mover_target {
         target_dist = Some(8000.0 * f);
     } else if let Some(b) = hit.actor {
@@ -333,11 +346,36 @@ pub fn crosshair_system(
             ON_ENEMY.store(hostile, std::sync::atomic::Ordering::Relaxed);
             AIMED.store(b + 1, std::sync::atomic::Ordering::Relaxed);
             color = if hostile {
-                Color::srgb(1.0, 0.0, 0.0)
+                Color::srgb_from_array(crate::access::hostile())
             } else {
-                Color::srgb(0.0, 1.0, 0.0)
+                Color::srgb_from_array(crate::access::friendly())
             };
         }
+    }
+    // Controller Aim Assist's pull: the nearest enemy in the cone he can see.
+    if crate::access::pull_on() {
+        let right = DVec3::new(-dir.y, dir.x, 0.0).normalize_or_zero();
+        let up = dir.cross(right) * -1.0;
+        let up = if up.z < 0.0 { -up } else { up };
+        let mut best: Option<Vec2> = None;
+        for n in npcs.iter().filter(|n| n.state != crate::ai::NpcState::Dead && n.hates("Player")) {
+            let Some(b) = blockers.list.get(n.blocker) else { continue };
+            // (The chest: a little over the middle.)
+            let to = b.center + DVec3::Z * b.height * 0.25 - eye;
+            let far = to.length();
+            if !(40.0..4000.0).contains(&far) || to.dot(dir) <= 0.0 {
+                continue;
+            }
+            let t = to / far;
+            let a = Vec2::new(t.dot(right).asin() as f32, t.dot(up).asin() as f32);
+            if a.length() < crate::access::PULL_CONE && best.is_none_or(|q| a.length() < q.length()) {
+                let h = world.trace(eye, eye + to, DVec3::ZERO);
+                if h.actor == Some(n.blocker) || h.fraction > 0.98 {
+                    best = Some(a);
+                }
+            }
+        }
+        crate::access::set_target(best);
     }
     // The scope and binocular views hide the crosshair (DeusExScopeView.ActivateView).
     let zoomed = zoom.0.is_some();

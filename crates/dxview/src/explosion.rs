@@ -241,9 +241,10 @@ pub struct ScreenFlash {
 impl ScreenFlash {
     /// ClientFlash(scale, fog) with fog already in 0..1 units (the script's vector x 0.001).
     pub fn add(&mut self, scale: f32, fog: [f32; 3]) {
-        self.desired_scale += scale;
+        let k = crate::access::flash();
+        self.desired_scale += scale * k;
         for i in 0..3 {
-            self.desired_fog[i] += fog[i];
+            self.desired_fog[i] += fog[i] * k;
         }
     }
 }

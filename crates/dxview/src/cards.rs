@@ -480,7 +480,7 @@ mod tests {
         let d = crate::deathmatch::data();
         let font = crate::uicanvas::UiFont::new(
             unreal_pkg::objects::Font { pages: vec![(0, Vec::new())], chars_per_page: 256 },
-            vec![std::sync::Arc::new(crate::uicanvas::UiTex { w: 1, h: 1, px: vec![[0; 4]] })],
+            vec![std::sync::Arc::new(crate::uicanvas::UiTex { w: 1, h: 1, px: vec![[0; 4]], hd: Default::default() })],
         );
         let n = d.cosmetics.cards.len() as i32;
         let mut c = Canvas::new(CARD_W * 2 + 12, (CARD_H + 6) * ((n + 1) / 2), 2);
@@ -498,7 +498,7 @@ mod tests {
         assert!(d.cosmetics.cards.len() >= 8 && d.cosmetics.tag_colors.len() >= 6);
         let font = crate::uicanvas::UiFont::new(
             unreal_pkg::objects::Font { pages: vec![(0, Vec::new())], chars_per_page: 256 },
-            vec![std::sync::Arc::new(crate::uicanvas::UiTex { w: 1, h: 1, px: vec![[0; 4]] })],
+            vec![std::sync::Arc::new(crate::uicanvas::UiTex { w: 1, h: 1, px: vec![[0; 4]], hd: Default::default() })],
         );
         for k in &d.cosmetics.cards {
             let mut c = Canvas::new(CARD_W, CARD_H, 2);

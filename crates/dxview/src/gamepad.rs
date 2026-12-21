@@ -857,6 +857,11 @@ pub fn move_axes() -> Option<Vec2> {
 /// View turn this frame (yaw, pitch) in radians from the right stick: an exponent-2 curve, up to 220 deg/s
 /// horizontally and 150 vertically at default sensitivity, scaled by the horizontal and vertical Look Sensitivity
 /// and inverted with Invert Pad Look.
+/// Aim assist's pull as a turn of the look axes (right, up).
+fn pull_turn(dt: f32, steering: bool) -> Vec2 {
+    crate::access::pull(dt, steering)
+}
+
 pub fn look_delta(dt: f32) -> Vec2 {
     let f = frame();
     // The aug wheel has the right stick while it's up.
@@ -865,8 +870,10 @@ pub fn look_delta(dt: f32) -> Vec2 {
     }
     let m = f.rs.length();
     if m <= 0.0 {
-        return Vec2::ZERO;
+        // (Aim assist's pull goes on while walking past an enemy.)
+        return pull_turn(dt, f.ls.length() > 0.2);
     }
+    let steering = m > 0.05 || f.ls.length() > 0.2;
     let curved = f.rs / m * m.powf(2.0);
     let table = [0.5, 0.75, 1.0, 1.4, 1.9];
     let sens_h = table[(setting!("PadLookSensitivityH") as usize).min(4)];
@@ -874,7 +881,7 @@ pub fn look_delta(dt: f32) -> Vec2 {
     let inv = if setting!("PadInvertLook") > 0.5 { -1.0 } else { 1.0 };
     // Aim slowdown (Enhancement): 40% slower while the crosshair is on an enemy.
     let slow = if setting!("PadAimSlowdown") > 0.5 && crate::hud::on_enemy() { 0.6 } else { 1.0 };
-    Vec2::new(
+    pull_turn(dt, steering) + Vec2::new(
         curved.x * 220f32.to_radians() * sens_h * slow * dt,
         curved.y * 150f32.to_radians() * sens_v * slow * inv * dt,
     )

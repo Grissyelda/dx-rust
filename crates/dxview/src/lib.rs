@@ -201,6 +201,7 @@ mod swim;
 mod trash;
 mod triggers;
 mod smartai;
+mod access;
 mod achievements;
 #[cfg(test)]
 mod achtest;
@@ -1048,6 +1049,7 @@ fn add_startup_systems(app: &mut App) {
         .add_systems(Startup, (detect_bc1, loader::first_level_setup).chain())
         .add_systems(First, loader::loader_system.before(save::save_first_system))
         .add_systems(First, cursor_watchdog_system)
+        .add_systems(First, (hud::hd_system, access::access_system))
         .add_systems(PostUpdate, cursor_record_system)
         .add_systems(Update, (loader::settle_system, loader::loading_screen_system).chain())
         .add_systems(Update, movers::mover_riders_system.after(movers::tick_movers).before(actors::deco_physics))

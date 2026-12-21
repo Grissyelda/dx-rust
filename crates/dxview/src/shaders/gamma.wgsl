@@ -100,6 +100,32 @@ fn agx(x: vec3<f32>) -> vec3<f32> {
     return pow(clamp(c, vec3(0.0), vec3(1.0)), vec3(2.2));
 }
 
+// Colour-Blind Mode (access.rs): what the eye would lose is found by simulating it (Vienot's cone model) and moved into
+// the colours it does see (daltonization).
+fn daltonize(c: vec3<f32>, mode: f32) -> vec3<f32> {
+    let l = dot(c, vec3(17.8824, 43.5161, 4.11935));
+    let m = dot(c, vec3(3.45565, 27.1554, 3.86714));
+    let s = dot(c, vec3(0.0299566, 0.184309, 1.46709));
+    var e = vec3(l, m, s);
+    if (mode < 1.5) {
+        e.x = 2.02344 * m - 2.52581 * s;
+    } else if (mode < 2.5) {
+        e.y = 0.494207 * l + 1.24827 * s;
+    } else {
+        e.z = -0.395913 * l + 0.801109 * m;
+    }
+    let seen = vec3(
+        dot(e, vec3(0.0809444479, -0.130504409, 0.116721066)),
+        dot(e, vec3(-0.0102485335, 0.0540193266, -0.113614708)),
+        dot(e, vec3(-0.000365296938, -0.00412161469, 0.693511405)));
+    let lost = c - seen;
+    var add = vec3(0.0, 0.7 * lost.r + lost.g, 0.7 * lost.r + lost.b);
+    if (mode > 2.5) {
+        add = vec3(lost.r + 0.7 * lost.b, lost.g + 0.7 * lost.b, 0.0);
+    }
+    return clamp(c + add, vec3(0.0), vec3(1.0));
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var c = textureSample(screen_texture, texture_sampler, in.uv);
@@ -118,6 +144,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     let display = pow(lin, vec3(1.0 / 2.2));
     let lifted = pow(display, vec3(1.0 / max(settings.gamma, 0.1)));
     // Unreal adds the view fog (FlashFog / zone ViewFog) to the finished picture.
-    let fogged = min(lifted + vec3(settings.fog_r, settings.fog_g, settings.fog_b), vec3(1.0));
+    var fogged = min(lifted + vec3(settings.fog_r, settings.fog_g, settings.fog_b), vec3(1.0));
+    if (settings.pad0 > 0.5) {
+        fogged = daltonize(fogged, settings.pad0);
+    }
     return vec4(pow(fogged, vec3(2.2)), c.a);
 }

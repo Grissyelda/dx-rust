@@ -20,6 +20,11 @@ static STATE: Mutex<Option<Shake>> = Mutex::new(None);
 
 /// ShakeView(shaketime, RollMag, vertmag) -> ClientShake(X = roll, Y = 100 time, Z = 100 vert).
 pub fn shake_view(time: f32, roll: f32, vert: f32) {
+    let k = crate::access::shake();
+    let (roll, vert) = (roll * k, vert * k);
+    if k <= 0.0 {
+        return;
+    }
     if let Ok(mut s) = STATE.lock() {
         let s = s.get_or_insert_with(Shake::default);
         if s.shakemag < roll || s.shaketimer <= time {
@@ -36,6 +41,7 @@ pub fn shake_view(time: f32, roll: f32, vert: f32) {
 static JOLT: Mutex<f64> = Mutex::new(0.0);
 
 pub fn jolt_view(mag: f64) {
+    let mag = mag * crate::access::shake() as f64;
     if let Ok(mut j) = JOLT.lock() {
         if j.abs() < mag.abs() {
             *j = mag;
