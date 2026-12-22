@@ -31,7 +31,7 @@ fn gather(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec4<f32>, ortho:
     let cluster_index = clustering::view_fragment_cluster_index(frag_coord.xy, view_z, ortho);
     let ranges = clustering::unpack_clusterable_object_index_ranges(cluster_index);
     var count = 0u;
-    for (var i: u32 = ranges.first_spot_light_index_offset; i < ranges.first_reflection_probe_index_offset; i = i + 1u) {
+    for (var i: u32 = ranges.first_spot_light_index_offset; i < ranges.first_rect_light_index_offset; i = i + 1u) {
         if (count >= 4u) {
             break;
         }

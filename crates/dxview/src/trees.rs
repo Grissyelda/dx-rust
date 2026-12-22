@@ -60,7 +60,7 @@ impl Plugin for TreesPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<PlantMaterial>::default())
             .add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-                let _ = shaders.insert(&SWAY_SHADER, Shader::from_wesl(include_str!("shaders/plant_sway.wesl"), "embedded://dxview/plant_sway.wesl"));
+                let _ = shaders.insert(&SWAY_SHADER, crate::util::shader("plant_sway", include_str!("shaders/plant_sway.wesl")));
             })
             .add_systems(Update, trees_system);
     }

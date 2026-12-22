@@ -361,7 +361,7 @@ impl Plugin for LmLightsPlugin {
         use bevy::render::renderer::{RenderGraph, RenderGraphSystems};
         use bevy::render::{RenderApp, RenderStartup};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&LMLIGHTS_SHADER, Shader::from_wesl(include_str!("shaders/lmlights.wesl"), "embedded://dxview/lmlights.wesl"));
+            let _ = shaders.insert(&LMLIGHTS_SHADER, crate::util::shader("lmlights", include_str!("shaders/lmlights.wesl")));
         });
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app

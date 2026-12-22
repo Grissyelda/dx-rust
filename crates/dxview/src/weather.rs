@@ -1134,7 +1134,7 @@ impl Material for RainMaterial {
 }
 
 pub fn setup_rain_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&RAIN_SHADER, Shader::from_wesl(include_str!("shaders/rain.wesl"), "embedded://dxview/rain.wesl"));
+    let _ = shaders.insert(&RAIN_SHADER, crate::util::shader("rain", include_str!("shaders/rain.wesl")));
 }
 
 /// Where rain coming down a 16-unit cell lands: straight down from the cell's ceiling `top` (the collision, a drawn

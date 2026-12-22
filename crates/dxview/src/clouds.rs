@@ -69,7 +69,7 @@ impl Material for CloudMaterial {
 }
 
 pub fn setup_cloud_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&CLOUD_SHADER, Shader::from_wesl(include_str!("shaders/clouds.wesl"), "embedded://dxview/clouds.wesl"));
+    let _ = shaders.insert(&CLOUD_SHADER, crate::util::shader("clouds", include_str!("shaders/clouds.wesl")));
 }
 
 #[derive(Component)]

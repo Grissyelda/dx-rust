@@ -230,7 +230,7 @@ impl Plugin for UpscalePlugin {
         use bevy::core_pipeline::{schedule::Core3d, Core3dSystems};
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&EASU_SHADER, Shader::from_wesl(include_str!("shaders/easu.wesl"), "embedded://dxview/easu.wesl"));
+            let _ = shaders.insert(&EASU_SHADER, crate::util::shader("easu", include_str!("shaders/easu.wesl")));
         });
         app.add_plugins(bevy::render::extract_component::ExtractComponentPlugin::<UpscaleSource>::default());
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };

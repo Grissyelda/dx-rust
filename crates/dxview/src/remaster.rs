@@ -371,7 +371,7 @@ impl UiMaterial for WipeMaterial {
 }
 
 pub fn setup_wipe_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&WIPE_SHADER, Shader::from_wesl(include_str!("shaders/wipe.wesl"), "embedded://dxview/wipe.wesl"));
+    let _ = shaders.insert(&WIPE_SHADER, crate::util::shader("wipe", include_str!("shaders/wipe.wesl")));
 }
 
 #[derive(Component)]

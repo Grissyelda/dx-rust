@@ -68,7 +68,7 @@ impl MaterialExtension for MirrorExt {
 pub fn setup_mirror_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &MIRROR_SHADER,
-        Shader::from_wesl(include_str!("shaders/mirror.wesl"), "embedded://dxview/mirror.wesl"),
+        crate::util::shader("mirror", include_str!("shaders/mirror.wesl")),
     );
 }
 

@@ -46,7 +46,7 @@ pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         let mut shaders = app.world_mut().resource_mut::<Assets<bevy::shader::Shader>>();
-        let h = shaders.add(bevy::shader::Shader::from_wesl(include_str!("shaders/fx.wesl"), "embedded://dxview/fx.wesl"));
+        let h = shaders.add(crate::util::shader("fx", include_str!("shaders/fx.wesl")));
         let _ = SHADER.set(h);
         app.add_plugins(bevy::pbr::MaterialPlugin::<FxMaterial>::default()).add_systems(Update, fx_system.after(crate::fly));
     }

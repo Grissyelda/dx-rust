@@ -85,15 +85,15 @@ impl MaterialExtension for VertAnim {
 pub fn setup_anim_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &ANIM_SHADER,
-        Shader::from_wesl(include_str!("shaders/vert_anim.wesl"), "embedded://dxview/vert_anim.wesl"),
+        crate::util::shader("vert_anim", include_str!("shaders/vert_anim.wesl")),
     );
     let _ = shaders.insert(
         &ANIM_FRAG_SHADER,
-        Shader::from_wesl(include_str!("shaders/anim_frag.wesl"), "embedded://dxview/anim_frag.wesl"),
+        crate::util::shader("anim_frag", include_str!("shaders/anim_frag.wesl")),
     );
     let _ = shaders.insert(
         &ANIM_PREPASS_SHADER,
-        Shader::from_wesl(include_str!("shaders/vert_anim_prepass.wesl"), "embedded://dxview/vert_anim_prepass.wesl"),
+        crate::util::shader("vert_anim_prepass", include_str!("shaders/vert_anim_prepass.wesl")),
     );
 }
 

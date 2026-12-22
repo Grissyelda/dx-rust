@@ -947,7 +947,7 @@ pub fn default_gamma() -> f32 {
 pub fn setup_gamma_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &GAMMA_SHADER,
-        Shader::from_wesl(include_str!("shaders/gamma.wesl"), "embedded://dxview/gamma.wesl"),
+        crate::util::shader("gamma", include_str!("shaders/gamma.wesl")),
     );
 }
 

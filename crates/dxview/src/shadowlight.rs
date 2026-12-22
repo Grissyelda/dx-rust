@@ -198,11 +198,11 @@ pub const SPOTS_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("2c7d9a51-6e3
 pub fn setup_bsp_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &SPOTS_SHADER,
-        Shader::from_wesl(include_str!("shaders/shadow_spots.wesl"), "embedded://dxview/shadow_spots.wesl"),
+        crate::util::shader("shadow_spots", include_str!("shaders/shadow_spots.wesl")),
     );
     let _ = shaders.insert(
         &BSP_SHADER,
-        Shader::from_wesl(include_str!("shaders/bsp_shadow.wesl"), "embedded://dxview/bsp_shadow.wesl"),
+        crate::util::shader("bsp_shadow", include_str!("shaders/bsp_shadow.wesl")),
     );
 }
 

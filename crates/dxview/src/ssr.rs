@@ -105,7 +105,7 @@ impl Plugin for SsrPlugin {
         use bevy::core_pipeline::{schedule::Core3d, tonemapping::tonemapping, Core3dSystems};
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&SSR_SHADER, Shader::from_wesl(include_str!("shaders/ssr.wesl"), "embedded://dxview/ssr.wesl"));
+            let _ = shaders.insert(&SSR_SHADER, crate::util::shader("ssr", include_str!("shaders/ssr.wesl")));
         });
         app.add_plugins((
             bevy::render::extract_component::ExtractComponentPlugin::<SsrSettings>::default(),

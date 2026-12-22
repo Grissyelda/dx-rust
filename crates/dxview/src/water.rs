@@ -85,7 +85,7 @@ impl MaterialExtension for WaterExt {
 pub fn setup_water_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &WATER_SHADER,
-        Shader::from_wesl(include_str!("shaders/water.wesl"), "embedded://dxview/water.wesl"),
+        crate::util::shader("water", include_str!("shaders/water.wesl")),
     );
 }
 

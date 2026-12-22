@@ -78,3 +78,16 @@ pub fn fnv1a(s: &str) -> u64 {
     }
     h
 }
+
+/// One of our shaders (src/shaders/<name>.wesl), importable by the others as `dxview::<name>`. DXVIEW_SHADER_DIR=<dir>
+/// takes `<name>.wesl` from there when it exists, to try a change without building.
+pub fn shader(name: &str, source: &'static str) -> bevy::shader::Shader {
+    let path = format!("embedded://dxview/{name}.wesl");
+    if let Some(s) = std::env::var_os("DXVIEW_SHADER_DIR")
+        .and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join(format!("{name}.wesl"))).ok())
+    {
+        println!("shader: {name} from DXVIEW_SHADER_DIR");
+        return bevy::shader::Shader::from_wesl(s, path);
+    }
+    bevy::shader::Shader::from_wesl(source, path)
+}

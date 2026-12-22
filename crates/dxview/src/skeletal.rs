@@ -499,7 +499,7 @@ impl MaterialExtension for ActorLit {
 }
 
 pub fn setup_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&ACTOR_SHADER, Shader::from_wesl(include_str!("shaders/actor_lit.wesl"), "embedded://dxview/actor_lit.wesl"));
+    let _ = shaders.insert(&ACTOR_SHADER, crate::util::shader("actor_lit", include_str!("shaders/actor_lit.wesl")));
 }
 
 // ------------------------------------------------------------------------------------------------ runtime
