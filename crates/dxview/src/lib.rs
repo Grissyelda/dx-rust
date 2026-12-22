@@ -1304,7 +1304,7 @@ fn add_render_systems(app: &mut App) {
         .add_systems(Update, particles::barrel_fire_system.before(particles::particle_system))
         .add_systems(Update, weather::weather_system.after(fly))
         .add_systems(Update, (shadowlight::shadow_light_system.after(fly), shadowlight::tag_casters_system, shadowlight::assign_system.after(shadowlight::shadow_light_system).after(shadowlight::tag_casters_system), shadowlight::no_transparent_shadows_system))
-        .add_systems(Update, fx::fx_system.after(fly))
+        .add_plugins(fx::FxPlugin)
         .add_systems(Update, thirdperson::toggle_system)
         .add_systems(Update, audiofx::soundscape_system)
         .add_systems(Update, (atmosphere::fog_system, atmosphere::halo_system.after(fly), skyline::skyline_system, clouds::clouds_system, clouds::lightning_sky_system.after(clouds::clouds_system), wisp::wisp_system.after(fly)))

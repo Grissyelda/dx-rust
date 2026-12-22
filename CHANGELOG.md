@@ -17,6 +17,10 @@
 - **Ragdolls** are far less janky: knees and elbows no longer snap round when a body goes limp (they turned about a
   hundred degrees on the first step), raised arms aren't flung away, limbs rest on the body and bodies on each other,
   and an arm that goes through a wall comes back instead of dragging the body along it.
+- **Enhanced Effects** (Modern) redrawn: tapered sparks that cool from white to red and break up where they bounce,
+  billowing smoke and dust that fades softly into walls and floors, splinters, stone chips and glass shards, a flash
+  where a bullet strikes, and explosions with a fireball that cools into its smoke, a ring of dust along the floor
+  and burning debris trailing smoke.
 - **Settings that rebuild the map** (textures, lighting, terminals and the like) apply when you close the menu: the map
   is saved, built again and loaded back, instead of waiting for the next one.
 - **Accessibility** (*Settings > Game Options > Accessibility...*, both looks): subtitle size and backing, captions for

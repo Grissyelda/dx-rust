@@ -8,8 +8,9 @@
 //! - Electricity (elements.rs): sparks crawling over water.
 //!
 //! One pool of CPU particles drawn as two meshes of camera-facing quads (glowing ones added, the rest blended),
-//! each a fixed size so the render world never reallocates them. The sprites are drawn here (a soft disc), so
-//! nothing depends on the game's textures.
+//! each a fixed size so the render world never reallocates them. The sprites are drawn here (`atlas`: sparks,
+//! billowing smoke, flame, splinters, chips, flashes), so nothing depends on the game's textures. Hot things cool as
+//! they go (`heat`: white, yellow, orange, dull red) and shine past white, so Bloom picks them up.
 
 use crate::{FlyCam, LevelRes, SkyCam};
 use bevy::asset::RenderAssetUsages;
@@ -20,8 +21,39 @@ use dx_level::ue_to_bevy;
 use glam::DVec3;
 use std::sync::Mutex;
 
-const MAX_GLOW: usize = 1200;
-const MAX_SOFT: usize = 900;
+/// The particles' material: soft where they meet the scene (shaders/fx.wgsl).
+pub type FxMaterial = bevy::pbr::ExtendedMaterial<StandardMaterial, SoftFx>;
+
+#[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
+pub struct SoftFx {}
+
+static SHADER: std::sync::OnceLock<Handle<bevy::shader::Shader>> = std::sync::OnceLock::new();
+
+impl bevy::pbr::MaterialExtension for SoftFx {
+    fn fragment_shader() -> bevy::shader::ShaderRef {
+        SHADER.get().cloned().map_or(bevy::shader::ShaderRef::Default, |h| h.into())
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+pub struct FxPlugin;
+
+impl Plugin for FxPlugin {
+    fn build(&self, app: &mut App) {
+        let mut shaders = app.world_mut().resource_mut::<Assets<bevy::shader::Shader>>();
+        let h = shaders.add(bevy::shader::Shader::from_wgsl(include_str!("shaders/fx.wgsl"), "dxview/fx.wgsl"));
+        let _ = SHADER.set(h);
+        app.add_plugins(bevy::pbr::MaterialPlugin::<FxMaterial>::default()).add_systems(Update, fx_system.after(crate::fly));
+    }
+}
+
+const MAX_GLOW: usize = 1400;
+const MAX_SOFT: usize = 1000;
 
 pub fn on() -> bool {
     setting!("EnhancedFX") > 0.5
@@ -44,6 +76,74 @@ struct P {
     streak: bool,
     /// Bounces off the level (sparks, chips).
     bounce: bool,
+    /// Its picture, how far it's turned (radians) and how fast it turns.
+    sprite: Sprite,
+    rot: f32,
+    spin: f32,
+    /// Coloured by how hot it still is (1 = white hot at the start) instead of `col`.
+    hot: f32,
+    /// Leaves smoke behind (burning debris): seconds until the next puff.
+    trail: Option<f32>,
+}
+
+impl Default for P {
+    fn default() -> P {
+        P {
+            pos: DVec3::ZERO,
+            vel: DVec3::ZERO,
+            life: 0.0,
+            max: 1.0,
+            size: (1.0, 1.0),
+            col: [1.0; 4],
+            col_end: [1.0, 1.0, 1.0, 0.0],
+            gravity: 0.0,
+            drag: 0.0,
+            glow: false,
+            streak: false,
+            bounce: false,
+            sprite: Sprite::Disc,
+            rot: 0.0,
+            spin: 0.0,
+            hot: 0.0,
+            trail: None,
+        }
+    }
+}
+
+/// The atlas's pictures (4 x 4 cells).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Sprite {
+    Disc,
+    /// A spark along its way: hot head to the right, fading tail.
+    Spark,
+    Flash,
+    Splinter,
+    Smoke(u8),
+    Flame(u8),
+    Chip(u8),
+    Ring,
+}
+
+impl Sprite {
+    fn cell(self) -> u32 {
+        match self {
+            Sprite::Disc => 0,
+            Sprite::Spark => 1,
+            Sprite::Flash => 2,
+            Sprite::Splinter => 3,
+            Sprite::Smoke(i) => 4 + (i % 4) as u32,
+            Sprite::Flame(i) => 8 + (i % 4) as u32,
+            Sprite::Chip(i) => 12 + (i % 3) as u32,
+            Sprite::Ring => 15,
+        }
+    }
+}
+
+/// The colour of something this hot (1 white hot .. 0 out), brighter than white while it is.
+fn heat(t: f32) -> [f32; 3] {
+    let t = t.clamp(0.0, 1.0);
+    let k = 0.15 + 2.6 * t * t;
+    [k * (0.35 + 0.65 * (t * 3.0).min(1.0)), k * (t * 1.15 - 0.08).clamp(0.02, 0.95), k * (t * 1.6 - 0.75).clamp(0.0, 0.8)]
 }
 
 enum Req {
@@ -140,111 +240,202 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
             let metal = matches!(g, "metal" | "ladder");
             let wood = g == "wood";
             let glass = g == "glass";
-            let earth = matches!(g, "earth" | "foliage");
+            let soft = matches!(g, "earth" | "foliage" | "textile" | "paper");
             let water = g == "water";
-            if metal || glass {
-                for _ in 0..(6 + (rnd(s) * 8.0) as usize) {
-                    let v = (cone(normal, 0.6, s) * 0.6 + refl * 0.4).normalize_or(normal);
-                    out.push(P {
-                        pos: at,
-                        vel: v * (250.0 + rnd(s) * 350.0),
-                        life: 0.0,
-                        max: 0.25 + rnd(s) as f32 * 0.35,
-                        size: (0.9, 0.5),
-                        col: if glass { [0.8, 0.9, 1.0, 1.0] } else { [1.0, 0.75, 0.35, 1.0] },
-                        col_end: if glass { [0.3, 0.4, 0.5, 0.0] } else { [0.8, 0.2, 0.0, 0.0] },
-                        gravity: 500.0,
-                        drag: 1.0,
-                        glow: true,
-                        streak: true,
-                        bounce: true,
-                    });
-                }
-            }
-            // Dust (grey stone, brown earth, pale wood splinters), a little splash off water.
-            let (dust_col, n_dust, chips) = if water {
-                ([0.55, 0.65, 0.7, 0.55], 6, 0)
-            } else if wood {
-                ([0.42, 0.33, 0.24, 0.6], 3, 6)
-            } else if earth {
-                ([0.33, 0.27, 0.2, 0.65], 5, 3)
-            } else if metal {
-                ([0.35, 0.35, 0.35, 0.35], 2, 0)
-            } else if glass {
-                ([0.6, 0.65, 0.7, 0.25], 1, 4)
-            } else {
-                ([0.5, 0.48, 0.45, 0.6], 5, 4)
-            };
-            for _ in 0..n_dust {
-                let v = cone(normal, 1.2, s);
+            let stone = !(metal || wood || glass || soft || water);
+            // The flash where it struck: gone in a frame or two.
+            if metal || stone || glass {
+                let k = if metal { 1.0 } else { 0.55 };
                 out.push(P {
-                    pos: at,
-                    vel: v * (30.0 + rnd(s) * 60.0) + if water { DVec3::new(0.0, 0.0, 120.0) } else { DVec3::ZERO },
-                    life: 0.0,
-                    max: 0.8 + rnd(s) as f32 * 1.0,
-                    size: (3.0, 14.0 + rnd(s) as f32 * 8.0),
-                    col: dust_col,
-                    col_end: [dust_col[0], dust_col[1], dust_col[2], 0.0],
-                    gravity: if water { 400.0 } else { -6.0 },
-                    drag: 2.5,
-                    glow: false,
-                    streak: false,
-                    bounce: false,
+                    pos: at + normal,
+                    max: 0.05,
+                    size: (9.0 * k, 5.0 * k),
+                    col: if glass { [0.8, 1.0, 1.2, 1.0] } else { [2.2 * k, 1.5 * k, 0.8 * k, 1.0] },
+                    glow: true,
+                    sprite: Sprite::Flash,
+                    rot: (rnd(s) * 6.28) as f32,
+                    ..default()
                 });
             }
-            for _ in 0..chips {
-                let v = cone(normal, 0.8, s);
-                let c = if wood { [0.55, 0.42, 0.28, 1.0] } else if glass { [0.75, 0.85, 0.95, 0.8] } else { [0.4, 0.38, 0.35, 1.0] };
+            if metal {
+                // (Held for this one frame: a blink of light on what's round it.)
+                crate::dynlight::hold(0xF_5000_0000 | (at.x as i64 as u64 & 0xFFFF), at + normal * 6.0, crate::dynlight::Spec::new(28, 110, 90, 2.5), 0.0);
+            }
+            // Sparks: a shower off metal along the ricochet, a few off stone.
+            let sparks = if metal { 10 + (rnd(s) * 12.0) as usize } else if stone { 2 + (rnd(s) * 4.0) as usize } else { 0 };
+            for _ in 0..sparks {
+                let v = (cone(normal, 0.5, s) * 0.55 + refl * 0.6).normalize_or(normal);
+                let q = rnd(s);
                 out.push(P {
                     pos: at,
-                    vel: v * (120.0 + rnd(s) * 200.0),
-                    life: 0.0,
-                    max: 0.7 + rnd(s) as f32 * 0.6,
-                    size: (0.8, 0.6),
-                    col: c,
-                    col_end: [c[0], c[1], c[2], 0.0],
-                    gravity: 700.0,
-                    drag: 0.5,
-                    glow: false,
-                    streak: wood,
+                    vel: v * (180.0 + q * q * 620.0),
+                    max: 0.18 + rnd(s) as f32 * if metal { 0.6 } else { 0.25 },
+                    size: (0.75 + rnd(s) as f32 * 0.5, 0.35),
+                    gravity: 620.0,
+                    drag: 1.4,
+                    glow: true,
+                    streak: true,
                     bounce: true,
+                    sprite: Sprite::Spark,
+                    hot: 0.75 + rnd(s) as f32 * 0.25,
+                    ..default()
+                });
+            }
+            // Dust: a quick jet straight out of the hole, then a slower cloud that hangs and drifts.
+            let (dust, jet, cloud) = if water {
+                ([0.62, 0.7, 0.74, 0.5], 4, 2)
+            } else if wood {
+                ([0.5, 0.4, 0.29, 0.5], 3, 2)
+            } else if soft {
+                ([0.36, 0.3, 0.23, 0.6], 4, 3)
+            } else if metal {
+                ([0.42, 0.42, 0.43, 0.25], 1, 1)
+            } else if glass {
+                ([0.66, 0.7, 0.74, 0.2], 1, 1)
+            } else {
+                ([0.58, 0.56, 0.52, 0.55], 4, 3)
+            };
+            for i in 0..jet + cloud {
+                let fast = i < jet;
+                let v = cone(normal, if fast { 3.2 } else { 1.0 }, s);
+                let grow = if fast { 9.0 } else { 15.0 } + rnd(s) as f32 * 7.0;
+                out.push(P {
+                    pos: at,
+                    vel: v * if fast { 90.0 + rnd(s) * 170.0 } else { 14.0 + rnd(s) * 34.0 } + if water { DVec3::Z * 110.0 } else { DVec3::ZERO },
+                    max: if fast { 0.45 + rnd(s) as f32 * 0.35 } else { 1.1 + rnd(s) as f32 * 1.3 },
+                    size: (2.0, grow),
+                    col: dust,
+                    col_end: [dust[0], dust[1], dust[2], 0.0],
+                    gravity: if water { 420.0 } else { -5.0 },
+                    drag: if fast { 5.5 } else { 2.2 },
+                    sprite: Sprite::Smoke((rnd(s) * 4.0) as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 1.6,
+                    ..default()
+                });
+            }
+            // What breaks off: splinters, stone chips, shards, clods.
+            let chips = if wood { 7 } else if glass { 7 } else if stone { 5 } else if soft { 4 } else { 0 };
+            for _ in 0..chips {
+                let v = (cone(normal, 0.8, s) + refl * 0.25).normalize_or(normal);
+                let c = if wood { [0.6, 0.46, 0.3, 1.0] } else if glass { [0.8, 0.9, 1.0, 0.75] } else if soft { [0.27, 0.22, 0.17, 1.0] } else { [0.47, 0.45, 0.42, 1.0] };
+                let z = 0.45 + rnd(s) as f32 * if wood { 1.5 } else { 0.9 };
+                out.push(P {
+                    pos: at,
+                    vel: v * (90.0 + rnd(s) * 240.0),
+                    max: 0.8 + rnd(s) as f32 * 0.8,
+                    size: (z, z),
+                    col: c,
+                    col_end: c,
+                    gravity: 760.0,
+                    drag: 0.4,
+                    bounce: true,
+                    sprite: if wood { Sprite::Splinter } else { Sprite::Chip((rnd(s) * 3.0) as u8) },
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 40.0,
+                    ..default()
                 });
             }
         }
         Req::Explosion { at, radius } => {
             let r = (radius as f64).clamp(64.0, 600.0);
-            for _ in 0..(30 + (r / 8.0) as usize).min(110) {
-                let v = rand_dir(s) + DVec3::new(0.0, 0.0, 0.4);
+            let rf = r as f32;
+            out.push(P { pos: at, max: 0.09, size: (rf * 0.75, rf * 0.45), col: [3.0, 2.3, 1.4, 1.0], glow: true, sprite: Sprite::Flash, rot: (rnd(s) * 6.28) as f32, ..default() });
+            out.push(P { pos: at, max: 0.16, size: (rf * 0.15, rf * 1.1), col: [0.5, 0.45, 0.4, 0.5], glow: true, sprite: Sprite::Ring, ..default() });
+            // The fireball: lobes of flame rolling outward and up, cooling into the smoke behind them.
+            for i in 0..16 {
+                let v = (rand_dir(s) + DVec3::Z * 0.35).normalize_or(DVec3::Z);
                 out.push(P {
-                    pos: at,
-                    vel: v.normalize_or(DVec3::Z) * (r * 1.4 + rnd(s) * r * 2.2),
-                    life: 0.0,
-                    max: 0.5 + rnd(s) as f32 * 1.4,
-                    size: (1.6, 0.8),
-                    col: [1.0, 0.7, 0.3, 1.0],
-                    col_end: [0.7, 0.15, 0.0, 0.0],
-                    gravity: 450.0,
-                    drag: 0.8,
+                    pos: at + v * r * 0.06,
+                    vel: v * r * (0.7 + rnd(s) * 1.1),
+                    max: 0.35 + rnd(s) as f32 * 0.4,
+                    size: (rf * 0.1, rf * (0.24 + rnd(s) as f32 * 0.16)),
+                    gravity: -90.0,
+                    drag: 4.5,
                     glow: true,
-                    streak: true,
-                    bounce: true,
+                    sprite: Sprite::Flame(i),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 3.0,
+                    hot: 0.9,
+                    ..default()
                 });
             }
-            for _ in 0..(10 + (r / 25.0) as usize).min(40) {
-                let off = rand_dir(s) * r * 0.35 * rnd(s);
+            // Sparks and embers; the slow ones float about for a while.
+            for _ in 0..(34 + (r / 7.0) as usize).min(120) {
+                let v = (rand_dir(s) + DVec3::new(0.0, 0.0, 0.4)).normalize_or(DVec3::Z);
+                let ember = rnd(s) < 0.25;
+                out.push(P {
+                    pos: at,
+                    vel: v * if ember { r * (0.4 + rnd(s) * 0.7) } else { r * (1.2 + rnd(s) * 2.8) },
+                    max: if ember { 1.4 + rnd(s) as f32 * 1.8 } else { 0.35 + rnd(s) as f32 * 0.9 },
+                    size: if ember { (0.9, 0.5) } else { (1.5, 0.6) },
+                    gravity: if ember { 60.0 } else { 520.0 },
+                    drag: if ember { 1.8 } else { 1.1 },
+                    glow: true,
+                    streak: !ember,
+                    bounce: true,
+                    sprite: if ember { Sprite::Disc } else { Sprite::Spark },
+                    hot: 0.7 + rnd(s) as f32 * 0.3,
+                    ..default()
+                });
+            }
+            // Burning bits thrown clear, each drawing a line of smoke.
+            for _ in 0..(4 + (r / 90.0) as usize).min(9) {
+                let v = (rand_dir(s) + DVec3::Z * 0.9).normalize_or(DVec3::Z);
+                out.push(P {
+                    pos: at,
+                    vel: v * (260.0 + rnd(s) * 420.0),
+                    max: 1.3 + rnd(s) as f32 * 0.9,
+                    size: (2.4, 1.4),
+                    gravity: 720.0,
+                    drag: 0.25,
+                    glow: true,
+                    bounce: true,
+                    sprite: Sprite::Disc,
+                    hot: 0.7,
+                    trail: Some(0.0),
+                    ..default()
+                });
+            }
+            // A ring of dust along the floor, if there is one near.
+            let h = level.collision.trace(at + DVec3::Z * 4.0, at - DVec3::Z * (r * 0.6), DVec3::ZERO);
+            if h.fraction < 1.0 && h.normal.z > 0.6 {
+                let floor = at + DVec3::Z * 4.0 - DVec3::Z * (r * 0.6 + 4.0) * h.fraction + DVec3::Z * 6.0;
+                for i in 0..18 {
+                    let a = (i as f64 + rnd(s)) / 18.0 * std::f64::consts::TAU;
+                    let v = DVec3::new(a.cos(), a.sin(), 0.06);
+                    out.push(P {
+                        pos: floor + v * r * 0.1,
+                        vel: v * r * (1.7 + rnd(s) * 0.8),
+                        max: 1.0 + rnd(s) as f32 * 0.8,
+                        size: (rf * 0.05, rf * 0.16),
+                        col: [0.5, 0.48, 0.45, 0.32],
+                        col_end: [0.5, 0.48, 0.45, 0.0],
+                        drag: 3.2,
+                        sprite: Sprite::Smoke(i),
+                        rot: (rnd(s) * 6.28) as f32,
+                        spin: (rnd(s) - 0.5) as f32 * 1.5,
+                        ..default()
+                    });
+                }
+            }
+            // The smoke: black at the heart, thinning to grey as it climbs.
+            for i in 0..(12 + (r / 26.0) as usize).min(34) {
+                let off = rand_dir(s) * r * 0.3 * rnd(s);
+                let g = 0.2 + rnd(s) as f32 * 0.1;
                 out.push(P {
                     pos: at + off,
-                    vel: off * 0.6 + DVec3::new(0.0, 0.0, 30.0 + rnd(s) * 50.0),
-                    life: 0.0,
-                    max: 3.0 + rnd(s) as f32 * 3.0,
-                    size: (r as f32 * 0.25, r as f32 * 0.7),
-                    col: [0.08, 0.07, 0.065, 0.75],
-                    col_end: [0.12, 0.11, 0.1, 0.0],
-                    gravity: -12.0,
-                    drag: 0.9,
-                    glow: false,
-                    streak: false,
-                    bounce: false,
+                    vel: off * 1.6 + DVec3::new(0.0, 0.0, 40.0 + rnd(s) * 75.0),
+                    max: 1.8 + rnd(s) as f32 * 2.4,
+                    size: (rf * 0.1, rf * (0.27 + rnd(s) as f32 * 0.17)),
+                    col: [g, g * 0.96, g * 0.92, 0.7],
+                    col_end: [g + 0.16, g + 0.15, g + 0.145, 0.0],
+                    gravity: -10.0,
+                    drag: 1.2,
+                    sprite: Sprite::Smoke(i as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 0.7,
+                    ..default()
                 });
             }
         }
@@ -260,9 +451,10 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                     col_end: [0.6, 0.6, 0.62, 0.0],
                     gravity: -15.0,
                     drag: 2.0,
-                    glow: false,
-                    streak: false,
-                    bounce: false,
+                    sprite: Sprite::Smoke((rnd(s) * 4.0) as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 2.0,
+                    ..default()
                 });
             }
         }
@@ -275,13 +467,13 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                     life: 0.0,
                     max: 0.35 + rnd(s) as f32 * 0.35,
                     size: (1.2, 3.5),
-                    col: [0.45, 0.02, 0.02, 0.9],
-                    col_end: [0.3, 0.0, 0.0, 0.0],
+                    col: [0.68, 0.06, 0.06, 0.9],
+                    col_end: [0.55, 0.04, 0.04, 0.0],
                     gravity: 500.0,
                     drag: 1.5,
-                    glow: false,
-                    streak: false,
-                    bounce: false,
+                    sprite: Sprite::Smoke((rnd(s) * 4.0) as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    ..default()
                 });
             }
         }
@@ -302,6 +494,8 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                     glow: true,
                     streak: true,
                     bounce: true,
+                    sprite: Sprite::Spark,
+                    ..default()
                 });
             }
         }
@@ -310,39 +504,151 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
     let lit = (0.12 + 1.5 * crate::stealth::light_at(level, at_req)).min(1.1);
     for p in out.iter_mut().filter(|p| !p.glow) {
         for i in 0..3 {
-            p.col[i] *= lit;
-            p.col_end[i] *= lit;
+            // (Written as seen; the light is linear.)
+            p.col[i] = p.col[i].powf(2.2) * lit;
+            p.col_end[i] = p.col_end[i].powf(2.2) * lit;
         }
     }
     st.ps.extend(out);
 }
 
-/// A soft round sprite (white, alpha falling off to the edge).
-fn disc_image() -> Image {
-    const N: u32 = 32;
-    let mut px = Vec::with_capacity((N * N * 4) as usize);
-    for y in 0..N {
-        for x in 0..N {
-            let dx = (x as f32 + 0.5) / N as f32 * 2.0 - 1.0;
-            let dy = (y as f32 + 0.5) / N as f32 * 2.0 - 1.0;
-            let r = (dx * dx + dy * dy).sqrt();
-            let a = (1.0 - r).clamp(0.0, 1.0).powf(1.6);
-            px.extend([255, 255, 255, (a * 255.0) as u8]);
+fn hash2(x: i32, y: i32, s: u32) -> f32 {
+    let mut h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77) ^ s.wrapping_mul(0xC2B2_AE3D);
+    h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+    ((h ^ (h >> 13)) & 0xFFFF) as f32 / 65535.0
+}
+
+fn vnoise(x: f32, y: f32, s: u32) -> f32 {
+    let (xi, yi) = (x.floor() as i32, y.floor() as i32);
+    let (fx, fy) = (x - x.floor(), y - y.floor());
+    let (fx, fy) = (fx * fx * (3.0 - 2.0 * fx), fy * fy * (3.0 - 2.0 * fy));
+    let h = |i: i32, j: i32| hash2(xi + i, yi + j, s);
+    (h(0, 0) * (1.0 - fx) + h(1, 0) * fx) * (1.0 - fy) + (h(0, 1) * (1.0 - fx) + h(1, 1) * fx) * fy
+}
+
+fn fbm(x: f32, y: f32, s: u32) -> f32 {
+    (0..5).map(|o| vnoise(x * (1 << o) as f32, y * (1 << o) as f32, s + o) * 0.5f32.powi(o as i32 + 1)).sum::<f32>() / 0.97
+}
+
+const CELL: u32 = 128;
+
+/// One picture's texel: (brightness, coverage) at (x, y) in -1..1, y up.
+fn sprite_px(cell: u32, x: f32, y: f32) -> (f32, f32) {
+    let r = (x * x + y * y).sqrt();
+    // Nothing touches its cell's edge.
+    let rim = ((0.97 - x.abs().max(y.abs())) / 0.05).clamp(0.0, 1.0);
+    let (l, a) = match cell {
+        0 => (1.0, (1.0 - r).clamp(0.0, 1.0).powf(1.6)),
+        1 => {
+            // A spark: thin tail from the left swelling to a round hot head at the right.
+            let u = (x + 0.95) / 1.7;
+            let w = 0.06 + 0.32 * u.clamp(0.0, 1.0).powf(1.5);
+            let body = (1.0 - (y / w).abs()).clamp(0.0, 1.0).powf(1.3) * u.clamp(0.0, 1.0).powf(1.2) * ((0.9 - x) / 0.25).clamp(0.0, 1.0);
+            let halo = (1.0 - ((x - 0.55).powi(2) + y * y).sqrt() / 0.42).clamp(0.0, 1.0).powi(2) * 0.6;
+            (1.0, (body + halo).min(1.0))
+        }
+        2 => {
+            // A flash: a burning middle with uneven rays.
+            let ang = y.atan2(x);
+            let ray = (0..5).map(|k| (1.0 - ((ang - k as f32 * 1.31 - 0.4).sin().abs() / 0.11)).clamp(0.0, 1.0) * (0.55 + 0.45 * hash2(k, 1, 5))).fold(0.0f32, f32::max);
+            let core = (1.0 - r / 0.5).clamp(0.0, 1.0).powi(2);
+            (1.0, (core * 1.4 + ray * (1.0 - r).clamp(0.0, 1.0).powi(2)).min(1.0))
+        }
+        3 => {
+            // A splinter: long, sharp at both ends, a lit side.
+            let w = 0.2 * (1.0 - x.abs()).clamp(0.0, 1.0).powf(0.7) * (0.8 + 0.4 * vnoise(x * 6.0, 1.0, 9));
+            let e = ((w - (y + 0.05 * (x * 5.0).sin()).abs()) / 0.03).clamp(0.0, 1.0);
+            (if y > 0.0 { 1.15 } else { 0.7 }, e)
+        }
+        4..=7 => {
+            // A puff of smoke: a lumpy ball eaten into by noise, its lumps lit from above.
+            let s = cell * 31;
+            let warp = |dx: f32, dy: f32| {
+                let (px, py) = ((x + dx) * 1.7 + 7.0, (y + dy) * 1.7 + 7.0);
+                fbm(px + fbm(px, py, s + 50) * 0.9, py + fbm(py, px, s + 60) * 0.9, s)
+            };
+            let n = warp(0.0, 0.0);
+            let d = (1.0 - r / 0.95) * 1.35 + (n - 0.5) * 1.15;
+            let a = (d * 1.5).clamp(0.0, 1.0);
+            let a = a * a * (3.0 - 2.0 * a) * 0.92;
+            let slope = (warp(0.0, 0.05) - warp(0.0, -0.05)) * 5.0;
+            ((0.8 + 0.22 * y - slope * 0.55 + (n - 0.5) * 0.35).clamp(0.35, 1.25), a)
+        }
+        8..=11 => {
+            // Flame: hot folds with dark gaps between.
+            let s = cell * 47;
+            let (px, py) = (x * 1.6 + 3.0, y * 1.6 + 3.0);
+            let n = fbm(px + fbm(px, py, s + 9) * 1.6, py + fbm(py, px, s + 19) * 1.6, s);
+            let fold = 1.0 - (n * 2.0 - 1.0).abs() * 2.2;
+            let a = ((1.0 - r / 0.92) * 1.8).clamp(0.0, 1.0) * (0.35 + 0.85 * fold.clamp(0.0, 1.0));
+            (0.55 + 0.6 * fold.clamp(0.0, 1.0), a.min(1.0))
+        }
+        12..=14 => {
+            // A chip: a rough many-sided flake, two faces.
+            let ang = y.atan2(x);
+            let sides = 5 + cell % 3;
+            let k = (0..sides).map(|i| {
+                let t = (i as f32 + hash2(i as i32, 0, cell) * 0.6) / sides as f32 * std::f32::consts::TAU;
+                (ang - t).cos() * r / (0.55 + 0.3 * hash2(i as i32, 1, cell))
+            }).fold(0.0f32, f32::max);
+            (if x * 0.6 + y > 0.1 { 1.15 } else { 0.65 }, ((1.0 - k) / 0.05).clamp(0.0, 1.0))
+        }
+        _ => (1.0, (1.0 - ((r - 0.8) / 0.12).abs()).clamp(0.0, 1.0).powi(2)),
+    };
+    (l, a * rim)
+}
+
+/// The sprites, 4 x 4 cells, with mips (small sparks and far smoke don't shimmer).
+fn atlas() -> Image {
+    let n = CELL * 4;
+    let mut px = vec![0u8; (n * n * 4) as usize];
+    for y in 0..n {
+        for x in 0..n {
+            let cell = y / CELL * 4 + x / CELL;
+            let f = |v: u32| ((v % CELL) as f32 + 0.5) / CELL as f32 * 2.0 - 1.0;
+            let (l, a) = sprite_px(cell, f(x), -f(y));
+            let i = ((y * n + x) * 4) as usize;
+            let l = (l * 200.0).clamp(0.0, 255.0) as u8;
+            px[i..i + 4].copy_from_slice(&[l, l, l, (a.clamp(0.0, 1.0) * 255.0) as u8]);
         }
     }
-    Image::new(
-        Extent3d { width: N, height: N, depth_or_array_layers: 1 },
+    let mut data = px.clone();
+    let mut w = n as usize;
+    let mut mips = 1;
+    // (Down to 8 pixels a cell: below that the cells would run into each other.)
+    while w > 32 {
+        let h = w / 2;
+        let mut next = vec![0u8; h * h * 4];
+        for y in 0..h {
+            for x in 0..h {
+                let at = |i: usize, j: usize, k: usize| px[((y * 2 + j) * w + x * 2 + i) * 4 + k] as u32;
+                for k in 0..4 {
+                    next[(y * h + x) * 4 + k] = ((at(0, 0, k) + at(1, 0, k) + at(0, 1, k) + at(1, 1, k) + 2) / 4) as u8;
+                }
+            }
+        }
+        data.extend_from_slice(&next);
+        px = next;
+        w = h;
+        mips += 1;
+    }
+    let mut im = Image::new_uninit(
+        Extent3d { width: n, height: n, depth_or_array_layers: 1 },
         TextureDimension::D2,
-        px,
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
-    )
+    );
+    im.texture_descriptor.mip_level_count = mips;
+    im.data = Some(data);
+    im.sampler = bevy::image::ImageSampler::linear();
+    im
 }
 
 fn quads(cap: usize) -> Mesh {
     let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-    let (mut p, mut u, mut c, mut i) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    pad(&mut p, &mut u, &mut c, &mut i, cap);
+    let (mut p, mut u, mut v, mut c, mut i) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    pad(&mut p, &mut u, &mut v, &mut c, &mut i, cap);
+    m.insert_attribute(Mesh::ATTRIBUTE_UV_1, v);
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, p);
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, u);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, c);
@@ -351,15 +657,17 @@ fn quads(cap: usize) -> Mesh {
 }
 
 /// Fills up to `cap` quads with collapsed ones, so the mesh keeps one size.
-fn pad(pos: &mut Vec<[f32; 3]>, uv: &mut Vec<[f32; 2]>, col: &mut Vec<[f32; 4]>, idx: &mut Vec<u32>, cap: usize) {
+fn pad(pos: &mut Vec<[f32; 3]>, uv: &mut Vec<[f32; 2]>, soft: &mut Vec<[f32; 2]>, col: &mut Vec<[f32; 4]>, idx: &mut Vec<u32>, cap: usize) {
     pos.truncate(cap * 4);
     uv.truncate(cap * 4);
+    soft.truncate(cap * 4);
     col.truncate(cap * 4);
     idx.truncate(cap * 6);
     while pos.len() < cap * 4 {
         let k = pos.len() as u32;
         pos.extend([[0.0, -1.0e5, 0.0]; 4]);
         uv.extend([[0.0, 0.0]; 4]);
+        soft.extend([[0.0, 0.0]; 4]);
         col.extend([[0.0, 0.0, 0.0, 0.0]; 4]);
         idx.extend([k, k, k, k, k, k]);
     }
@@ -373,7 +681,7 @@ pub fn fx_system(
     cam: Single<&Transform, (With<FlyCam>, Without<SkyCam>, Without<FxMesh>)>,
     mut st: Local<FxState>,
     mut map_gen: Local<u64>,
-    (mut meshes, mut materials, mut images): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>, ResMut<Assets<Image>>),
+    (mut meshes, mut materials, mut images): (ResMut<Assets<Mesh>>, ResMut<Assets<FxMaterial>>, ResMut<Assets<Image>>),
 ) {
     let _prof = crate::prof::scope("fx::fx_system");
     if crate::loader::new_map(&mut map_gen) {
@@ -382,18 +690,18 @@ pub fn fx_system(
         st.seed = seed ^ 0xF00D_1234_5678;
     }
     if st.glow_mesh.is_none() {
-        let img = images.add(disc_image());
+        let img = images.add(atlas());
         let gm = meshes.add(quads(MAX_GLOW));
         let sm = meshes.add(quads(MAX_SOFT));
-        let mat = |materials: &mut Assets<StandardMaterial>, alpha: AlphaMode| {
-            materials.add(StandardMaterial {
+        let mat = |materials: &mut Assets<FxMaterial>, alpha: AlphaMode| {
+            materials.add(FxMaterial { extension: SoftFx {}, base: StandardMaterial {
                 base_color_texture: Some(img.clone()),
                 unlit: true,
                 double_sided: true,
                 cull_mode: None,
                 alpha_mode: alpha,
                 ..default()
-            })
+            } })
         };
         let gmat = mat(&mut materials, AlphaMode::Add);
         let smat = mat(&mut materials, AlphaMode::Blend);
@@ -428,7 +736,7 @@ pub fn fx_system(
                     impact(at + side, h.normal, f, Some(g));
                 }
             }
-            if k.is_multiple_of(40) {
+            if k.is_multiple_of(120) {
                 explosion(at + h.normal * 40.0 + f * -200.0, 256.0);
             }
             if k.is_multiple_of(5) {
@@ -450,8 +758,11 @@ pub fn fx_system(
         return;
     }
     st.idle = st.ps.is_empty();
+    let mut born: Vec<P> = Vec::new();
+    let mut seed = st.seed;
     st.ps.retain_mut(|p| {
         p.life += dt;
+        p.rot += p.spin * dt;
         if p.life >= p.max {
             return false;
         }
@@ -463,13 +774,50 @@ pub fn fx_system(
             let h = lvl.collision.trace(p.pos, next, DVec3::ZERO);
             if h.fraction < 1.0 {
                 p.pos += (next - p.pos) * h.fraction + h.normal * 0.5;
+                let hard = p.vel.length() > 260.0;
                 p.vel = (p.vel - h.normal * 2.0 * p.vel.dot(h.normal)) * 0.35;
+                p.spin *= 0.4;
+                // A fast spark breaks up where it hits.
+                if p.sprite == Sprite::Spark && hard && born.len() < 60 {
+                    for _ in 0..2 {
+                        let v = p.vel + rand_dir(&mut seed) * p.vel.length() * 0.8;
+                        born.push(P { vel: v, life: 0.0, max: 0.12 + rnd(&mut seed) as f32 * 0.2, size: (p.size.0 * 0.6, 0.2), hot: p.hot * 0.8, ..*p });
+                    }
+                }
+                // Chips and debris come to rest instead of buzzing on the floor.
+                if h.normal.z > 0.7 && p.vel.length() < 25.0 {
+                    p.vel = DVec3::ZERO;
+                    p.gravity = 0.0;
+                    p.spin = 0.0;
+                }
                 return true;
             }
         }
         p.pos = next;
+        if let Some(t) = p.trail.as_mut() {
+            *t -= dt;
+            if *t <= 0.0 && born.len() < 60 {
+                *t = 0.035;
+                let g = 0.03 * p.hot;
+                born.push(P {
+                    pos: p.pos,
+                    vel: rand_dir(&mut seed) * 6.0 + DVec3::Z * 12.0,
+                    max: 0.9 + rnd(&mut seed) as f32 * 0.7,
+                    size: (2.0, 9.0),
+                    col: [g, g, g, 0.45],
+                    col_end: [g + 0.02, g + 0.02, g + 0.02, 0.0],
+                    drag: 1.5,
+                    sprite: Sprite::Smoke((rnd(&mut seed) * 4.0) as u8),
+                    rot: (rnd(&mut seed) * 6.28) as f32,
+                    spin: (rnd(&mut seed) - 0.5) as f32,
+                    ..default()
+                });
+            }
+        }
         true
     });
+    st.seed = seed;
+    st.ps.append(&mut born);
     // Oldest go first when over the caps.
     let (glow_n, soft_n) = st.ps.iter().fold((0, 0), |(g, s), p| if p.glow { (g + 1, s) } else { (g, s + 1) });
     if glow_n > MAX_GLOW || soft_n > MAX_SOFT {
@@ -497,6 +845,7 @@ pub fn fx_system(
     for glow in [true, false] {
         let mut pos = Vec::new();
         let mut uv = Vec::new();
+        let mut soft: Vec<[f32; 2]> = Vec::new();
         let mut col = Vec::new();
         let mut idx = Vec::new();
         // Blended ones far to near, so nearer smoke covers farther.
@@ -507,45 +856,98 @@ pub fn fx_system(
         }
         for (_, p) in list {
             let t = p.life / p.max;
-            let size = (p.size.0 + (p.size.1 - p.size.0) * t) as f64;
-            let mut c = [0.0f32; 4];
-            for i in 0..4 {
-                c[i] = p.col[i] + (p.col_end[i] - p.col[i]) * t;
-            }
-            // Smoke and dust fade in quickly as well as out.
-            if !glow {
-                c[3] *= (p.life / 0.08).min(1.0);
+            // Puffs swell quickly, then slowly; the rest go evenly.
+            let puff = matches!(p.sprite, Sprite::Smoke(_) | Sprite::Flame(_));
+            let g = if puff { 1.0 - (1.0 - t) * (1.0 - t) } else { t };
+            let size = (p.size.0 + (p.size.1 - p.size.0) * g) as f64;
+            let mut c: [f32; 4] = std::array::from_fn(|i| p.col[i] + (p.col_end[i] - p.col[i]) * t);
+            if p.hot > 0.0 {
+                let h = heat(p.hot * (1.0 - t).powf(0.8));
+                c = [h[0], h[1], h[2], (1.0 - t * t).max(0.0)];
+            } else if !glow {
+                // Smoke and dust fade in quickly as well as out; solid bits stay whole to the last.
+                c[3] *= if puff { (p.life / 0.06).min(1.0) } else { ((1.0 - t) / 0.15).min(1.0) };
             }
             let k = pos.len() as u32;
+            let cell = p.sprite.cell();
+            let (u0, v0) = ((cell % 4) as f32 * 0.25 + 0.002, (cell / 4) as f32 * 0.25 + 0.002);
+            let (u1, v1) = (u0 + 0.246, v0 + 0.246);
             if p.streak && p.vel.length_squared() > 1.0 {
+                // As long as it travels while a shutter would be open, never shorter than wide.
                 let dir = p.vel.normalize();
                 let to_eye = (eye - p.pos).normalize_or_zero();
-                let side = dir.cross(to_eye).normalize_or_zero() * size * 0.5;
-                let tail = p.pos - p.vel * 0.025;
-                pos.extend([b(p.pos - side), b(p.pos + side), b(tail + side), b(tail - side)]);
+                let side = dir.cross(to_eye).normalize_or_zero() * size;
+                let len = (p.vel.length() * 0.022).max(size * 2.0);
+                let (head, tail) = (p.pos + dir * size, p.pos - dir * len);
+                pos.extend([b(tail - side), b(head - side), b(head + side), b(tail + side)]);
             } else {
-                let (r, u) = (right * size, up * size);
+                let (sn, cs) = (p.rot as f64).sin_cos();
+                let (r, u) = ((right * cs + up * sn) * size, (up * cs - right * sn) * size);
                 pos.extend([b(p.pos - r - u), b(p.pos + r - u), b(p.pos + r + u), b(p.pos - r + u)]);
             }
-            uv.extend([[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
+            uv.extend([[u0, v1], [u1, v1], [u1, v0], [u0, v0]]);
+            // How far off a surface it starts to fade (metres): puffs only.
+            let fade = if puff { size as f32 * 0.55 * dx_level::METERS_PER_UNIT } else { 0.0 };
+            soft.extend([[fade, 0.0]; 4]);
             if glow {
                 // Additive: alpha scales the colour.
                 let a = c[3];
                 col.extend([[c[0] * a * 2.0, c[1] * a * 2.0, c[2] * a * 2.0, 1.0]; 4]);
             } else {
-                col.extend([c; 4]);
+                // (The sprites' own brightness sits at 200 of 255.)
+                let f = 1.7;
+                col.extend([[c[0] * f, c[1] * f, c[2] * f, c[3]]; 4]);
             }
             idx.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
         }
         let cap = if glow { MAX_GLOW } else { MAX_SOFT };
-        pad(&mut pos, &mut uv, &mut col, &mut idx, cap);
+        pad(&mut pos, &mut uv, &mut soft, &mut col, &mut idx, cap);
         let h = if glow { st.glow_mesh.as_ref() } else { st.soft_mesh.as_ref() };
         if let Some(m) = h.and_then(|h| meshes.get_mut(h)) {
             let mut m = m;
             m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
             m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
+            m.insert_attribute(Mesh::ATTRIBUTE_UV_1, soft);
             m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
             m.insert_indices(Indices::U32(idx));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hot_things_cool_to_red() {
+        let (a, b, c) = (heat(1.0), heat(0.5), heat(0.1));
+        assert!(a[0] > 1.5 && a[2] > 1.0, "{a:?}");
+        assert!(b[0] > b[1] && b[1] > b[2] && a[0] > b[0], "{b:?}");
+        assert!(c[1] < c[0] * 0.5 && c[2] == 0.0, "{c:?}");
+    }
+
+    /// FX_ATLAS=<out.ppm>: the sprites over a mid grey.
+    #[test]
+    fn atlas_sheet() {
+        let im = atlas();
+        let d = im.data.as_ref().unwrap();
+        let n = CELL * 4;
+        let sum: usize = (0..im.texture_descriptor.mip_level_count).map(|k| ((n >> k) * (n >> k) * 4) as usize).sum();
+        assert_eq!(d.len(), sum);
+        // Every cell has a picture, and none runs into the next.
+        for c in 0..16u32 {
+            let (cx, cy) = (c % 4 * CELL, c / 4 * CELL);
+            let a = |x: u32, y: u32| d[(((cy + y) * n + cx + x) * 4 + 3) as usize];
+            assert!((0..CELL).any(|x| (0..CELL).any(|y| a(x, y) > 150)), "cell {c} is empty");
+            assert!((0..CELL).all(|k| a(k, 0) < 8 && a(k, CELL - 1) < 8 && a(0, k) < 8 && a(CELL - 1, k) < 8), "cell {c} is cut");
+        }
+        if let Ok(out) = std::env::var("FX_ATLAS") {
+            let mut o = format!("P6\n{n} {n}\n255\n").into_bytes();
+            for p in d[..(n * n * 4) as usize].chunks(4) {
+                let a = p[3] as u32;
+                o.extend([0, 1, 2].map(|k| ((p[k] as u32 * a + 60 * (255 - a)) / 255) as u8));
+            }
+            std::fs::write(out, o).unwrap();
         }
     }
 }
