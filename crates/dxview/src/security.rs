@@ -2695,7 +2695,7 @@ fn init_beam_assets(
     materials: &mut Assets<StandardMaterial>,
 ) {
     // Beam and spot assets.
-    st.beam_mesh = Some(meshes.add(bevy::math::primitives::Cylinder::new(0.5, 1.0)));
+    st.beam_mesh = Some(meshes.add(bevy::prelude::Cylinder::new(0.5, 1.0)));
     let beam_img = image_for(assets, images, "Effects.Laser.LaserBeam1");
     st.beam_mat = Some(materials.add(StandardMaterial {
         base_color: if beam_img.is_some() { Color::WHITE } else { Color::srgb(1.0, 0.1, 0.05) },

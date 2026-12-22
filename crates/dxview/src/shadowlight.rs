@@ -4,7 +4,7 @@
 //! The world is lit by its lightmaps, so a shadow has to take light away rather than add it, and exactly as much as
 //! that lamp put into the lightmap there. The strongest static lights near the player each get a shadow-casting Bevy
 //! point light (`ShadowLight`) that adds no light of its own worth seeing (intensity x `ENCODE`): its colour,
-//! brightness and radius only carry the Unreal light's values to the BSP's fragment shader (shaders/bsp_shadow.wgsl,
+//! brightness and radius only carry the Unreal light's values to the BSP's fragment shader (shaders/bsp_shadow.wesl,
 //! `BspMaterial`). There, for each such light whose shadow map says the texel is blocked, the light's own Unreal
 //! term (dx-level's bake: colour x (1 - d/r) x N.L x LIGHT_GAIN, summed in gamma space) comes off the lightmap value.
 //! So a guard's shadow is as dark as the light that guard really stands in, on any surface, and never darker than
@@ -98,7 +98,7 @@ impl<'a> From<&'a BspShadow> for BspShadowParams {
 /// carried their code and the registers it needs. `classic_lights` (`q.w`) replaces Bevy's lighting of the dynamic
 /// lights.
 ///
-/// The Classic lights' walk over each pixel's cluster (bsp_shadow.wgsl) only where a dynamic light can reach: not on
+/// The Classic lights' walk over each pixel's cluster (bsp_shadow.wesl) only where a dynamic light can reach: not on
 /// the sky room's faces, and its spot-light cone only with Flashlight Cone on. With the lightmap lights (lmlights.rs)
 /// the dynamic lights come with the lightmap and no material walks.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -186,7 +186,7 @@ pub fn bsp_material(base: StandardMaterial) -> BspMaterial {
     }
 }
 
-/// Lean Rendering lights the level's surfaces the way Unreal 1 did (bsp_shadow.wgsl, `BSP_CLASSIC_LIGHTS`): each
+/// Lean Rendering lights the level's surfaces the way Unreal 1 did (bsp_shadow.wesl, `BSP_CLASSIC_LIGHTS`): each
 /// dynamic light (dynlight.rs) added to the lightmap as the bake added the static ones, diffuse only, instead of
 /// Bevy's PBR lighting, whose light loop sets the BSP shader's register count.
 pub fn classic_lights() -> bool {
@@ -198,11 +198,11 @@ pub const SPOTS_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("2c7d9a51-6e3
 pub fn setup_bsp_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &SPOTS_SHADER,
-        Shader::from_wgsl(include_str!("shaders/shadow_spots.wgsl"), "dxview/shadow_spots.wgsl"),
+        crate::util::shader("shadow_spots", include_str!("shaders/shadow_spots.wesl")),
     );
     let _ = shaders.insert(
         &BSP_SHADER,
-        Shader::from_wgsl(include_str!("shaders/bsp_shadow.wgsl"), "dxview/bsp_shadow.wgsl"),
+        crate::util::shader("bsp_shadow", include_str!("shaders/bsp_shadow.wesl")),
     );
 }
 
@@ -220,7 +220,7 @@ pub fn shadow_strength() -> f32 {
     }
 }
 
-/// Whether the mesh actors' fragment shaders (anim_frag.wgsl, actor_lit.wgsl) walk each fragment's cluster for shadow
+/// Whether the mesh actors' fragment shaders (anim_frag.wesl, actor_lit.wesl) walk each fragment's cluster for shadow
 /// lights: with the BSP's (`shadow_strength` above 0). With Lean Rendering and Realtime Shadows off no shadow light is
 /// ever shown, so the walk found nothing in any fragment, and leaving it out (`ActorShadowKey`) keeps the picture.
 pub fn actor_spot_shadows() -> bool {
@@ -301,7 +301,7 @@ pub struct ShadowLights {
     gen: u64,
 }
 
-/// The depth bias that marks shadowlight's spots for bsp_shadow.wgsl (other spot lights use their own).
+/// The depth bias that marks shadowlight's spots for bsp_shadow.wesl (other spot lights use their own).
 pub const SHADOW_MARK: f32 = 0.0201;
 
 pub fn setup_shadow_lights(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut mats: ResMut<Assets<StandardMaterial>>) {

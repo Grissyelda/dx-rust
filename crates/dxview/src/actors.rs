@@ -662,7 +662,7 @@ pub fn spawn_mesh_actors(
             // long as its longest dimension and a quarter more, holds any pose (a standing body lying down too).
             let fixed = ma.anim.is_some().then(|| {
                 use bevy::camera::primitives::MeshAabb;
-                mesh.compute_aabb().map(|mut a| {
+                mesh.get_aabb().map(|mut a| {
                     let m = a.half_extents.max_element() * 1.25 + 0.1;
                     a.half_extents = bevy::math::Vec3A::splat(m);
                     a
@@ -1264,8 +1264,8 @@ pub fn animate(
                 let want = tag.unwrap_or(crate::gpuanim::SENTINEL);
                 for c in kids.iter() {
                     if let Ok(mut t) = tags.get_mut(c) {
-                        if t.0 != want {
-                            t.0 = want;
+                        if t.value != want {
+                            t.value = want;
                         }
                     }
                 }

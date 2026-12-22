@@ -633,7 +633,7 @@ fn build(commands: &mut Commands) {
     for (i, (name, _)) in ACTIONS.iter().enumerate() {
         let row = commands
             .spawn((
-                Button,
+                (Interaction::None, bevy::ui::FocusPolicy::Block),
                 Node {
                     width: Val::Px(330.0),
                     height: Val::Px(26.0),
@@ -675,7 +675,7 @@ fn build(commands: &mut Commands) {
         .id();
     for (label, reset) in [("Reset to defaults", true), ("Close (Home)", false)] {
         let mut e = commands.spawn((
-            Button,
+            (Interaction::None, bevy::ui::FocusPolicy::Block),
             Node {
                 padding: UiRect::axes(Val::Px(14.0), Val::Px(6.0)),
                 ..default()

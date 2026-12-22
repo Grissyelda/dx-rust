@@ -58,7 +58,7 @@ impl MaterialExtension for VertAnim {
         ANIM_SHADER.into()
     }
     fn fragment_shader() -> ShaderRef {
-        // Real-time shadows received (shaders/anim_frag.wgsl).
+        // Real-time shadows received (shaders/anim_frag.wesl).
         ANIM_FRAG_SHADER.into()
     }
     fn enable_prepass() -> bool {
@@ -85,15 +85,15 @@ impl MaterialExtension for VertAnim {
 pub fn setup_anim_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &ANIM_SHADER,
-        Shader::from_wgsl(include_str!("shaders/vert_anim.wgsl"), "dxview/vert_anim.wgsl"),
+        crate::util::shader("vert_anim", include_str!("shaders/vert_anim.wesl")),
     );
     let _ = shaders.insert(
         &ANIM_FRAG_SHADER,
-        Shader::from_wgsl(include_str!("shaders/anim_frag.wgsl"), "dxview/anim_frag.wgsl"),
+        crate::util::shader("anim_frag", include_str!("shaders/anim_frag.wesl")),
     );
     let _ = shaders.insert(
         &ANIM_PREPASS_SHADER,
-        Shader::from_wgsl(include_str!("shaders/vert_anim_prepass.wgsl"), "dxview/vert_anim_prepass.wgsl"),
+        crate::util::shader("vert_anim_prepass", include_str!("shaders/vert_anim_prepass.wesl")),
     );
 }
 
@@ -309,7 +309,7 @@ pub fn gpuanim_setup(
             let (a0, a1) = (lo, hi);
             commands.entity(c).try_remove::<MeshMaterial3d<StandardMaterial>>().try_insert((
                 MeshMaterial3d(mat),
-                MeshTag(SENTINEL),
+                MeshTag::new(SENTINEL),
                 Aabb::from_min_max(a0.min(a1), a0.max(a1)),
                 NoAutoAabb,
             ));

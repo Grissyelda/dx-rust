@@ -12,7 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 dxview = { path = "../dxview" }
-bevy = { version = "0.19.1", default-features = false }
+bevy = { version = "0.20.1", default-features = false }
 
 # cargo apk build --release -p dxandroid (tools/release/build_android.sh sets the SDK / NDK paths).
 [package.metadata.android]

@@ -3,7 +3,7 @@
 //! The Vision Enhancement aug and the tech goggles normally show the original's light-amplification box (a green
 //! tint over the middle of the screen, charged.rs) and, from the aug's second level, a dark red surround with heat
 //! sources drawn through walls (augdisplay.rs). With this on, the whole view goes through an image intensifier
-//! instead (shaders/gamma.wgsl `night_vision`): light amplified many times, bright lights flaring and blowing out,
+//! instead (shaders/gamma.wesl `night_vision`): light amplified many times, bright lights flaring and blowing out,
 //! green phosphor and grain, a round tube edge. Where the original shows heat (the aug's IR levels, or the goggles
 //! with GMDX's Thermal Imaging perk), the people it would show glow white-hot - in plain sight in the dark as well
 //! as through walls (the augdisplay heat camera still draws them over everything).

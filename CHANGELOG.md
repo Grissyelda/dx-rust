@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Bevy 0.20**: the engine underneath moved from Bevy 0.19 to 0.20.1 (with wgpu 30 and Avian 0.8). Real-Time Shadows
+  now also come from things that stand still, such as plants and doors, which the old version left out.
 - **HD Interface** (Modern; *Enhancements*): menus, the HUD, inventory, computers and conversations are drawn at the
   screen's own resolution, with the small text redrawn from the game's large lettering and the art smoothed instead of
   doubled into blocks. Same layout, colors and themes. The launcher uses it too.

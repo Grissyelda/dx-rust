@@ -13,7 +13,7 @@
 //! the face's morph targets. The original vertex parts stay (hidden) so everything that reads them still works.
 //! The weapon follows the body's own weapon triangle (000_WEAPONTRI), skinned like the original's special face.
 //!
-//! Lighting: `ActorLit` (shaders/actor_lit.wgsl) lights each pixel from up to eight of the Unreal lights that reach
+//! Lighting: `ActorLit` (shaders/actor_lit.wesl) lights each pixel from up to eight of the Unreal lights that reach
 //! the pawn, the way dx-level's light_part lights vertices: colour x (1 - d / r) x max(N.L, 0), x LIGHT_GAIN x
 //! ScaleGlow, clamped, to linear.
 
@@ -499,7 +499,7 @@ impl MaterialExtension for ActorLit {
 }
 
 pub fn setup_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&ACTOR_SHADER, Shader::from_wgsl(include_str!("shaders/actor_lit.wgsl"), "dxview/actor_lit.wgsl"));
+    let _ = shaders.insert(&ACTOR_SHADER, crate::util::shader("actor_lit", include_str!("shaders/actor_lit.wesl")));
 }
 
 // ------------------------------------------------------------------------------------------------ runtime
@@ -518,7 +518,7 @@ pub struct SkelBody {
     /// Pose on screen, and the pose a cross-fade started from.
     pub(crate) pose: Vec<Trs>,
     /// Frames left in which the section meshes' Transforms are touched, and whether any was on screen last frame:
-    /// Bevy 0.19 keeps a mesh instance's morph descriptor index from when the instance was last re-extracted, and a
+    /// Bevy 0.19 kept a mesh instance's morph descriptor index from when the instance was last re-extracted, and a
     /// skinned section never moves (only its joints do), so one first seen before its weights were extracted kept
     /// "no morphs" for good - every standing person's face was frozen (JC's body moves, so his worked).
     morph_kick: u8,
@@ -1354,7 +1354,7 @@ fn weapon_fix(s: &mut SkelBody, mesh: &dx_level::actors::AnimMesh, start: usize,
 /// Blinking: the Blink shape pulls the upper lid down over the eye, stretching whatever the face picture holds
 /// between the brow and the lid's edge - on some faces (Paul's, Helios's larger painted eyes) that strip is part of
 /// the eye, so a closing lid showed a stretched eyeball. Every vertex the Blink shape moves gets a second set of picture
-/// coordinates (UV_1) = those of the nearest still vertex above it (the skin of the crease), and actor_lit.wgsl slides
+/// coordinates (UV_1) = those of the nearest still vertex above it (the skin of the crease), and actor_lit.wesl slides
 /// the lid's picture toward them as the blink closes (ActorLights.wet.x): the lids close as skin and the open eye is
 /// untouched. False when the section has no lids.
 fn lid_uvs(mesh: &mut Mesh, sec: &Section, body: &Body) -> bool {

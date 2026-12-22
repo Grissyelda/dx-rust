@@ -2,7 +2,7 @@
 //!
 //! * Relit lightmaps (setting RemasteredLighting): each BSP surface's three strongest lights (dx-level's bake
 //!   picks them and keeps how much of each reaches every lightmap texel) are worked out per pixel in
-//!   shaders/bsp_shadow.wgsl over the surface's relief normal, and their flat baked term is taken back out of the
+//!   shaders/bsp_shadow.wesl over the surface's relief normal, and their flat baked term is taken back out of the
 //!   lightmap: walls and floors gain shape and real falloff while every shadow the editor baked stays where it was
 //!   (dropping the bake outright let lamps shine through walls - the maps were lit for Unreal's baker, which
 //!   traced its shadows). A global gain and added light (RemasterGain / RemasterAmbient) tune the result.

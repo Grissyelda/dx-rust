@@ -371,7 +371,7 @@ impl UiMaterial for WipeMaterial {
 }
 
 pub fn setup_wipe_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&WIPE_SHADER, Shader::from_wgsl(include_str!("shaders/wipe.wgsl"), "dxview/wipe.wgsl"));
+    let _ = shaders.insert(&WIPE_SHADER, crate::util::shader("wipe", include_str!("shaders/wipe.wesl")));
 }
 
 #[derive(Component)]
@@ -506,6 +506,7 @@ fn count_waiting(
                     format!("{} [{:?}]", d.label.as_deref().unwrap_or("?"), d.vertex.shader.path())
                 }
                 Some(PipelineDescriptor::ComputePipelineDescriptor(d)) => format!("{} (compute)", d.label.as_deref().unwrap_or("?")),
+                Some(PipelineDescriptor::MeshPipelineDescriptor(d)) => format!("{} (mesh)", d.label.as_deref().unwrap_or("?")),
                 None => "?".into(),
             };
             if !s.is_empty() {

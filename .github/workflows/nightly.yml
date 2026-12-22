@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: nightly
+  group: nightly-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -23,7 +23,8 @@ permissions:
 env:
   CARGO_TERM_COLOR: never
   # Read by crates/dxupdate at compile time.
-  DXR_CHANNEL: nightly
+  # (A branch run by hand is a test build: kept with the run as files to download, never published.)
+  DXR_CHANNEL: ${{ github.ref == 'refs/heads/main' && 'nightly' || 'test' }}
   DXR_COMMIT: ${{ github.sha }}
   # A quicker link than the releases' (they use fat LTO).
   CARGO_PROFILE_RELEASE_LTO: thin
@@ -193,7 +194,7 @@ jobs:
   publish:
     needs: [windows, macos, linux, linux-arm64, android]
     # What was built is published even if one system's build failed (that one keeps its older file).
-    if: ${{ !cancelled() && github.repository == 'Grissyelda/dx-rust' }}
+    if: ${{ !cancelled() && github.repository == 'Grissyelda/dx-rust' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write

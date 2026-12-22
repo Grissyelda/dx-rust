@@ -2,7 +2,7 @@
 //!
 //! - [`grass`]: a grass field laid over ground triangles as small tiles (height plane, coverage mask, light-map
 //!   coordinates), the tiles near the eye packed each frame for a GPU shader that grows the blades
-//!   ([`GRASS_WGSL`], Bevy material conventions) - no blade is stored.
+//!   ([`GRASS_WESL`], Bevy material conventions) - no blade is stored.
 //! - [`tree`]: trees and bushes grown from a species description (branching by space colonisation, tapering bark
 //!   tubes, leaf cards), several variants per kind, as meshes.
 //!
@@ -13,7 +13,7 @@ pub mod tree;
 
 /// The grass blades' WGSL (vertex + fragment), for a Bevy `Material` binding the packed tile data at 0, the
 /// light map at 1 / 2 and [`grass::GrassParams`] at 3 (see the shader's header).
-pub const GRASS_WGSL: &str = include_str!("grass.wgsl");
+pub const GRASS_WESL: &str = include_str!("grass.wesl");
 
 /// A small stable hash (lowbias32), the same one the shaders use.
 pub fn hash(mut x: u32) -> u32 {

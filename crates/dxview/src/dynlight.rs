@@ -10,7 +10,7 @@
 //! Unreal light values: LightRadius r covers 25 x (r + 1) units; LightHue/LightSaturation as in the lightmaps
 //! (saturation inverted); LightBrightness / 255. Falloff on meshes is the lightmap's (1 - d / radius). Each Bevy light
 //! made here carries its Unreal brightness, negated, in its shadow depth bias, which Bevy never reads for a light
-//! without shadows: Lean Rendering's Classic level shader (bsp_shadow.wgsl, `BSP_CLASSIC_LIGHTS`) lights the BSP with
+//! without shadows: Lean Rendering's Classic level shader (bsp_shadow.wesl, `BSP_CLASSIC_LIGHTS`) lights the BSP with
 //! colour x brightness x (1 - d / radius) x N.L, as the bake did.
 
 use crate::actors::Deco;
@@ -908,6 +908,7 @@ pub fn aug_light_system(
     bevy::render::render_resource::ShaderType,
     Default,
 )]
+#[extract_app(bevy::render::RenderApp)]
 pub struct Brightness {
     pub gamma: f32,
     /// Constant view fog added after the gamma curve (ViewFog of the zone the eye is in: underwater blue).
@@ -946,7 +947,7 @@ pub fn default_gamma() -> f32 {
 pub fn setup_gamma_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &GAMMA_SHADER,
-        Shader::from_wgsl(include_str!("shaders/gamma.wgsl"), "dxview/gamma.wgsl"),
+        crate::util::shader("gamma", include_str!("shaders/gamma.wesl")),
     );
 }
 

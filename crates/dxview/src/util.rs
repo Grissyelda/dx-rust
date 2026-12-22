@@ -78,3 +78,38 @@ pub fn fnv1a(s: &str) -> u64 {
     }
     h
 }
+
+/// One of our shaders (src/shaders/<name>.wesl), importable by the others as `dxview::<name>`. DXVIEW_SHADER_DIR=<dir>
+/// takes `<name>.wesl` from there when it exists, to try a change without building.
+pub fn shader(name: &str, source: &'static str) -> bevy::shader::Shader {
+    let path = format!("embedded://dxview/{name}.wesl");
+    if let Some(s) = std::env::var_os("DXVIEW_SHADER_DIR")
+        .and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join(format!("{name}.wesl"))).ok())
+    {
+        println!("shader: {name} from DXVIEW_SHADER_DIR");
+        return bevy::shader::Shader::from_wesl(s, path);
+    }
+    bevy::shader::Shader::from_wesl(source, path)
+}
+
+#[cfg(test)]
+mod shader_tests {
+    /// Every shader parses. (Bevy only finds out when something is first drawn with it.)
+    #[test]
+    fn shaders_parse() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders");
+        let mut all: Vec<(String, String)> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "wesl"))
+            .map(|p| (p.display().to_string(), std::fs::read_to_string(&p).unwrap()))
+            .collect();
+        assert!(all.len() > 15);
+        all.push(("grass".into(), imsim_plants::GRASS_WESL.into()));
+        for (name, text) in all {
+            if let Err(e) = text.parse::<wesl::syntax::TranslationUnit>() {
+                panic!("{name}: {e}");
+            }
+        }
+    }
+}

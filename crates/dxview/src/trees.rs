@@ -4,7 +4,7 @@
 //! sized to the original's height and spread. Ours, after SecondRevision's generated trees (zlib; the idea, not its
 //! code). They keep the original's collision, are lit by the map's lights the way every mesh actor is (dx-level's
 //! light_part rule, leaves lit through from behind a little), cast real-time shadows (shadowlight.rs, one light
-//! each) and sway in the same breeze as the grass (shaders/plant_sway.wgsl). Bark and leaf pictures are made here.
+//! each) and sway in the same breeze as the grass (shaders/plant_sway.wesl). Bark and leaf pictures are made here.
 
 use crate::actors::MeshActorRef;
 use crate::LevelRes;
@@ -60,7 +60,7 @@ impl Plugin for TreesPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<PlantMaterial>::default())
             .add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-                let _ = shaders.insert(&SWAY_SHADER, Shader::from_wgsl(include_str!("shaders/plant_sway.wgsl"), "dxview/plant_sway.wgsl"));
+                let _ = shaders.insert(&SWAY_SHADER, crate::util::shader("plant_sway", include_str!("shaders/plant_sway.wesl")));
             })
             .add_systems(Update, trees_system);
     }

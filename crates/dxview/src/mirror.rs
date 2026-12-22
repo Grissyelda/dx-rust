@@ -68,7 +68,7 @@ impl MaterialExtension for MirrorExt {
 pub fn setup_mirror_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &MIRROR_SHADER,
-        Shader::from_wgsl(include_str!("shaders/mirror.wgsl"), "dxview/mirror.wgsl"),
+        crate::util::shader("mirror", include_str!("shaders/mirror.wesl")),
     );
 }
 
@@ -336,7 +336,7 @@ pub fn spawn_camera(commands: &mut Commands, mirrors: &Mirrors) {
                 Camera {
                     order: -20 + 2 * i as isize + if sky { 0 } else { 1 },
                     is_active: false,
-                    // Transparent black: texels nothing is drawn into keep alpha 0, so mirror.wgsl can tell them
+                    // Transparent black: texels nothing is drawn into keep alpha 0, so mirror.wesl can tell them
                     // from the reflection and fill them from their neighbours (#45).
                     clear_color: if sky || crate::skyfollow::enabled() { ClearColorConfig::Custom(Color::NONE) } else { ClearColorConfig::None },
                     ..default()
@@ -344,7 +344,7 @@ pub fn spawn_camera(commands: &mut Commands, mirrors: &Mirrors) {
                 RenderTarget::Image(image.clone().into()),
                 Projection::Perspective(PerspectiveProjection::default()),
                 Transform::default(),
-                Tonemapping::None,
+                Tonemapping::Linear,
                 bevy::camera::Exposure { ev100: -0.263 },
                 MirrorCam(i, sky),
                 // No MSAA on reflections (Camera3d's default is 4x: four samples per pixel of a whole extra view, and

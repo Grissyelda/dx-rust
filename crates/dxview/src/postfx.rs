@@ -1,7 +1,7 @@
 //! Enhancements: Ambient Occlusion and Soft Shadows (settings AmbientOcclusion / SoftShadows, ours, off by default).
 //!
 //! - Ambient Occlusion: Bevy's screen-space ambient occlusion on the world camera (depth and normal prepasses);
-//!   bsp_shadow.wgsl darkens the BSP's lightmap by it (Bevy only applies it to ambient light, and the world's light
+//!   bsp_shadow.wesl darkens the BSP's lightmap by it (Bevy only applies it to ambient light, and the world's light
 //!   is all lightmap), so corners, grates and the ground under crates and furniture darken. It needs MSAA off on
 //!   every camera drawing into the window; SMAA on the last one smooths the edges instead.
 //! - Soft Shadows: the real-time shadow lights (shadowlight.rs) get
@@ -109,6 +109,7 @@ pub fn postfx_system(
             commands.entity(e).insert(ScreenSpaceAmbientOcclusion {
                 quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Low,
                 constant_object_thickness: 0.3,
+                ..default()
             });
         } else if !ssao && has {
             commands.entity(e).remove::<ScreenSpaceAmbientOcclusion>();

@@ -1,6 +1,6 @@
 //! Screen-Space Reflections (setting Reflections: Off / Subtle / Glossy).
 //!
-//! Polished floors, tiles, metal, and wet ground reflect what's on screen: a full-screen pass (shaders/ssr.wgsl) on
+//! Polished floors, tiles, metal, and wet ground reflect what's on screen: a full-screen pass (shaders/ssr.wesl) on
 //! the world camera after its main passes marches each reflecting pixel's mirrored ray through the depth prepass.
 //! Which pixels reflect comes from the BSP shader itself: it writes the surface's reflectivity (relight::params,
 //! from the material table) into the picture's alpha, so no extra target or G-buffer is needed and people,
@@ -49,6 +49,7 @@ pub fn reflectivity(roughness: f32, spec: f32, metal: f32, name: &str) -> f32 {
 }
 
 #[derive(Component, Clone, Copy, ExtractComponent, ShaderType, Default)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct SsrSettings {
     /// x strength, y steps, z max distance (m), w debug.
     pub a: Vec4,
@@ -104,7 +105,7 @@ impl Plugin for SsrPlugin {
         use bevy::core_pipeline::{schedule::Core3d, tonemapping::tonemapping, Core3dSystems};
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&SSR_SHADER, Shader::from_wgsl(include_str!("shaders/ssr.wgsl"), "dxview/ssr.wgsl"));
+            let _ = shaders.insert(&SSR_SHADER, crate::util::shader("ssr", include_str!("shaders/ssr.wesl")));
         });
         app.add_plugins((
             bevy::render::extract_component::ExtractComponentPlugin::<SsrSettings>::default(),
@@ -242,7 +243,7 @@ mod render {
                 "SSR pass: msaa {:?} pipeline {} depth {} normal {}",
                 msaa.map(|m| m.samples()),
                 cache.get_render_pipeline(id.0).is_some(),
-                prepass.depth_view().is_some(),
+                prepass.depth_only_view().is_some(),
                 prepass.normal_view().is_some()
             );
         }
@@ -256,7 +257,7 @@ mod render {
             return;
         }
         let Some(pipeline) = cache.get_render_pipeline(id.0) else { return };
-        let (Some(depth), Some(normal)) = (prepass.depth_view(), prepass.normal_view()) else { return };
+        let (Some(depth), Some(normal)) = (prepass.depth_only_view(), prepass.normal_view()) else { return };
         let (Some(view_binding), Some(settings_binding)) = (view_uniforms.uniforms.binding(), settings.uniforms().binding()) else { return };
         let post = target.post_process_write();
         let bind = ctx.render_device().create_bind_group(

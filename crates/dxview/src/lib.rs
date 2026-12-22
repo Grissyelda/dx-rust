@@ -177,6 +177,7 @@ mod zones;
 mod questrun;
 mod hanging;
 mod inventory_screen;
+#[allow(deprecated)] // Bevy 0.20: ui::Interaction (its replacement needs the picking plugins, which are off)
 mod keybinds;
 mod gamepad;
 mod augwheel;
@@ -194,6 +195,7 @@ mod prof;
 mod projectiles;
 mod sound;
 mod spawn;
+#[allow(deprecated)] // as keybinds
 mod spawnmenu;
 mod stealth;
 mod remaster;
@@ -1020,10 +1022,13 @@ fn add_core_plugins(app: &mut App, level: Level, root: &String) {
             achievements::set_map(&level.name);
             LevelRes(level)
         });
+    // Modern Water draws as a transmissive surface (its Screen-Space reflections read the scene behind it); since
+    // Bevy 0.20 a camera only draws those with this component.
+    app.register_required_components::<Camera3d, bevy::pbr::ScreenSpaceTransmission>();
     // The simple GPU path (gpuinit::safe_gpu, Mali phones): every camera draws without GPU-driven indirect draws,
     // added the moment the camera is (Bevy wants it there from the start).
     if gpuinit::safe_gpu() {
-        app.add_observer(|add: On<Add, Camera>, mut commands: Commands| {
+        app.add_observer(|add: On<Add<Camera>>, mut commands: Commands| {
             commands.entity(add.entity).insert(bevy::render::view::NoIndirectDrawing);
         });
     }
@@ -2178,7 +2183,7 @@ fn batch_mesh(b: &dx_level::Batch, lb: &mut LevelBuild, bs: &BatchShared, mat: &
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, b.uvs.clone());
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, b.uvs1.clone());
         mesh.insert_indices(Indices::U32(b.indices.clone()));
-        // The lit world's light ids for remastered lighting (bsp_shadow.wgsl divides them back out of the
+        // The lit world's light ids for remastered lighting (bsp_shadow.wesl divides them back out of the
         // colour), and tangents where a relief map needs them.
         if b.mirror.is_none() && b.light_ids.len() == b.positions.len() {
             mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, b.light_ids.clone());
@@ -2288,7 +2293,7 @@ fn spawn_batch_entity<'c>(
         // The lit world: StandardMaterial plus the real-time shadow pass over its lightmap (shadowlight.rs).
         None => {
             lit_world = true;
-            // Modern Water: surfaces under a water sheet get its moving caustics (bsp_shadow.wgsl), up to its height.
+            // Modern Water: surfaces under a water sheet get its moving caustics (bsp_shadow.wesl), up to its height.
             let under = if bs.modern_water && !b.sky { underwater_height(level, b, &mut bs.water_tris) } else { None };
             let under_key = under.map_or(0, |h| (h * 100.0).round() as i32 + 1);
             let bm = bs
@@ -2682,7 +2687,7 @@ fn spawn_cameras(commands: &mut Commands, level: &Level, shot: Option<&ShotCfg>)
     // Sky room is drawn first by its own camera sitting at the origin (geometry is shifted by -sky_origin).
     commands.spawn((
         Camera3d::default(),
-        Tonemapping::None,
+        Tonemapping::Linear,
         Exposure { ev100: -0.263 },
         Camera {
             order: -4,
@@ -2729,7 +2734,7 @@ fn spawn_cameras(commands: &mut Commands, level: &Level, shot: Option<&ShotCfg>)
             pitch: cam_pitch,
             speed: 6.0,
         },
-        Tonemapping::None,
+        Tonemapping::Linear,
         Exposure { ev100: -0.263 },
         // The world, plus mirror faces (mirror.rs).
         RenderLayers::from_layers(&[0, mirror::LAYER, skyfollow::LAYER]),
@@ -2740,7 +2745,7 @@ fn spawn_cameras(commands: &mut Commands, level: &Level, shot: Option<&ShotCfg>)
 /// vertex shader moves), with Bevy's automatic re-bounding off for it.
 pub fn static_bounds(mesh: &Mesh, grow: f32) -> Option<(bevy::camera::primitives::Aabb, bevy::camera::visibility::NoAutoAabb)> {
     use bevy::camera::primitives::MeshAabb;
-    let mut a = mesh.compute_aabb()?;
+    let mut a = mesh.get_aabb()?;
     a.half_extents.y += grow;
     Some((a, bevy::camera::visibility::NoAutoAabb))
 }

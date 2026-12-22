@@ -5,7 +5,7 @@
 //!
 //! At level load the faces drawn with one of the grass textures (`GRASS`) that face up are cut into tiles
 //! (imsim_plants::grass::GrassField: plane, coverage mask, light-map coordinates). Each frame the nearest tiles are
-//! packed into a data image; one mesh of blade slots draws them (shader imsim_plants::GRASS_WGSL), lit by the
+//! packed into a data image; one mesh of blade slots draws them (shader imsim_plants::GRASS_WESL), lit by the
 //! ground's own light map at the root, so the grass is as bright as the lawn it stands on.
 
 use crate::{FlyCam, LevelRes, Player, SkyCam};
@@ -98,7 +98,7 @@ impl Plugin for GrassPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<GrassMaterial>::default())
             .add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-                let _ = shaders.insert(&GRASS_SHADER, Shader::from_wgsl(imsim_plants::GRASS_WGSL, "imsim_plants/grass.wgsl"));
+                let _ = shaders.insert(&GRASS_SHADER, Shader::from_wesl(imsim_plants::GRASS_WESL, "embedded://imsim_plants/grass.wesl"));
             })
             .add_systems(Update, grass_system);
     }

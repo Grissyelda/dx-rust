@@ -1,7 +1,7 @@
 //! Enhancement: Night Clouds (setting Clouds, ours, off by default) - a volumetric cloud layer over the open-air
 //! maps.
 //!
-//! One big sheet sits at the bottom of a cloud slab high over the map; its shader (shaders/clouds.wgsl) marches
+//! One big sheet sits at the bottom of a cloud slab high over the map; its shader (shaders/clouds.wesl) marches
 //! each pixel's view ray up through the slab, reading a tiling 3D noise (puffy cells eroded by finer noise, made
 //! here once) that the wind carries along and that slowly churns, so the clouds drift, change shape and thin out
 //! into gaps. They are lit from below by the city (orange over New York and Hong Kong) and from above by the moon,
@@ -69,7 +69,7 @@ impl Material for CloudMaterial {
 }
 
 pub fn setup_cloud_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&CLOUD_SHADER, Shader::from_wgsl(include_str!("shaders/clouds.wgsl"), "dxview/clouds.wgsl"));
+    let _ = shaders.insert(&CLOUD_SHADER, crate::util::shader("clouds", include_str!("shaders/clouds.wesl")));
 }
 
 #[derive(Component)]

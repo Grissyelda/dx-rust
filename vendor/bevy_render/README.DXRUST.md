@@ -1,6 +1,6 @@
-# bevy_render 0.19.1, modified for DX RUST
+# bevy_render 0.20.1, modified for DX RUST
 
-This is bevy_render 0.19.1 (MIT / Apache-2.0, see LICENSE-MIT and LICENSE-APACHE) with one change:
+This is bevy_render 0.20.1 (MIT / Apache-2.0, see LICENSE-MIT and LICENSE-APACHE) with one change:
 
 - `src/render_resource/pipeline_cache.rs`: a public `DRIVER_PIPELINE_CACHE` (a wgpu `PipelineCache`, set by the
   game once the render device exists) is passed as `cache` to every render and compute pipeline Bevy creates.
