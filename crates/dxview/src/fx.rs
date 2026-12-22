@@ -21,7 +21,7 @@ use dx_level::ue_to_bevy;
 use glam::DVec3;
 use std::sync::Mutex;
 
-/// The particles' material: soft where they meet the scene (shaders/fx.wgsl).
+/// The particles' material: soft where they meet the scene (shaders/fx.wesl).
 pub type FxMaterial = bevy::pbr::ExtendedMaterial<StandardMaterial, SoftFx>;
 
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
@@ -46,7 +46,7 @@ pub struct FxPlugin;
 impl Plugin for FxPlugin {
     fn build(&self, app: &mut App) {
         let mut shaders = app.world_mut().resource_mut::<Assets<bevy::shader::Shader>>();
-        let h = shaders.add(bevy::shader::Shader::from_wgsl(include_str!("shaders/fx.wgsl"), "dxview/fx.wgsl"));
+        let h = shaders.add(bevy::shader::Shader::from_wesl(include_str!("shaders/fx.wesl"), "embedded://dxview/fx.wesl"));
         let _ = SHADER.set(h);
         app.add_plugins(bevy::pbr::MaterialPlugin::<FxMaterial>::default()).add_systems(Update, fx_system.after(crate::fly));
     }

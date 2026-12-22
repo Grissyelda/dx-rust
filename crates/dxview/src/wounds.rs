@@ -3,7 +3,7 @@
 //! A shot is followed into the body's skinned triangles as they stand this frame (the sections are skinned on the
 //! CPU, once per hit): where the ray meets the skin is the entry wound, where it leaves on the far side the exit
 //! wound. Each is kept in the body's rest space (the point on the triangle it hit, read back in the vertices' own
-//! rest positions) and handed to the body's material, whose shader draws it on the skin (shaders/actor_lit.wgsl):
+//! rest positions) and handed to the body's material, whose shader draws it on the skin (shaders/actor_lit.wesl):
 //! a dark opening, torn flesh, a stain soaking out, and blood running down from it in 1-3 rivulets that lengthen
 //! for a few seconds, all glossy while wet. Since it lives in rest space it stays exactly on the skin in every pose,
 //! ragdoll or not - nothing floats.
@@ -24,7 +24,7 @@ pub fn on() -> bool {
     setting!("BodyWounds") > 0.5 && crate::skeletal::enabled() && !crate::settings::low_gore()
 }
 
-/// What a wound looks like (shaders/actor_lit.wgsl reads the number).
+/// What a wound looks like (shaders/actor_lit.wesl reads the number).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
     Entry = 0,

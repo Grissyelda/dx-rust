@@ -55,6 +55,7 @@ fn count_pipelines(cache: Res<bevy::render::render_resource::PipelineCache>) {
                 PipelineDescriptor::ComputePipelineDescriptor(d) => {
                     format!("{} (compute)", d.label.as_deref().unwrap_or("?"))
                 }
+                PipelineDescriptor::MeshPipelineDescriptor(d) => format!("{} (mesh)", d.label.as_deref().unwrap_or("?")),
             };
             let first = e.to_string().lines().next().unwrap_or("").to_string();
             failed.push(format!("{name}: {first}"));
@@ -165,7 +166,7 @@ pub fn run() -> ! {
     crate::gpuerr::set_test_mode();
     crate::gpuerr::install(&mut app);
     if crate::gpuinit::safe_gpu() {
-        app.add_observer(|add: On<Add, Camera>, mut commands: Commands| {
+        app.add_observer(|add: On<Add<Camera>>, mut commands: Commands| {
             commands.entity(add.entity).insert(bevy::render::view::NoIndirectDrawing);
         });
     }
@@ -350,7 +351,7 @@ fn scene(
             base: StandardMaterial { base_color_texture: Some(tex.clone()), ..default() },
             extension: crate::gpuanim::VertAnim { hi: anim_hi, lo: anim_lo, spot_shadows: false },
         })),
-        MeshTag(0),
+        MeshTag::new(0),
         next("vertex animation", true),
     ));
 

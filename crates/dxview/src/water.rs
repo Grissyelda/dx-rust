@@ -85,7 +85,7 @@ impl MaterialExtension for WaterExt {
 pub fn setup_water_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &WATER_SHADER,
-        Shader::from_wgsl(include_str!("shaders/water.wgsl"), "dxview/water.wgsl"),
+        Shader::from_wesl(include_str!("shaders/water.wesl"), "embedded://dxview/water.wesl"),
     );
 }
 
@@ -123,7 +123,7 @@ pub fn swell(x: f32, z: f32, t: f32) -> (f32, f32, f32) {
 /// Water the surface itself moves by WAVE_M metres per unit of swell and floating things ride it).
 const BOB: f64 = 3.0;
 pub const WAVE_M: f32 = 0.16;
-/// A storm's long swell (as WAVES; its amplitude x storm()). Keep in step with water.wgsl storm_wave.
+/// A storm's long swell (as WAVES; its amplitude x storm()). Keep in step with water.wesl storm_wave.
 const STORM_WAVE: (f32, f32, f32, f32) = (0.55, 31.0, 3.4, 1.1);
 
 /// How stormy it is, 0..1: the rain (weather.rs), in the steps the water materials are updated in.
@@ -138,7 +138,7 @@ pub fn storm() -> f32 {
 pub fn wave_m() -> f32 {
     WAVE_M * (1.0 + 2.5 * storm())
 }
-/// Waves shorter than this (m) don't displace vertices (see `swell` / water.wgsl swell_h).
+/// Waves shorter than this (m) don't displace vertices (see `swell` / water.wesl swell_h).
 pub const DISPLACE_MIN_LEN: f32 = 12.0;
 
 fn bob_units() -> f64 {

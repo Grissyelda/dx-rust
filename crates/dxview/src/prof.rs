@@ -1353,7 +1353,7 @@ pub fn census_system(world: &mut bevy::prelude::World, mut frame: bevy::prelude:
         let mut names: Vec<String> = world
             .inspect_entity(e)
             .map(|it| {
-                it.filter_map(|c| {
+                it.filter_map(|(_, c)| {
                     let n = c.name().to_string();
                     (n.starts_with("dxview::") && !n.contains("MeshMaterial3d")).then(|| n.trim_start_matches("dxview::").to_string())
                 })
@@ -1363,7 +1363,7 @@ pub fn census_system(world: &mut bevy::prelude::World, mut frame: bevy::prelude:
         names.sort();
         let mats: Vec<String> = world
             .inspect_entity(e)
-            .map(|it| it.filter_map(|c| {
+            .map(|it| it.filter_map(|(_, c)| {
                 let n = c.name().to_string();
                 (n.contains("MeshMaterial3d") && !n.contains("StandardMaterial>") && !n.contains("BspShadow") && !n.contains("VertAnim")).then(|| n.rsplit("::").next().unwrap_or("").to_string())
             }).collect())
@@ -1388,7 +1388,7 @@ pub fn census_system(world: &mut bevy::prelude::World, mut frame: bevy::prelude:
                         let Some(p) = up else { break };
                         let ours: Vec<String> = world
                             .inspect_entity(p)
-                            .map(|it| it.filter_map(|c| c.name().to_string().strip_prefix("dxview::").map(str::to_string)).collect())
+                            .map(|it| it.filter_map(|(_, c)| c.name().to_string().strip_prefix("dxview::").map(str::to_string)).collect())
                             .unwrap_or_default();
                         if !ours.is_empty() {
                             return format!("under {}", ours.join(","));
@@ -1434,7 +1434,7 @@ pub fn census_system(world: &mut bevy::prelude::World, mut frame: bevy::prelude:
     ];
     let mut named: HashMap<String, (usize, usize, usize, usize)> = HashMap::new();
     for (root, (n, shown, out)) in trees {
-        let all: Vec<String> = world.inspect_entity(root).map(|it| it.map(|c| c.name().to_string()).collect()).unwrap_or_default();
+        let all: Vec<String> = world.inspect_entity(root).map(|it| it.map(|(_, c)| c.name().to_string()).collect()).unwrap_or_default();
         let ours: Vec<String> = all.iter().filter_map(|c| c.strip_prefix("dxview::").map(str::to_string)).collect();
         let mut names: Vec<String> = if ours.is_empty() {
             all.iter()
@@ -1473,7 +1473,7 @@ pub fn census_system(world: &mut bevy::prelude::World, mut frame: bevy::prelude:
         }
         let mut names: Vec<String> = world
             .inspect_entity(root)
-            .map(|it| it.filter_map(|c| c.name().to_string().strip_prefix("dxview::").map(str::to_string)).collect())
+            .map(|it| it.filter_map(|(_, c)| c.name().to_string().strip_prefix("dxview::").map(str::to_string)).collect())
             .unwrap_or_default();
         names.sort();
         let k = owners.entry(names.join(",")).or_insert((0, 0));
@@ -1606,7 +1606,7 @@ pub fn transform_census_system(
 
 /// With DXVIEW_PROF or DXVIEW_SCHEDLOG set: once, a few seconds in, how each main schedule is built - its systems,
 /// the `apply_deferred` sync points Bevy put between systems with Commands and those ordered after them (every one
-/// is a barrier: all workers wait, then the commands are applied one by one), and the exclusive systems.
+/// is a barrier: all workers wait, then the commands are applied one by one).
 /// With Bevy's debug names (the spans build) it also lists the systems that hold commands before each sync point.
 pub fn schedule_report_system(world: &mut bevy::prelude::World, mut done: bevy::prelude::Local<u32>) {
     use bevy::prelude::*;
@@ -1629,7 +1629,7 @@ pub fn schedule_report_system(world: &mut bevy::prelude::World, mut done: bevy::
     for (name, label) in labels {
         let Some(s) = schedules.get(label) else { continue };
         let Ok(systems) = s.systems() else { continue };
-        let (mut n, mut syncs, mut exclusive, mut deferred) = (0, 0, 0, 0);
+        let (mut n, mut syncs, mut deferred) = (0, 0, 0);
         let mut pending: Vec<String> = Vec::new();
         for (_, sys) in systems {
             n += 1;
@@ -1641,9 +1641,6 @@ pub fn schedule_report_system(world: &mut bevy::prelude::World, mut done: bevy::
                 pending.clear();
                 continue;
             }
-            if sys.is_exclusive() {
-                exclusive += 1;
-            }
             if sys.has_deferred() {
                 deferred += 1;
                 if names {
@@ -1651,7 +1648,7 @@ pub fn schedule_report_system(world: &mut bevy::prelude::World, mut done: bevy::
                 }
             }
         }
-        println!("PROF sched {name}: {n} systems, {syncs} sync points, {exclusive} exclusive, {deferred} with commands");
+        println!("PROF sched {name}: {n} systems, {syncs} sync points, {deferred} with commands");
     }
 }
 

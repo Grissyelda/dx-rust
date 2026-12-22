@@ -363,7 +363,7 @@ pub fn scope_system(
             RenderTarget::Image(image.clone().into()),
             Projection::Perspective(PerspectiveProjection::default()),
             Transform::default(),
-            Tonemapping::None,
+            Tonemapping::Linear,
             bevy::camera::Exposure { ev100: -0.263 },
             bevy::render::view::Msaa::Off,
             RenderLayers::from_layers(&layers),

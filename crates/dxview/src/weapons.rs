@@ -1202,7 +1202,7 @@ pub fn spawn_view_camera(commands: &mut Commands) {
             far: 20.0,
             ..default()
         }),
-        Tonemapping::None,
+        Tonemapping::Linear,
         Exposure { ev100: -0.263 },
         RenderLayers::layer(VIEW_LAYER),
         Transform::default(),

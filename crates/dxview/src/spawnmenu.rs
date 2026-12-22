@@ -251,7 +251,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                 .chain(maps.iter().map(|m| (format!("WARP:{m}"), format!("Warp: {m}"), (0.10, 0.18, 0.12))))
                 {
                     grid.spawn((
-                        Button,
+                        (Interaction::None, bevy::ui::FocusPolicy::Block),
                         Node { width: Val::Px(112.0), height: Val::Px(40.0), align_items: AlignItems::Center, justify_content: JustifyContent::Center, border: UiRect::all(Val::Px(1.0)), ..default() },
                         BackgroundColor(Color::srgba(col.0, col.1, col.2, 0.9)),
                         BorderColor::all(Color::srgba(0.4, 0.45, 0.6, 1.0)),
@@ -264,7 +264,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                 // Pawns: every animal (most never appear on the Island) and a few people and robots to fight.
                 for class in PAWNS {
                     grid.spawn((
-                        Button,
+                        (Interaction::None, bevy::ui::FocusPolicy::Block),
                         Node { width: Val::Px(112.0), height: Val::Px(40.0), align_items: AlignItems::Center, justify_content: JustifyContent::Center, border: UiRect::all(Val::Px(1.0)), ..default() },
                         BackgroundColor(Color::srgba(0.16, 0.12, 0.12, 0.9)),
                         BorderColor::all(Color::srgba(0.5, 0.35, 0.35, 1.0)),
@@ -281,7 +281,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                         images.add(im)
                     });
                     grid.spawn((
-                        Button,
+                        (Interaction::None, bevy::ui::FocusPolicy::Block),
                         Node {
                             width: Val::Px(112.0),
                             height: Val::Px(84.0),

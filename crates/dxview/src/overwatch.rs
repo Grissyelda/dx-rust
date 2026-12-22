@@ -784,7 +784,7 @@ pub fn overwatch_system(
                                 ..default()
                             }),
                             Transform::default(),
-                            bevy::core_pipeline::tonemapping::Tonemapping::None,
+                            bevy::core_pipeline::tonemapping::Tonemapping::Linear,
                             bevy::camera::Exposure { ev100: -0.263 },
                             Msaa::Off,
                             crate::computers::FeedCam,

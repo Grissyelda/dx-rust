@@ -103,9 +103,9 @@ impl UiMaterial for HudLayer {
 pub fn setup_hud_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(
         &HUD_SHADER,
-        Shader::from_wgsl(
-            include_str!("shaders/hud_layer.wgsl"),
-            "dxview/hud_layer.wgsl",
+        Shader::from_wesl(
+            include_str!("shaders/hud_layer.wesl"),
+            "embedded://dxview/hud_layer.wesl",
         ),
     );
 }

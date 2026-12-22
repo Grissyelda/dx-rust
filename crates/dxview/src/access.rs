@@ -4,7 +4,7 @@
 //! - **Subtitle Backing**: a dark box behind barks, infolinks and first-person conversations.
 //! - **Sound Captions**: what can be heard in the world, written with the side it comes from.
 //! - **Colour-Blind Mode**: the red / green of the crosshair, health and meters becomes orange / blue, and the picture's
-//!   colours are shifted so what a red-, green- or blue-blind eye would lose shows (daltonization, shaders/gamma.wgsl).
+//!   colours are shifted so what a red-, green- or blue-blind eye would lose shows (daltonization, shaders/gamma.wesl).
 //! - **Screen Flashes** and **Camera Shake**: full, reduced or off.
 //! - **Controller Aim Assist**: the stick slows on an enemy; at the higher step it's also drawn gently toward him.
 

@@ -37,7 +37,7 @@ impl Plugin for PipeCachePlugin {
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
             return;
         }
-        let Some(key) = wgpu::util::pipeline_cache_key(&info.0) else { return };
+        let Some(key) = wgpu::util::pipeline_cache_key(&info) else { return };
         let path = unreal_pkg::paths::data_dir().join("cache").join("pipelines").join(format!("{key}.bin"));
         // The last run died while starting: a driver handed back a cache it can't read may crash outright, so the
         // saved one goes and this run goes without (the next run starts a fresh one).

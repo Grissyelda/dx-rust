@@ -413,7 +413,7 @@ fn scan(
             see_through += 1;
             continue;
         }
-        let Some(aabb) = meshes.get(&mesh.0).filter(|mm| mergeable(mm)).and_then(|mm| mm.compute_aabb()) else {
+        let Some(aabb) = meshes.get(&mesh.0).filter(|mm| mergeable(mm)).and_then(|mm| mm.get_aabb()) else {
             other += 1;
             continue;
         };

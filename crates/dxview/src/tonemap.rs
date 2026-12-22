@@ -1,5 +1,5 @@
 //! Tonemapping (setting Tonemapping: None / Filmic / AgX) and Eye Adaptation (setting EyeAdaptation), both done in
-//! the last pass (shaders/gamma.wgsl, the Brightness material on the view-model camera).
+//! the last pass (shaders/gamma.wesl, the Brightness material on the view-model camera).
 //!
 //! * None keeps the original's look: light past white clips.
 //! * Filmic leaves the picture as it was up to a knee and rolls the light past it smoothly toward white: glowing

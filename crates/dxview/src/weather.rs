@@ -599,7 +599,7 @@ pub fn weather_system(
     // The streak mesh (and the splash mesh), once a map.
     if !st.spawned {
         st.spawned = true;
-        // Fixed quads that never change: POSITION carries (quad, corner); the shader (shaders/rain.wgsl) builds each
+        // Fixed quads that never change: POSITION carries (quad, corner); the shader (shaders/rain.wesl) builds each
         // camera-facing streak from the quad's two data texels, written each frame (a tenth of the bytes the
         // finished quads were, and no mesh re-upload).
         let quads = |cap: usize| {
@@ -673,7 +673,7 @@ pub fn weather_system(
         DVec3::new(f.x as f64, f.z as f64, f.y as f64).normalize_or_zero()
     };
     let yaw_fwd = DVec3::new(fwd.x, fwd.y, 0.0).normalize_or_zero();
-    // The rain falls on the GPU (shaders/rain.wgsl): each drop and splashlet is written once - where and when it
+    // The rain falls on the GPU (shaders/rain.wesl): each drop and splashlet is written once - where and when it
     // starts, how it moves, when it ends - and the shader moves it on Bevy's clock (globals.time, which wraps every
     // hour like this one). The CPU only spawns a batch every BATCH seconds (their start times spread over the
     // batch), so the data images are uploaded a few times a second instead of every frame.
@@ -1092,7 +1092,7 @@ fn write_slots(img: &mut Image, items: &[(usize, [f32; 12])]) {
 
 pub const RAIN_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("8d4c2b1e-7f3a-4e95-a6d0-3b9e1c5f7a28");
 
-/// Rain streaks and splashlets built on the GPU from a data image (shaders/rain.wgsl).
+/// Rain streaks and splashlets built on the GPU from a data image (shaders/rain.wesl).
 #[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone)]
 pub struct RainMaterial {
     #[texture(0)]
@@ -1134,7 +1134,7 @@ impl Material for RainMaterial {
 }
 
 pub fn setup_rain_shader(mut shaders: ResMut<Assets<Shader>>) {
-    let _ = shaders.insert(&RAIN_SHADER, Shader::from_wgsl(include_str!("shaders/rain.wgsl"), "dxview/rain.wgsl"));
+    let _ = shaders.insert(&RAIN_SHADER, Shader::from_wesl(include_str!("shaders/rain.wesl"), "embedded://dxview/rain.wesl"));
 }
 
 /// Where rain coming down a 16-unit cell lands: straight down from the cell's ceiling `top` (the collision, a drawn

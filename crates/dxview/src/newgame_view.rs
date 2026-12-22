@@ -93,7 +93,7 @@ pub fn newgame_view_system(
                 Projection::Perspective(PerspectiveProjection { fov: 40f32.to_radians(), near: 4.0 * m, far: 400.0 * m, ..default() }),
                 Transform::from_translation(eye).looking_at(SPOT + Vec3::new(0.0, 4.0 * m, 0.0), Vec3::Y),
                 RenderLayers::layer(LAYER),
-                Tonemapping::None,
+                Tonemapping::Linear,
                 Exposure { ev100: -0.263 },
                 Msaa::Off,
                 PreviewCam,

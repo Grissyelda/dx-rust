@@ -72,6 +72,7 @@ pub struct UpscaleCam;
 
 /// On the UpscaleCam: the low-resolution picture it upscales (extracted to the render world).
 #[derive(Component, Clone, bevy::render::extract_component::ExtractComponent)]
+#[extract_app(bevy::render::RenderApp)]
 pub struct UpscaleSource(pub Handle<Image>);
 
 #[derive(Default)]
@@ -91,7 +92,7 @@ pub fn spawn_upscale_camera(commands: &mut Commands) {
             output_mode: bevy::camera::CameraOutputMode::Skip,
             ..default()
         },
-        Tonemapping::None,
+        Tonemapping::Linear,
         bevy::camera::Exposure { ev100: -0.263 },
         // HDR follows the other window cameras (glow.rs): one picture is shared only when they all agree.
         Msaa::Off,
@@ -229,7 +230,7 @@ impl Plugin for UpscalePlugin {
         use bevy::core_pipeline::{schedule::Core3d, Core3dSystems};
         use bevy::render::{Render, RenderApp, RenderStartup, RenderSystems};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&EASU_SHADER, Shader::from_wgsl(include_str!("shaders/easu.wgsl"), "dxview/easu.wgsl"));
+            let _ = shaders.insert(&EASU_SHADER, Shader::from_wesl(include_str!("shaders/easu.wesl"), "embedded://dxview/easu.wesl"));
         });
         app.add_plugins(bevy::render::extract_component::ExtractComponentPlugin::<UpscaleSource>::default());
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };

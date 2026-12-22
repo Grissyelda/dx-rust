@@ -1,7 +1,7 @@
 //! Lean Rendering's lightmap lights: the dynamic lights (dynlight.rs's point lights and the Flashlight Cone's spots)
 //! added into the level's lightmap where they reach, every frame, the way dx-level's bake added the static ones and
 //! Unreal 1 lit its lightmaps. The level's shader then reads them with the lightmap and needs no walk over the lights
-//! in each pixel's cluster (bsp_shadow.wgsl's classic_lighting compiled with BSP_NO_DYNLIGHTS), a walk that cost
+//! in each pixel's cluster (bsp_shadow.wesl's classic_lighting compiled with BSP_NO_DYNLIGHTS), a walk that cost
 //! every pixel though a light reaches only a few of them.
 //!
 //! The lit lightmap is a float texture the size of the bake's atlas, holding linear values as the shader's sum did,
@@ -182,7 +182,7 @@ impl Light {
     }
 }
 
-/// The walk's colour for a light (bsp_shadow.wgsl): Bevy's linear colour scaled to its brightest channel, back in
+/// The walk's colour for a light (bsp_shadow.wesl): Bevy's linear colour scaled to its brightest channel, back in
 /// gamma space, times the Unreal brightness the light carries (negated) in its depth bias, times LIGHT_GAIN.
 fn walk_color(c: Color, brightness: f32) -> [f32; 3] {
     let l = c.to_linear();
@@ -361,7 +361,7 @@ impl Plugin for LmLightsPlugin {
         use bevy::render::renderer::{RenderGraph, RenderGraphSystems};
         use bevy::render::{RenderApp, RenderStartup};
         app.add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
-            let _ = shaders.insert(&LMLIGHTS_SHADER, Shader::from_wgsl(include_str!("shaders/lmlights.wgsl"), "dxview/lmlights.wgsl"));
+            let _ = shaders.insert(&LMLIGHTS_SHADER, Shader::from_wesl(include_str!("shaders/lmlights.wesl"), "embedded://dxview/lmlights.wesl"));
         });
         let Some(render_app) = app.get_sub_app_mut(RenderApp) else { return };
         render_app
@@ -424,6 +424,7 @@ mod render {
                 shader: LMLIGHTS_SHADER,
                 shader_defs: vec![],
                 entry_point: Some("vertex".into()),
+                constants: vec![],
                 buffers: vec![VertexBufferLayout {
                     array_stride: BLOCK_BYTES as u64,
                     step_mode: VertexStepMode::Instance,
@@ -434,6 +435,7 @@ mod render {
                 shader: LMLIGHTS_SHADER,
                 shader_defs: vec![],
                 entry_point: Some("fragment".into()),
+                constants: vec![],
                 targets: vec![Some(ColorTargetState { format: TextureFormat::Rgba16Float, blend: None, write_mask: ColorWrites::ALL })],
             }),
             ..default()
