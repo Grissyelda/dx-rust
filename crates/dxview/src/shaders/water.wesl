@@ -5,12 +5,14 @@ import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
     pbr_functions::{apply_pbr_lighting, main_pass_post_lighting_processing},
     forward_io::{VertexOutput, FragmentOutput},
-    mesh_view_bindings::{view, globals, view_transmission_texture, view_transmission_sampler},
+    mesh_view_bindings::{view, globals},
     mesh_functions,
     view_transformations::{position_world_to_clip, depth_ndc_to_view_z},
 };
 @if(DEPTH_PREPASS)
 import bevy_pbr::prepass::utils as prepass_utils;
+@if(VIEW_TRANSMISSION_TEXTURE)
+import bevy_pbr::render::mesh_view_bindings::{view_transmission_texture, view_transmission_sampler};
 
 struct WaterParams {
     t: vec4<f32>,
@@ -242,7 +244,10 @@ fn ssr_edge(px: vec2<f32>) -> f32 {
 @if(DEPTH_PREPASS)
 fn ssr_color(px: vec2<f32>) -> vec3<f32> {
     let uv = (px - view.viewport.xy) / view.viewport.zw;
-    let c = textureSampleLevel(view_transmission_texture, view_transmission_sampler, uv, 0.0).rgb;
+    var c = vec3<f32>(0.0);
+    // Only where the camera has the scene's copy (ScreenSpaceTransmission).
+    @if(VIEW_TRANSMISSION_TEXTURE)
+    c = textureSampleLevel(view_transmission_texture, view_transmission_sampler, uv, 0.0).rgb;
     // HDR lamps and coronas picked up by a stray ray came out as white sparks (with bloom on top): keep the
     // reflection in the range of what a lit wall gives.
     let l = max(max(c.r, c.g), c.b);

@@ -428,6 +428,8 @@ fn scene(
 fn spawn_camera(commands: &mut Commands, stage: Stage) -> Entity {
     let mut e = commands.spawn((
         Camera3d::default(),
+        // As the game's cameras (lib.rs).
+        bevy::pbr::ScreenSpaceTransmission::default(),
         Transform::from_xyz(0.0, 0.0, 4.2).looking_at(Vec3::ZERO, Vec3::Y),
         bevy::render::view::Msaa::Off,
     ));
