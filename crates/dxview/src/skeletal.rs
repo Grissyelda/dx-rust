@@ -518,7 +518,7 @@ pub struct SkelBody {
     /// Pose on screen, and the pose a cross-fade started from.
     pub(crate) pose: Vec<Trs>,
     /// Frames left in which the section meshes' Transforms are touched, and whether any was on screen last frame:
-    /// Bevy 0.19 keeps a mesh instance's morph descriptor index from when the instance was last re-extracted, and a
+    /// Bevy 0.19 kept a mesh instance's morph descriptor index from when the instance was last re-extracted, and a
     /// skinned section never moves (only its joints do), so one first seen before its weights were extracted kept
     /// "no morphs" for good - every standing person's face was frozen (JC's body moves, so his worked).
     morph_kick: u8,

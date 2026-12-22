@@ -3111,6 +3111,7 @@ dependencies = [
  "ron",
  "serde",
  "unreal-pkg",
+ "wesl",
  "wgpu",
  "windows-sys 0.59.0",
  "winit",

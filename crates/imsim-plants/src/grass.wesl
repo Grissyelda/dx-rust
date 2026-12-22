@@ -114,7 +114,7 @@ fn vertex(v: Vertex) -> Out {
     let kind = packed >> 16u;
     let cx = i32(round(t0.x / TILE));
     let cz = i32(round(t0.y / TILE));
-    let cell = hash(u32(cx) * 73856093u ^ u32(cz) * 19349663u ^ 0x5bd1e995u);
+    let cell = hash(((u32(cx) * 73856093u) ^ (u32(cz) * 19349663u)) ^ 0x5bd1e995u);
     // The far layer (params.a.z = where it fades in, m) draws a few wide clumps per tile from seeds of its own.
     let far_mode = params.a.z > 0.0;
     var s = hash(cell ^ ((k + 1u + select(0u, 977u, far_mode)) * 0x9E3779B9u));

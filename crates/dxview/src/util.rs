@@ -91,3 +91,25 @@ pub fn shader(name: &str, source: &'static str) -> bevy::shader::Shader {
     }
     bevy::shader::Shader::from_wesl(source, path)
 }
+
+#[cfg(test)]
+mod shader_tests {
+    /// Every shader parses. (Bevy only finds out when something is first drawn with it.)
+    #[test]
+    fn shaders_parse() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/src/shaders");
+        let mut all: Vec<(String, String)> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "wesl"))
+            .map(|p| (p.display().to_string(), std::fs::read_to_string(&p).unwrap()))
+            .collect();
+        assert!(all.len() > 15);
+        all.push(("grass".into(), imsim_plants::GRASS_WESL.into()));
+        for (name, text) in all {
+            if let Err(e) = text.parse::<wesl::syntax::TranslationUnit>() {
+                panic!("{name}: {e}");
+            }
+        }
+    }
+}
