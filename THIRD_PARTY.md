@@ -25,7 +25,7 @@ SurrealEngine is under the zlib licence:
     3. This notice may not be removed or altered from any source distribution.
 
 ## AMD FidelityFX Super Resolution 1
-`crates/dxview/src/shaders/easu.wgsl` is a WGSL port of the EASU (edge-adaptive spatial upsampling) pass of AMD
+`crates/dxview/src/shaders/easu.wesl` is a WESL port of the EASU (edge-adaptive spatial upsampling) pass of AMD
 FidelityFX Super Resolution 1 (ffx_fsr1.h). It is an altered version: plain texture loads instead of gathers, and a
 tone curve around it for a linear HDR picture. FidelityFX Super Resolution is under the MIT licence:
 
@@ -106,7 +106,7 @@ the system's copy is used if there is one. DX RUST loads it at run time for cont
 specification (RecompLauncher). No code of theirs is included.
 
 ## bevy_pbr (modified copy in `vendor/bevy_pbr`)
-bevy_pbr 0.19.1, part of Bevy, MIT or Apache-2.0 (its `LICENSE-MIT` and `LICENSE-APACHE` files are kept in
+bevy_pbr 0.20.1, part of Bevy, MIT or Apache-2.0 (its `LICENSE-MIT` and `LICENSE-APACHE` files are kept in
 `vendor/bevy_pbr`). This is an altered copy: entities that use the same lightmap image share one lightmap slot
 (see `vendor/bevy_pbr/README.DXRUST.md`). Everything else is as upstream.
 
