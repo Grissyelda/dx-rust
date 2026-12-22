@@ -17,7 +17,7 @@ checked against the original scripts. v0.15 goes out for testing; what testers f
 About 80 enhancements are in and playable. 2.0 ships when all of these are done:
 1. **Polish** (under way): every enhancement played on every map it touches and finished. Interface, computers, scope,
    ragdolls and effects have been rebuilt.
-2. **Engine**: the move to Bevy 0.20.
+2. **Engine** (done): Bevy 0.20.
 3. **Ray-traced lighting**: an opt-in lighting mode for cards with hardware ray tracing; the remastered lightmaps
    stay the default.
 4. **Frame budget**: 60 fps with Modern on for a mid-range PC and the Steam Deck, 30 fps for Classic on phones.
