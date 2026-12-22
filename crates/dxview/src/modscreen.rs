@@ -560,7 +560,10 @@ mod tests {
         assert!(!refused.1 && refused.0.contains("No mods"));
         let (msg, ask) = v.second_action().unwrap();
         assert!(ask, "{msg}");
-        let txt = std::fs::read_to_string(data.join("launcher.txt")).unwrap();
+        // (Another test may have named the data folder first: it is one for the whole run.)
+        let written = unreal_pkg::paths::data_dir().join("launcher.txt");
+        let txt = std::fs::read_to_string(&written).unwrap();
+        let _ = std::fs::remove_file(&written);
         assert!(txt.contains("ModAssets=") && txt.contains("MOD ASSETS"), "{txt}");
         assert!(v.browse.is_none());
         assert_eq!(v.rows().last().unwrap()[1], "MOD ASSETS");

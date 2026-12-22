@@ -15,14 +15,16 @@ checked against the original scripts. v0.15 goes out for testing; what testers f
 
 ## 2.0: Modern
 About 80 enhancements are in and playable. 2.0 ships when all of these are done:
-1. **Polish**: every enhancement played on every map it touches and finished.
+1. **Polish** (under way): every enhancement played on every map it touches and finished. Interface, computers, scope,
+   ragdolls and effects have been rebuilt.
 2. **Engine**: the move to Bevy 0.20.
 3. **Ray-traced lighting**: an opt-in lighting mode for cards with hardware ray tracing; the remastered lightmaps
    stay the default.
 4. **Frame budget**: 60 fps with Modern on for a mid-range PC and the Steam Deck, 30 fps for Classic on phones.
 5. **Modern multiplayer**: internet playtests, Modern combat in PvP, new modes and maps, bots and balance. Its own
    plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
-6. **Accessibility**: subtitle, colour, aim-assist, motion and text-size options.
+6. **Accessibility** (in, being tested): subtitle sizes, sound captions, color-blind options, aim assist, flash and
+   shake limits.
 
 ## 3.0: VR
 A proper VR game rather than a flat game in a headset: full motion controls and VR gameplay throughout, physical
