@@ -1232,7 +1232,7 @@ impl Enhance {
             ("SurfaceFootsteps", "AI", "Footsteps Louder On Hard Floors", "Carpet and grass muffle your steps, metal and water give you away; guards hear you by what you walk on."),
             ("WeaponInertia", "Visuals", "Weapon Inertia", "The weapon in your hands trails a little behind when you turn (GMDX's Viewmodel Inertia)."),
             ("ConversationLight", "Visuals", "Conversation Key Light", "A conversation held somewhere dark gets a soft light on the people in it, so you can see their faces. It lights only the people, fades in with the darkness and out when the talk ends, and guards don't see by it."),
-            ("ModernGlass", "Visuals", "Modern Glass", "Window panes are frosted glass you can see, with their streaks catching the light, instead of a faint additive smear that leaves an empty-looking hole (the UNATCO HQ doors). Takes effect when the map loads."),
+            ("ModernGlass", "Visuals", "Modern Glass", "Window panes are frosted glass you can see, with their streaks catching the light, instead of a faint additive smear that leaves an empty-looking hole (the UNATCO HQ doors). (The map is loaded again.)"),
             ("MaterialSheen", "Visuals", "Material Properties", "Weapons and items in your hands catch the light by what they are made of: gun metal shines, plastic less, gloves and skin hardly at all."),
             ("FlashlightCone", "Visuals", "Flashlight Cone", "The flashlight augmentation casts a soft-edged cone with shadows from your shoulder instead of a pool of light where you look."),
             ("BulletPenetration", "Gameplay", "Bullets Through Thin Walls", "Bullets go on through thin wood (walls, doors) and breakable glass, doing less damage on the other side. Bulletproof glass stays bulletproof."),
@@ -1305,7 +1305,7 @@ impl Enhance {
             ("FogVolumes", "Visuals", "Local Fog", "Low mist lying over the water in sewers and other indoor waterways, and a smoky haze in the bars and clubs that catches the light."),
             ("Clouds", "Visuals", "Night Clouds", "Volumetric clouds drifting over the open-air maps, lit by the moon and the city; in the rain they close into a dark overcast with lightning and thunder."),
             ("ModernWater", "Visuals", "Modern Water", "Water with real reflections of what's around it, a dark see-through body, fine wind waves, rain rings and glints from the lights - like a modern shader pack. See Water Reflections for how the reflections are made."),
-            ("OpenSea", "Visuals", "Open Sea", "Without Modern Water: the sea runs on past the edge of the map to the horizon, in the original water's look, instead of fading into black before the walls at the map's edge. Costs almost nothing. Takes effect on the next map."),
+            ("OpenSea", "Visuals", "Open Sea", "Without Modern Water: the sea runs on past the edge of the map to the horizon, in the original water's look, instead of fading into black before the walls at the map's edge. Costs almost nothing. (The map is loaded again.)"),
             ("NoStrobeLights", "Accessibility", "No Flickering Lights", "Flickering and blinking lights burn steady (GMDX's Lighting Accessibility, for photosensitive players)."),
         ] {
             let mut c = debug_mode_choice();
@@ -1360,13 +1360,13 @@ impl Enhance {
         // Mod switches, listed while the mod is on in the launcher.
         for (key, id, lbl, help) in [
             ("OutfitBoxes", "augmentique", "Outfit Boxes In The Original Maps", "Without GMDX's maps, Augmentique's outfits are hidden in boxes across the campaign - a few in a map, by a clothes rack, a couch or a chair - instead of all being open. Takes effect on the next start."),
-            ("HDTextures", "newvision", "HD Textures (New Vision)", "New Vision's high-resolution textures on the world and on models. Changes take effect when the next map loads."),
-            ("HDModels", "hdtp", "HD Items And Objects (HDTP)", "HDTP's detailed weapons, pickups and decorations. Changes take effect when the next map loads."),
-            ("HDCharacters", "hdtp", "HD Characters (HDTP)", "HDTP's detailed people and their faces (not used while Helios dresses the people). Changes take effect when the next map loads."),
-            ("DdsCharacters", "helios", "Helios Characters", "Helios's high-resolution textures on the original people, robots and animals, in place of HDTP's characters. Changes take effect when the next map loads."),
-            ("DdsItems", "helios", "Helios Items And Decorations", "Helios's textures on items and decorations that keep their original models (HDTP's models keep their own). Changes take effect when the next map loads."),
-            ("DdsWorld", "helios", "DDS World Textures", "Other DDS texture packs found beside Helios for walls, floors and the rest of the world (used in place of New Vision's where both have one). Changes take effect when the next map loads."),
-            ("VisAttach", "visibleattachments", "Weapon Mods Shown (Visible Attachments)", "Scopes, silencers and lasers you fit show on the weapon. Changes take effect when the next map loads."),
+            ("HDTextures", "newvision", "HD Textures (New Vision)", "New Vision's high-resolution textures on the world and on models. (The map is loaded again.)"),
+            ("HDModels", "hdtp", "HD Items And Objects (HDTP)", "HDTP's detailed weapons, pickups and decorations. (The map is loaded again.)"),
+            ("HDCharacters", "hdtp", "HD Characters (HDTP)", "HDTP's detailed people and their faces (not used while Helios dresses the people). (The map is loaded again.)"),
+            ("DdsCharacters", "helios", "Helios Characters", "Helios's high-resolution textures on the original people, robots and animals, in place of HDTP's characters. (The map is loaded again.)"),
+            ("DdsItems", "helios", "Helios Items And Decorations", "Helios's textures on items and decorations that keep their original models (HDTP's models keep their own). (The map is loaded again.)"),
+            ("DdsWorld", "helios", "DDS World Textures", "Other DDS texture packs found beside Helios for walls, floors and the rest of the world (used in place of New Vision's where both have one). (The map is loaded again.)"),
+            ("VisAttach", "visibleattachments", "Weapon Mods Shown (Visible Attachments)", "Scopes, silencers and lasers you fit show on the weapon. (The map is loaded again.)"),
         ] {
             if unreal_pkg::mods::active(id).is_none() {
                 continue;
@@ -1383,7 +1383,7 @@ impl Enhance {
             let mut c = debug_mode_choice();
             c.key = "AugNPCs".into();
             c.label = "Outfits On People (Augmentique)".into();
-            c.help = "People in the world wear random outfits: none, everyone but the main characters, or everyone. Takes effect when the next map loads.".into();
+            c.help = "People in the world wear random outfits: none, everyone but the main characters, or everyone. (The map is loaded again.)".into();
             c.kind = ChoiceKind::Enum(vec!["None".into(), "Generic People".into(), "Everyone".into()]);
             c.value = setting!("AugNPCs");
             c.saved = c.value;
@@ -1539,12 +1539,12 @@ impl Enhance {
         }
         // Remastered lighting (relight.rs): applied when the map next loads.
         for (key, label, help, values) in [
-            ("RemasteredLighting", "Remastered Lighting", "Every wall and floor lit per pixel by the lamps that reach it, with real falloff and shape, and the original's shadows kept. Needed for Relief Maps and Material Highlights. Takes effect on the next map.", vec!["Off", "On"]),
-            ("ReliefMaps", "Relief Maps", "With Remastered Lighting: bricks, planks, tiles and grates catch the light with normal maps - the Parallax Occlusion addon's where it has them (shipped with the game), the rest made from each texture. Parallax adds depth to them as you move. Takes effect on the next map.", vec!["Off", "Normal Maps", "Normal + Parallax"]),
-            ("MaterialSpecular", "Material Highlights", "With Remastered Lighting: metal, glass, tiles and polished floors shine where the light catches them. Takes effect on the next map.", vec!["Off", "On"]),
-            ("EmissiveSurfaces", "Glowing Surfaces", "Light fittings, screens and signs glow past white (with Bloom, a soft halo) and cast their own colour on the walls, floors and people around them. Takes effect on the next map.", vec!["Off", "On"]),
-            ("BounceLight", "Bounce Light", "Light bounces once off walls and floors and takes their colour with it: a red-lit wall reddens the floor in front of it, a sunlit floor lifts the room around it, and people pick up the same light. Worked out when a map is first loaded (a few seconds, then remembered), free while playing. Takes effect on the next map.", vec!["Off", "On", "Strong"]),
-            ("Reflections", "Reflections", "Polished floors, tiles, metal and wet ground reflect the room and the people in it (screen-space: what's on screen). Subtle keeps them faint and blurred; Glossy makes smooth floors shine like they were just mopped. Water and mirrors keep their own reflections. Takes effect on the next map.", vec!["Off", "Subtle", "Glossy"]),
+            ("RemasteredLighting", "Remastered Lighting", "Every wall and floor lit per pixel by the lamps that reach it, with real falloff and shape, and the original's shadows kept. Needed for Relief Maps and Material Highlights. (The map is loaded again.)", vec!["Off", "On"]),
+            ("ReliefMaps", "Relief Maps", "With Remastered Lighting: bricks, planks, tiles and grates catch the light with normal maps - the Parallax Occlusion addon's where it has them (shipped with the game), the rest made from each texture. Parallax adds depth to them as you move. (The map is loaded again.)", vec!["Off", "Normal Maps", "Normal + Parallax"]),
+            ("MaterialSpecular", "Material Highlights", "With Remastered Lighting: metal, glass, tiles and polished floors shine where the light catches them. (The map is loaded again.)", vec!["Off", "On"]),
+            ("EmissiveSurfaces", "Glowing Surfaces", "Light fittings, screens and signs glow past white (with Bloom, a soft halo) and cast their own colour on the walls, floors and people around them. (The map is loaded again.)", vec!["Off", "On"]),
+            ("BounceLight", "Bounce Light", "Light bounces once off walls and floors and takes their colour with it: a red-lit wall reddens the floor in front of it, a sunlit floor lifts the room around it, and people pick up the same light. Worked out when a map is first loaded (a few seconds, then remembered), free while playing. (The map is loaded again.)", vec!["Off", "On", "Strong"]),
+            ("Reflections", "Reflections", "Polished floors, tiles, metal and wet ground reflect the room and the people in it (screen-space: what's on screen). Subtle keeps them faint and blurred; Glossy makes smooth floors shine like they were just mopped. Water and mirrors keep their own reflections. (The map is loaded again.)", vec!["Off", "Subtle", "Glossy"]),
             ("Tonemapping", "Tonemapping", "How light brighter than white is shown. None: the original's look, bright light clips flat. Filmic: highlights roll off smoothly and glowing signs, lamps and bloom keep their colour. AgX: the same with less colour shift in strongly coloured light.", vec!["None", "Filmic", "AgX"]),
             ("EyeAdaptation", "Eye Adaptation", "Your eyes adjust to the light: stepping from a bright room into the dark, the picture opens up over a few seconds; walking into bright light it closes down quickly. Kept gentle, so the night stays dark.", vec!["Off", "On"]),
         ] {
@@ -4142,12 +4142,21 @@ fn save_choices(win: &Win) {
             }
             crate::settings::set("ModernMode", if en.modern { 1.0 } else { 0.0 });
         }
+        // What the map is built with goes in at once: the map is saved, built again and loaded back when the menus
+        // close (not in multiplayer; a map that can't be saved picks it up on the next load).
+        let rebuild = en
+            .items
+            .iter()
+            .any(|c| !matches!(c.kind, ChoiceKind::Action { .. }) && c.value != c.saved && crate::remaster::needs_rebuild(&c.key));
         for c in &en.items {
             if !matches!(c.kind, ChoiceKind::Action { .. }) {
                 crate::settings::set(&c.key, c.value);
             }
         }
         crate::settings::save();
+        if rebuild && !crate::netplay::active() {
+            crate::remaster::request_reload();
+        }
     }
     if let Body::Keys(k) = &win.body {
         if k.pad {

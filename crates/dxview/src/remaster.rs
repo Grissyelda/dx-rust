@@ -292,6 +292,11 @@ static RELOAD: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0)
 /// Rebuild the map being played in place (save, then load that save), without the wipe: multiplayer uses it when a
 /// room's look turns mods or the visual mod settings on or off while a map is up. Nothing happens on the logo map
 /// or where the game can't save (the next map load picks the change up there).
+/// Settings the map is built with (textures, lightmaps, models): a change needs the map built again.
+pub fn needs_rebuild(key: &str) -> bool {
+    MOD_KEYS.iter().any(|m| m.0 == key) || crate::relight::RELOAD_KEYS.contains(&key) || matches!(key, "OpenSea" | "AugNPCs")
+}
+
 pub fn request_reload() {
     if !crate::menus::intro_map() {
         let _ = RELOAD.compare_exchange(0, 1, std::sync::atomic::Ordering::Relaxed, std::sync::atomic::Ordering::Relaxed);
@@ -302,7 +307,8 @@ fn reload_system(time: Res<Time<Real>>, mut since: Local<f32>) {
     use std::sync::atomic::Ordering::Relaxed;
     match RELOAD.load(Relaxed) {
         1 => {
-            if crate::loader::busy() {
+            // (Asked for from the settings: once the menus are closed.)
+            if crate::loader::busy() || crate::menus::open() {
                 return;
             }
             if !crate::save::can_save(false) {
@@ -310,7 +316,7 @@ fn reload_system(time: Res<Time<Real>>, mut since: Local<f32>) {
                 return;
             }
             let _ = std::fs::remove_file(swap_path());
-            crate::save::request(swap_path(), "Multiplayer look");
+            crate::save::request(swap_path(), "Rebuilding the map");
             *since = 0.0;
             RELOAD.store(2, Relaxed);
         }

@@ -89,7 +89,7 @@ fn start_prefetch(root: std::path::PathBuf, map: &str) {
     }
     let _ = std::thread::Builder::new().name("level-prefetch".into()).spawn(move || {
         crate::tnmmode::before_load();
-        let r = dx_level::load_level(&root, &mm).map(|l| (l, crate::player_params(&root)));
+        let r = dx_level::load_level(&root, &mm).map(|l| (crate::terminals::installed_in(l), crate::player_params(&root)));
         let _ = tx.send(r);
     });
     println!("loader: prefetching {m}");
@@ -347,7 +347,7 @@ pub fn loader_system(world: &mut World) {
             let t0 = std::time::Instant::now();
             crate::platform::note_mem(&format!("reading {m}"));
             crate::tnmmode::before_load();
-            let r = dx_level::load_level(&root, &m).map(|l| (l, crate::player_params(&root)));
+            let r = dx_level::load_level(&root, &m).map(|l| (crate::terminals::installed_in(l), crate::player_params(&root)));
             crate::platform::note_mem(&format!("read {m} in {:.1} s{}", t0.elapsed().as_secs_f32(), if r.is_err() { " (failed)" } else { "" }));
             crate::prof::hitch_note(&format!("level load {m}"), t0.elapsed().as_secs_f64() * 1000.0);
             // Developer aid: DXVIEW_LOAD_DELAY=<secs> holds the loading screen up longer (to look at it).

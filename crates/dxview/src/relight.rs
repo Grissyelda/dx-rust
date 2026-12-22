@@ -53,7 +53,7 @@ pub fn bounce_strength() -> f32 {
 }
 
 /// The settings that are built into the level's materials (a change reloads the map when switched in play).
-pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "Reflections"];
+pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "Reflections", "DiegeticScreens"];
 
 /// What a surface is made of, by its texture's name ("Package.Group.Name").
 #[derive(Clone, Copy, Debug, PartialEq)]

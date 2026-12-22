@@ -208,6 +208,7 @@ mod achtest;
 #[cfg(test)]
 mod questtest;
 mod diegetic;
+mod terminals;
 mod skeletal;
 mod ragdoll;
 mod gore;
@@ -806,7 +807,7 @@ fn load_first_level(root: &String, map: &String) -> Level {
     println!("dxview: loading {map} from {root} ...");
     let t0 = std::time::Instant::now();
     crate::tnmmode::before_load();
-    let level = match dx_level::load_level(&PathBuf::from(root), map) {
+    let level = match dx_level::load_level(&PathBuf::from(root), map).map(crate::terminals::installed_in) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("ERROR: {e}\nUsage: dxview [\"path to Deus Ex\" | --game \"path to Deus Ex\"] [map.dx]");
@@ -1337,7 +1338,6 @@ fn add_render_systems(app: &mut App) {
         .add_systems(PostUpdate, skyfollow::room_system.before(skyfollow::follow_system))
         .add_systems(Update, gpudrive::gpu_cull_system)
         .add_systems(PostUpdate, dismember::shrink_system.after(ragdoll::drive_system).before(bevy::transform::TransformSystems::Propagate))
-        .add_systems(PostUpdate, weapons::view_glass_system.after(scope::scope_system).before(bevy::transform::TransformSystems::Propagate))
         .add_systems(PostUpdate, scope::scope_system.after(mirror::mirror_system).before(gpudrive::refile_system).before(bevy::transform::TransformSystems::Propagate))
         .add_systems(PostUpdate, gpudrive::refile_system.after(skyfollow::follow_system).after(mirror::mirror_system).before(bevy::camera::visibility::VisibilitySystems::CheckVisibility))
         // Lean Rendering: still mesh-actor parts that share a material and a cell drawn as one mesh (batches.rs);
@@ -1351,7 +1351,6 @@ fn add_render_systems(app: &mut App) {
 fn add_diegetic_systems(app: &mut App) {
     app
         .add_systems(Update, diegetic::diegetic_system.after(computers::computer_system).after(menus::menu_system))
-        .add_systems(Update, diegetic::hide_glass_system.after(diegetic::diegetic_system))
         .add_systems(Update, diegetic::standby_system.after(diegetic::diegetic_system))
         .add_systems(Update, (elements::shock_system.before(ai::npc_system), elements::fire_system.after(ai::npc_system)))
         .add_systems(Update, aimmode::aim_mode_system.after(hud::aim_system).before(weapons::weapon_system).before(hud::crosshair_system))

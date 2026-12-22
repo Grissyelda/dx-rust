@@ -31,6 +31,7 @@ const GLOWS: &[(&str, f32)] = &[
     ("flatfxtex37", 2.5),
     ("securitycameratex", 1.0),
     ("keypadlight", 3.0),
+    ("dxr_termlight", 2.5),
     // Weapons and items with glowing parts (their unlit electricity / plasma textures): the Dragon's Tooth blade
     // and its edge, the riot prod's and EMP grenade's arcs, the plasma rifle's coils, the ambrosia vial.
     ("wepn_nesword_sfx", 3.5),

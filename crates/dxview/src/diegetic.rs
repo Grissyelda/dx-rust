@@ -1,23 +1,22 @@
 //! Enhancement: diegetic screens (setting DiegeticScreens, Interface group, off by default).
 //!
 //! Terminals and keypads are used in the world instead of on a screen cut out of it (after Doom 3 and Prey).
-//! - Computers (personal, public, security, ATM): the view eases in to the terminal's screen while the terminal
-//!   plays its Activate animation (Computers state On; the security terminal unfolds), and the original computer
-//!   UI - every window of it, rendered by computers.rs exactly as before - is drawn onto the monitor's face by a
-//!   UI camera rendering into an image. The mouse works on the screen through a ray from the view; the cursor is
-//!   drawn on the monitor. Move the mouse off the screen for a second (or Esc out) and the terminal closes, plays
-//!   Deactivate (the security one folds up) and the view eases back.
+//! - Computers (personal, public, security, ATM): looking at a screen from close by brings it up (security terminals
+//!   are opened with Use and the view eases in). The original computer UI - every window of it, rendered by
+//!   computers.rs exactly as before - is drawn onto the monitor's glass by a UI camera rendering into an image.
 //! - Keypads: the view eases in to the keypad and its own buttons are pressed with the mouse (the code also goes
-//!   in from the number keys, as before); a small display above the pad shows the code and the result. The
+//!   in from the number keys, as before); the pad's display shows the code and the result. The
 //!   keypad window (menus.rs) runs the logic and sounds but isn't drawn.
 //!
-//! Each screen is a rectangle in the mesh's own space (bottom-left, bottom-right, top-left corners as the viewer
-//! sees them), found from the meshes' faces (dx-level example screenfaces).
+//! The terminals are our own models (terminals.rs, put in the originals' places when a level is read): each knows its
+//! screen and buttons. A terminal still wearing another model (one spawned in play, or a level read before the setting
+//! went on) opens the classic full-screen window.
 
 use crate::{FlyCam, LevelRes, SkyCam};
 use bevy::camera::RenderTarget;
 use bevy::prelude::*;
 use bevy::render::render_resource::TextureFormat;
+use crate::terminals::Keys;
 use glam::DVec3;
 use std::sync::Mutex;
 
@@ -63,31 +62,9 @@ pub fn enabled() -> bool {
     setting!("DiegeticScreens") > 0.5
 }
 
-/// A screen: three corners in the actor's space (Unreal units, DrawScale 1).
-#[derive(Clone, Copy, Debug)]
-struct ScreenDef {
-    bl: [f64; 3],
-    br: [f64; 3],
-    tl: [f64; 3],
-    /// The fourth corner when the screen isn't a rectangle (the ATM's display is a trapezoid painted on its panel).
-    tr: Option<[f64; 3]>,
-}
-
-/// Keypad buttons: the 3 x 4 grid of button centres (columns, rows) in the face's (y, z), and the pitch.
-#[derive(Clone, Copy, Debug)]
-struct KeyGrid {
-    cols: [f64; 3],
-    rows: [f64; 4],
-    pitch: f64,
-    /// The pad face's x (front surface).
-    x: f64,
-    /// How far the mesh reaches above the face's top edge (the display goes above it).
-    above: f64,
-}
-
 /// The original terminal a placed actor is shown as on its own screen: its class's base terminal (computers::
-/// base_class), only while it still wears that terminal's model (the screen corners are measured on those meshes).
-fn screen_class(a: &dx_level::actors::ActorInfo) -> Option<&'static str> {
+/// base_class), only while it still wears that terminal's model (another model is another machine).
+pub fn screen_class(a: &dx_level::actors::ActorInfo) -> Option<&'static str> {
     let base = crate::computers::base_class(&a.class)?;
     if base == a.class {
         return Some(base);
@@ -96,144 +73,6 @@ fn screen_class(a: &dx_level::actors::ActorInfo) -> Option<&'static str> {
         Some(unreal_pkg::props::Value::Path(m)) if m.eq_ignore_ascii_case(&format!("DeusExDeco.{base}")) => Some(base),
         _ => None,
     }
-}
-
-fn screen_def(class: &str) -> Option<ScreenDef> {
-    Some(match class {
-        // The middle of the three-panel monitor.
-        "ComputerPersonal" => ScreenDef { bl: [17.55, 7.61, -0.14], br: [-17.55, 7.61, -0.14], tl: [17.55, 12.69, 24.18], tr: None },
-        "ComputerPublic" => ScreenDef { bl: [3.0, 14.55, 4.29], br: [3.0, -14.55, 4.29], tl: [1.9, 14.55, 28.91], tr: None },
-        // The screen inside the unfolded security terminal (Activate's last frame).
-        "ComputerSecurity" => ScreenDef { bl: [-0.59, 8.95, -4.3], br: [-0.59, -8.96, -4.3], tl: [-0.59, 8.95, 4.39], tr: None },
-        // The cyan "WELCOME" display painted on the recessed panel (ATMTex1 pixels (60,143) (112,143) (117,165)
-        // (56,165), carried onto the panel's two faces through their texture mapping).
-        // (Grown to the whole dark recess, as seen against the panel: a little taller at both edges, a little wider.)
-        // The recess of ATMTex1's screen, stretched 7% past it top and bottom along its edges (the blue showed under the edges).
-        "ATM" => ScreenDef { bl: [0.96, 10.71, -8.30], br: [0.96, -4.08, -8.30], tl: [-1.36, 9.29, 5.66], tr: Some([-1.36, -2.99, 5.66]) },
-        _ => return None,
-    })
-}
-
-/// The terminal's own glowing monitor panel, measured from the mesh it is drawn with (an HDTP or other model
-/// replaces the original's, whose numbers `screen_def` holds): the see-through (translucent / modulated) faces
-/// turned like the original's screen, split into connected panels, and the panel nearest the original screen's
-/// middle squared into a rectangle. Actor-local, DrawScale 1, like ScreenDef. None when nothing fits.
-fn mesh_screen(ma: &dx_level::actors::MeshActor, scale: f64, def: &ScreenDef) -> Option<ScreenDef> {
-    let v = |p: [f64; 3]| DVec3::from_array(p);
-    let (bl, br, tl) = (v(def.bl), v(def.br), v(def.tl));
-    let right = (br - bl).normalize_or_zero();
-    let up0 = tl - bl;
-    let up = (up0 - right * up0.dot(right)).normalize_or_zero();
-    let n = up.cross(right).normalize_or_zero();
-    let mid = bl + (br - bl) * 0.5 + up0 * 0.5;
-    // Triangles (local, DrawScale undone) facing the way the screen faces.
-    let mut tris: Vec<[DVec3; 3]> = Vec::new();
-    for part in &ma.parts {
-        if !matches!(part.class, dx_level::SurfaceClass::Translucent | dx_level::SurfaceClass::Modulated) {
-            continue;
-        }
-        for t in part.indices.chunks_exact(3) {
-            let p = |i: u32| {
-                let q = part.positions[i as usize];
-                // positions are Unreal-space, actor-local, rotated by the entity: undo nothing but DrawScale.
-                DVec3::new(q[0] as f64, q[1] as f64, q[2] as f64) / scale.max(1e-3)
-            };
-            let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
-            let tn = (b - a).cross(c - a);
-            if tn.length() < 1e-6 || tn.normalize().dot(n).abs() < 0.85 {
-                continue;
-            }
-            tris.push([a, b, c]);
-        }
-    }
-    if tris.is_empty() {
-        return None;
-    }
-    // Panels: triangles sharing a corner (to 0.05 units) AND lying in one plane. (The original monitor's three
-    // panels - the middle one and the two wings angled toward the viewer - share their corners: joined on corners
-    // alone they were squared into one wide rectangle in the middle's plane, which cut through both wings.)
-    let key = |p: DVec3| ((p.x * 20.0).round() as i64, (p.y * 20.0).round() as i64, (p.z * 20.0).round() as i64);
-    let plane = |t: &[DVec3; 3]| {
-        let n = (t[1] - t[0]).cross(t[2] - t[0]).normalize_or_zero();
-        (n, n.dot(t[0]))
-    };
-    let coplanar = |a: &[DVec3; 3], b: &[DVec3; 3]| {
-        let ((na, _), (nb, db)) = (plane(a), plane(b));
-        na.dot(nb).abs() > 0.995 && a.iter().all(|p| (nb.dot(*p) - db).abs() < 0.3)
-    };
-    let mut at_corner: std::collections::HashMap<(i64, i64, i64), Vec<usize>> = Default::default();
-    let mut parent: Vec<usize> = (0..tris.len()).collect();
-    fn root(p: &mut [usize], mut i: usize) -> usize {
-        while p[i] != i {
-            p[i] = p[p[i]];
-            i = p[i];
-        }
-        i
-    }
-    for (ti, t) in tris.iter().enumerate() {
-        for c in t {
-            let list = at_corner.entry(key(*c)).or_default();
-            for &o in list.iter() {
-                if coplanar(t, &tris[o]) {
-                    let (ra, rb) = (root(&mut parent, ti), root(&mut parent, o));
-                    parent[ra] = rb;
-                }
-            }
-            list.push(ti);
-        }
-    }
-    let mut groups: std::collections::HashMap<usize, Vec<usize>> = Default::default();
-    for ti in 0..tris.len() {
-        let r = root(&mut parent, ti);
-        groups.entry(r).or_default().push(ti);
-    }
-    // The panel whose middle is nearest the original screen's middle (along the screen, not through it).
-    let flat = |p: DVec3| p - n * (p - mid).dot(n);
-    let best = groups.values().min_by(|a, b| {
-        let c = |g: &Vec<usize>| {
-            let s: DVec3 = g.iter().flat_map(|&i| tris[i].iter().copied()).sum::<DVec3>() / (g.len() * 3) as f64;
-            flat(s).distance(mid)
-        };
-        c(a).total_cmp(&c(b))
-    })?;
-    let (mut u0, mut u1, mut v0, mut v1, mut d) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN, 0.0);
-    for &i in best {
-        for p in tris[i] {
-            let q = p - bl;
-            u0 = u0.min(q.dot(right));
-            u1 = u1.max(q.dot(right));
-            v0 = v0.min(q.dot(up));
-            v1 = v1.max(q.dot(up));
-            d += q.dot(n);
-        }
-    }
-    d /= (best.len() * 3) as f64;
-    if u1 - u0 < 4.0 || v1 - v0 < 3.0 {
-        return None;
-    }
-    let at = |u: f64, vv: f64| (bl + right * u + up * vv + n * d).to_array();
-    Some(ScreenDef { bl: at(u0, v0), br: at(u1, v0), tl: at(u0, v1), tr: None })
-}
-
-/// Texture pixel -> face (y, z) for a keypad mesh: u, v are 0..255 across the texture.
-fn keypad_def(class: &str) -> Option<(ScreenDef, KeyGrid)> {
-    // (u0 -> y0, u1 -> y1), (v0 -> z0, v1 -> z1), texture size in pixels, button centres in pixels.
-    let (uy, vz, tw, th, cx, cy): ((f64, f64, f64, f64), (f64, f64, f64, f64), f64, f64, [f64; 3], [f64; 4]) = match class {
-        "Keypad1" => ((83.0, 4.0, 255.0, -4.0), (42.0, 4.0, 253.0, -6.0), 64.0, 64.0, [43.2, 49.4, 55.4], [33.1, 38.8, 44.4, 50.6]),
-        "Keypad2" => ((1.0, 4.45, 253.0, -4.45), (1.0, 7.41, 189.0, -7.41), 64.0, 128.0, [19.4, 33.5, 47.9], [20.0, 33.1, 46.2, 59.4]),
-        "Keypad3" => ((1.0, 6.25, 253.0, -6.25), (1.0, 4.5, 208.0, -4.5), 64.0, 64.0, [32.9, 43.3, 53.0], [6.3, 14.4, 22.5, 30.4]),
-        _ => return None,
-    };
-    let y_of = |px: f64| uy.1 + (px * 256.0 / tw - uy.0) / (uy.2 - uy.0) * (uy.3 - uy.1);
-    let z_of = |py: f64| vz.1 + (py * 256.0 / th - vz.0) / (vz.2 - vz.0) * (vz.3 - vz.1);
-    let cols = cx.map(y_of);
-    let rows = cy.map(z_of);
-    let pitch = ((cols[1] - cols[0]).abs()).min((rows[0] - rows[1]).abs());
-    let x = 1.0;
-    let above = if class == "Keypad1" { 2.0 } else { 0.0 };
-    let (y0, y1, z0, z1) = (uy.1, uy.3, vz.1, vz.3);
-    let def = ScreenDef { bl: [x, y0, z1], br: [x, y1, z1], tl: [x, y0, z0], tr: None };
-    Some((def, KeyGrid { cols, rows, pitch, x, above }))
 }
 
 /// A screen placed in the world (Unreal space).
@@ -246,38 +85,21 @@ struct Rect3 {
     w: f64,
     h: f64,
     bl: DVec3,
-    /// Corners (bl, br, tr, tl) of a screen that isn't a rectangle: the picture is spread over them (bilinear) and
-    /// the mouse is found back through the same mapping.
-    quad: Option<[DVec3; 4]>,
-    tl_raw: DVec3,
 }
 
 impl Rect3 {
-    fn with_tr(mut self, tr: Option<DVec3>) -> Rect3 {
-        if let Some(tr) = tr {
-            let br = self.bl + self.right * self.w;
-            // The real top-left (not squared to the bottom edge).
-            let tl = self.tl_raw;
-            self.quad = Some([self.bl, br, tr, tl]);
-        }
-        self
-    }
     /// A point of the screen by (u, v): 0..1 left to right, bottom to top.
     fn at(&self, u: f64, v: f64) -> DVec3 {
-        match self.quad {
-            Some([a, b, c, d]) => a + (b - a) * u + (d - a) * v + (a - b + c - d) * (u * v),
-            None => self.bl + self.right * (self.w * u) + self.up * (self.h * v),
-        }
+        self.bl + self.right * (self.w * u) + self.up * (self.h * v)
     }
     fn new(bl: DVec3, br: DVec3, tl: DVec3) -> Rect3 {
         let r = br - bl;
         let u = tl - bl;
         let right = r.normalize_or_zero();
-        // The up edge made square to the bottom edge (the tilted panels are near enough to rectangles).
         let up = (u - right * u.dot(right)).normalize_or_zero();
         let n = up.cross(right).normalize_or_zero();
         let (w, h) = (r.length(), u.dot(up));
-        Rect3 { c: bl + right * w * 0.5 + up * h * 0.5, right, up, n, w, h, bl, quad: None, tl_raw: tl }
+        Rect3 { c: bl + right * w * 0.5 + up * h * 0.5, right, up, n, w, h, bl }
     }
     /// Where a ray meets the screen's plane, as (u, v): 0..1 left to right, top to bottom.
     fn hit(&self, o: DVec3, d: DVec3) -> Option<(f64, f64)> {
@@ -291,25 +113,6 @@ impl Rect3 {
         }
         let p = o + d * t - self.bl;
         let (x, y) = (p.dot(self.right), p.dot(self.up));
-        if let Some(q) = self.quad {
-            // Inverse bilinear in the screen's plane (a few Newton steps from the middle).
-            let to2 = |v: DVec3| bevy::math::DVec2::new((v - self.bl).dot(self.right), (v - self.bl).dot(self.up));
-            let (a, b, c, dd) = (to2(q[0]), to2(q[1]), to2(q[2]), to2(q[3]));
-            let target = bevy::math::DVec2::new(x, y);
-            let (mut u, mut v) = (0.5f64, 0.5f64);
-            for _ in 0..8 {
-                let f = a + (b - a) * u + (dd - a) * v + (a - b + c - dd) * (u * v) - target;
-                let du = (b - a) + (a - b + c - dd) * v;
-                let dv = (dd - a) + (a - b + c - dd) * u;
-                let det = du.x * dv.y - du.y * dv.x;
-                if det.abs() < 1e-9 {
-                    break;
-                }
-                u -= (f.x * dv.y - f.y * dv.x) / det;
-                v -= (du.x * f.y - du.y * f.x) / det;
-            }
-            return Some((u, 1.0 - v));
-        }
         Some((x / self.w, 1.0 - y / self.h))
     }
 }
@@ -355,13 +158,11 @@ enum Kind {
 struct Session {
     kind: Kind,
     actor: usize,
-    mesh_actor: Option<usize>,
     rect: Rect3,
-    grid: Option<(KeyGrid, f64)>,
+    /// Keypads: the buttons on `rect`, and the display above (or beside) them.
+    keys: Option<(Keys, Rect3)>,
     phase: Phase,
     t: f32,
-    /// How long the Activate animation runs (the view waits for it).
-    unfold: f32,
     /// Seconds the mouse has been off the screen.
     out: f32,
     mouse_uv: Option<(f64, f64)>,
@@ -372,8 +173,6 @@ struct Session {
     flash: Option<(usize, f32)>,
     /// Desktop size in UI units and the scale it's drawn at (computers).
     desk: (i32, i32, i32),
-    /// How far the terminal moved from its map place (shift_of).
-    off: DVec3,
     /// Live (Doom 3 style): the crosshair is the cursor, the view doesn't move.
     live: bool,
 }
@@ -440,8 +239,6 @@ pub struct DgRes {
     lcd: Option<(Entity, Handle<Image>, String)>,
     hover: Option<Entity>,
     gen: u64,
-    /// Which screen shape the screen entity's mesh was built for.
-    screen_key: u64,
     /// Live mode: the level's terminals (actor, mesh actor), their screens as last worked out (by actor: rect and
     /// the shift it was made for), a terminal asked to come up (actor, seconds waited), and one just put down that
     /// doesn't come up again until the crosshair has left it.
@@ -451,15 +248,18 @@ pub struct DgRes {
     block: Option<usize>,
 }
 
-/// A computer's screen in the world (the start of a session and live focus both use it).
-fn computer_rect(lvl: &dx_level::Level, actor: usize, mi: usize, off: DVec3) -> Option<Rect3> {
-    let a = &lvl.actors[actor];
-    let base = screen_class(a);
-    let def = base.and_then(screen_def)?;
+/// A flat piece of a terminal's model in the world.
+fn face_rect(lvl: &dx_level::Level, mi: usize, off: DVec3, f: &crate::terminals::Face) -> Rect3 {
     let ma = &lvl.mesh_actors[mi];
-    let sc = draw_scale(a);
-    let def = if base == Some("ComputerPersonal") { mesh_screen(ma, sc, &def).unwrap_or(def) } else { def };
-    Some(Rect3::new(to_world(ma, sc, def.bl) + off, to_world(ma, sc, def.br) + off, to_world(ma, sc, def.tl) + off).with_tr(def.tr.map(|t| to_world(ma, sc, t) + off)))
+    let sc = draw_scale(&lvl.actors[ma.actor]);
+    Rect3::new(to_world(ma, sc, f.bl) + off, to_world(ma, sc, f.br) + off, to_world(ma, sc, f.tl) + off)
+}
+
+/// A computer's screen in the world.
+fn computer_rect(lvl: &dx_level::Level, mi: usize, off: DVec3) -> Option<Rect3> {
+    use crate::terminals::Kind::*;
+    let k = crate::terminals::installed(lvl, mi)?;
+    matches!(k, Workstation | Kiosk | Security | Atm).then(|| face_rect(lvl, mi, off, &crate::terminals::model(k).screen))
 }
 
 fn quad_mesh(w: f32, h: f32) -> Mesh {
@@ -472,103 +272,6 @@ fn quad_mesh(w: f32, h: f32) -> Mesh {
     m.insert_attribute(Mesh::ATTRIBUTE_UV_0, vec![[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]);
     m.insert_indices(Indices::U32(vec![0, 1, 2, 0, 2, 3]));
     m
-}
-
-/// A screen that isn't a rectangle, as a mesh in the world (Bevy space): an 8 x 8 grid spread bilinearly over its
-/// corners, `lift` units out along its normal, the picture's top-left at (0, 0).
-fn screen_mesh(r: &Rect3, lift: f64) -> Mesh {
-    use bevy::asset::RenderAssetUsages;
-    use bevy::mesh::{Indices, PrimitiveTopology};
-    const N: u32 = 8;
-    let mut pos = Vec::new();
-    let mut uv = Vec::new();
-    for j in 0..=N {
-        for i in 0..=N {
-            let (u, v) = (i as f64 / N as f64, j as f64 / N as f64);
-            pos.push(bevy(r.at(u, v) + r.n * lift).to_array());
-            uv.push([u as f32, 1.0 - v as f32]);
-        }
-    }
-    let n = (bevy(r.c + r.n) - bevy(r.c)).normalize_or_zero();
-    let mut idx = Vec::new();
-    for j in 0..N {
-        for i in 0..N {
-            let a = j * (N + 1) + i;
-            idx.extend_from_slice(&[a, a + 1, a + N + 2, a, a + N + 2, a + N + 1]);
-        }
-    }
-    let count = pos.len();
-    let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-    m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
-    m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, vec![n.to_array(); count]);
-    m.insert_attribute(Mesh::ATTRIBUTE_UV_0, uv);
-    m.insert_indices(Indices::U32(idx));
-    m
-}
-
-/// While a terminal is in use, its own see-through glow panels (ComputerPersonal's translucent holo screens) are
-/// hidden: drawn over the live picture they washed it out into the room behind.
-pub fn hide_glass_system(
-    level: Res<LevelRes>,
-    actors: Query<(&crate::actors::MeshActorRef, &crate::actors::Animated, &Children)>,
-    mut parts: Query<(&Mesh3d, &mut Visibility), Without<DgScreen>>,
-    mut hidden: Local<Vec<Entity>>,
-) {
-    let want = SESSION
-        .lock()
-        .ok()
-        .and_then(|s| s.as_ref().filter(|s| s.kind == Kind::Computer && s.phase != Phase::Closing).and_then(|s| s.mesh_actor.map(|m| (m, s.rect, s.off))));
-    let (want, rect, off) = match want {
-        Some((m, r, o)) => (Some(m), Some(r), o),
-        None => (None, None, DVec3::ZERO),
-    };
-    if want.is_none() {
-        for e in hidden.drain(..) {
-            if let Ok((_, mut v)) = parts.get_mut(e) {
-                v.set_if_neq(Visibility::Inherited);
-            }
-        }
-        return;
-    }
-    if !hidden.is_empty() {
-        return;
-    }
-    let lvl = &level.0;
-    for (r, a, kids) in &actors {
-        if Some(r.0) != want {
-            continue;
-        }
-        let Some(ma) = lvl.mesh_actors.get(r.0) else { continue };
-        for c in kids.iter() {
-            let Ok((m3, mut v)) = parts.get_mut(c) else { continue };
-            let Some(pi) = a.parts.iter().find(|(h, _)| *h == m3.0).map(|(_, i)| *i) else { continue };
-            let Some(part) = ma.parts.get(pi) else { continue };
-            if !matches!(part.class, dx_level::SurfaceClass::Translucent | dx_level::SurfaceClass::Modulated) {
-                continue;
-            }
-            // Only glass in front of the live picture goes (the original monitor's angled wings stay lit beside it:
-            // the working terminal is the model's own middle panel).
-            if rect.is_some_and(|r| glass_in_front(ma, part, &r, off)) {
-                v.set_if_neq(Visibility::Hidden);
-                hidden.push(c);
-            }
-        }
-    }
-}
-
-/// Whether a see-through part has a triangle in front of the screen (toward the viewer, past the lifted picture)
-/// over the screen's own area: drawn there it would wash the picture out.
-fn glass_in_front(ma: &dx_level::actors::MeshActor, part: &dx_level::actors::MeshPart, r: &Rect3, off: DVec3) -> bool {
-    let local = |q: [f32; 3]| [q[0] as f64, q[1] as f64, q[2] as f64];
-    part.indices.chunks_exact(3).any(|t| {
-        let ps: Vec<DVec3> = t.iter().map(|&i| to_world(ma, 1.0, local(part.positions[i as usize])) + off).collect();
-        let mid = (ps[0] + ps[1] + ps[2]) / 3.0;
-        ps.iter().chain(std::iter::once(&mid)).any(|p| {
-            let q = *p - r.bl;
-            let (x, y, d) = (q.dot(r.right), q.dot(r.up), q.dot(r.n));
-            d > 0.6 && x > 0.5 && x < r.w - 0.5 && y > 0.5 && y < r.h - 0.5
-        })
-    })
 }
 
 /// A transform putting a quad (facing +Z, X right, Y up) on a rectangle, `lift` units out of it.
@@ -584,29 +287,15 @@ fn mesh_actor_of(lvl: &dx_level::Level, actor: usize) -> Option<usize> {
     lvl.mesh_actors.iter().position(|m| m.actor == actor)
 }
 
-fn draw_scale(a: &dx_level::actors::ActorInfo) -> f64 {
+pub fn draw_scale(a: &dx_level::actors::ActorInfo) -> f64 {
     match unreal_pkg::props::find(&a.props, "DrawScale") {
         Some(unreal_pkg::props::Value::Float(f)) => *f as f64,
         _ => 1.0,
     }
 }
 
-/// Plays a sequence on the terminal's animator; returns its length in seconds.
-fn play(lvl: &dx_level::Level, anims: &mut Query<(&mut crate::actors::Animated, &crate::actors::MeshActorRef)>, mesh_actor: Option<usize>, seq: &str) -> f32 {
-    let Some(mi) = mesh_actor else { return 0.0 };
-    let Some(anim) = lvl.mesh_actors[mi].anim.as_ref() else { return 0.0 };
-    let Some(clip) = crate::weapons::Clip::named(&anim.mesh, seq, false) else { return 0.0 };
-    let len = clip.frames as f32 / clip.rate.max(0.1);
-    for (mut an, r) in anims.iter_mut() {
-        if r.0 == mi {
-            an.clip = Some(clip);
-            an.tween = None;
-            break;
-        }
-    }
-    len
-}
-
+/// How far the live picture stands off the model's own glass (it keeps the two from flickering).
+const SCREEN_LIFT: f64 = 0.12;
 const CAM_IN: f32 = 0.55;
 const CAM_OUT: f32 = 0.45;
 const ZOOM_FOV: f32 = 40.0;
@@ -638,7 +327,6 @@ pub fn diegetic_system(
     blockers: Res<crate::actors::Blockers>,
     window: Single<&Window>,
     cam: Single<(&Camera, &GlobalTransform), (With<FlyCam>, Without<SkyCam>)>,
-    mut anims: Query<(&mut crate::actors::Animated, &crate::actors::MeshActorRef)>,
     mut res: Local<DgRes>,
     (mut images, mut meshes, mut materials, mut hud, mut assets): (
         ResMut<Assets<Image>>,
@@ -682,10 +370,10 @@ pub fn diegetic_system(
                 .mesh_actors
                 .iter()
                 .enumerate()
-                .filter(|(_, m)| {
-                    let base = screen_class(&lvl.actors[m.actor]);
-                    // (Security terminals are opened with Use and zoom in: their unfolded screen is small.)
-                    base != Some("ComputerSecurity") && base.and_then(screen_def).is_some()
+                // (Security terminals are opened with Use and zoom in: their screen is small.)
+                .filter(|(mi, _)| {
+                    use crate::terminals::Kind::*;
+                    matches!(crate::terminals::installed(lvl, *mi), Some(Workstation | Kiosk | Atm))
                 })
                 .map(|(mi, m)| (m.actor, mi))
                 .collect();
@@ -710,7 +398,7 @@ pub fn diegetic_system(
                 let rect = match res.rects.get(&actor) {
                     Some((r, o)) if o.distance(off) < 0.5 => *r,
                     _ => {
-                        let Some(r) = computer_rect(lvl, actor, mi, off) else { continue };
+                        let Some(r) = computer_rect(lvl, mi, off) else { continue };
                         res.rects.insert(actor, (r, off));
                         r
                     }
@@ -763,68 +451,50 @@ pub fn diegetic_system(
         let comp = crate::computers::open_actor();
         let keypad = crate::menus::keypad_blocker();
         if let Some(actor) = comp {
-            let a = &lvl.actors[actor];
-            let base = screen_class(a);
-            if let (Some(def), Some(mi)) = (base.and_then(screen_def), mesh_actor_of(lvl, actor)) {
-                let ma = &lvl.mesh_actors[mi];
-                let sc = draw_scale(a);
-                // The personal terminal's picture goes into its own glowing monitor panel as drawn (another model
-                // than the original's put the screen where the original's panel was: floating off the monitor).
-                let def = if base == Some("ComputerPersonal") { mesh_screen(ma, sc, &def).unwrap_or(def) } else { def };
-                if env_on!("DXVIEW_DGLOG") {
-                    println!("DG screen {} bl {:?} br {:?} tl {:?}", a.class, def.bl, def.br, def.tl);
-                }
-                let off = shift_of(&decos, mi);
-                let rect = Rect3::new(to_world(ma, sc, def.bl) + off, to_world(ma, sc, def.br) + off, to_world(ma, sc, def.tl) + off)
-                    .with_tr(def.tr.map(|t| to_world(ma, sc, t) + off));
-                let unfold = play(lvl, &mut anims, Some(mi), "Activate");
+            let mi = mesh_actor_of(lvl, actor);
+            let off = mi.map_or(DVec3::ZERO, |mi| shift_of(&decos, mi));
+            if let Some((mi, rect)) = mi.and_then(|mi| Some((mi, computer_rect(lvl, mi, off)?))) {
                 // The desktop: 640 x 480 stretched to the screen's shape; drawn at 2x for sharp text up close.
                 let aspect = rect.w / rect.h.max(1e-3);
                 let (sw, sh) = if aspect >= 4.0 / 3.0 { ((480.0 * aspect).round() as i32, 480) } else { (640, (640.0 / aspect).round() as i32) };
                 *guard = Some(Session {
                     kind: Kind::Computer,
                     actor,
-                    mesh_actor: Some(mi),
                     rect,
-                    grid: None,
+                    keys: None,
                     phase: Phase::Opening,
                     t: 0.0,
-                    unfold,
                     out: 0.0,
                     mouse_uv: None,
                     cursor: (0.5, 0.45),
                     hover: None,
                     flash: None,
                     desk: (sw, sh, 2),
-                    off,
-                    // Security terminals unfold to a small screen: those still zoom in (Use opens them).
-                    live: live_mode() && base != Some("ComputerSecurity"),
+                    // Security terminals have a small screen: those still zoom in (Use opens them).
+                    live: live_mode() && crate::terminals::installed(lvl, mi) != Some(crate::terminals::Kind::Security),
                 });
             }
         } else if let Some(b) = keypad {
             if let Some(actor) = blockers.list.get(b).map(|c| c.actor) {
-                let a = &lvl.actors[actor];
-                if let (Some((def, grid)), Some(mi)) = (keypad_def(&a.class), mesh_actor_of(lvl, actor)) {
-                    let ma = &lvl.mesh_actors[mi];
-                    let sc = draw_scale(a);
+                let mi = mesh_actor_of(lvl, actor);
+                let pad = mi.and_then(|mi| crate::terminals::installed(lvl, mi)).map(crate::terminals::model);
+                if let (Some(mi), Some((m, (face, keys)))) = (mi, pad.and_then(|m| Some((m, m.pad.as_ref()?)))) {
                     let off = shift_of(&decos, mi);
-                    let rect = Rect3::new(to_world(ma, sc, def.bl) + off, to_world(ma, sc, def.br) + off, to_world(ma, sc, def.tl) + off);
+                    let rect = face_rect(lvl, mi, off, face);
+                    let lcd = face_rect(lvl, mi, off, &m.screen);
                     *guard = Some(Session {
                         kind: Kind::Keypad,
                         actor,
-                        mesh_actor: Some(mi),
                         rect,
-                        grid: Some((grid, sc)),
+                        keys: Some((*keys, lcd)),
                         phase: Phase::Opening,
                         t: 0.0,
-                        unfold: 0.0,
                         out: 0.0,
                         mouse_uv: None,
                         cursor: (0.5, 0.5),
                         hover: None,
                         flash: None,
                         desk: (0, 0, 1),
-                        off,
                         live: live_mode(),
                     });
                 }
@@ -843,11 +513,8 @@ pub fn diegetic_system(
         if s.phase != Phase::Closing && !ui_open {
             s.phase = Phase::Closing;
             s.t = 0.0;
-            if s.kind == Kind::Computer {
-                play(lvl, &mut anims, s.mesh_actor, "Deactivate");
-            }
         }
-        if s.phase == Phase::Opening && s.t >= if s.live { s.unfold } else { CAM_IN.max(s.unfold) } {
+        if s.phase == Phase::Opening && (s.live || s.t >= CAM_IN) {
             if env_on!("DXVIEW_DGLOG") {
                 println!("DG active {:?} live {}", s.kind, s.live);
             }
@@ -868,7 +535,7 @@ pub fn diegetic_system(
             let hit = s.rect.hit(eye, fwd).filter(|_| fwd.dot(s.rect.n) < -0.05);
             s.mouse_uv = hit.filter(|&(u, v)| {
                 let inside = (-0.002..=1.002).contains(&u) && (-0.002..=1.002).contains(&v);
-                let near = s.kind == Kind::Keypad && (-0.25..=1.25).contains(&u) && (-0.6..=1.2).contains(&v);
+                let near = s.kind == Kind::Keypad && (-0.95..=1.15).contains(&u) && (-0.6..=1.15).contains(&v);
                 inside || near
             });
             if let Some(uv) = env_val!("DXVIEW_DG_MOUSE").map(str::to_owned).and_then(|v| {
@@ -922,7 +589,7 @@ pub fn diegetic_system(
                 if let Some((u, v)) = s.rect.hit(o, d) {
                     let inside = (-0.002..=1.002).contains(&u) && (-0.002..=1.002).contains(&v);
                     // Keypads: the pad's whole face and its display above it count.
-                    let near = s.kind == Kind::Keypad && (-0.25..=1.25).contains(&u) && (-0.6..=1.2).contains(&v);
+                    let near = s.kind == Kind::Keypad && (-0.95..=1.15).contains(&u) && (-0.6..=1.15).contains(&v);
                     if inside || near {
                         s.mouse_uv = Some((u, v));
                     }
@@ -958,22 +625,10 @@ pub fn diegetic_system(
         }
         // Keypad buttons.
         s.hover = None;
-        if let (Kind::Keypad, Some((g, sc)), Some((u, v))) = (s.kind, s.grid, s.mouse_uv) {
-            let p = s.rect.bl + s.rect.right * (u * s.rect.w) + s.rect.up * ((1.0 - v) * s.rect.h);
-            // The point in the face's (y, z): back through the actor's axes.
-            if let Some(ma) = s.mesh_actor.map(|i| &lvl.mesh_actors[i]) {
-                let mut best = None;
-                for (r, &z) in g.rows.iter().enumerate() {
-                    for (c, &y) in g.cols.iter().enumerate() {
-                        let at = to_world(ma, sc, [g.x, y, z]) + s.off;
-                        let dd = at.distance(p);
-                        if dd < g.pitch * sc * 0.6 && best.is_none_or(|(_, b)| dd < b) {
-                            best = Some((r * 3 + c, dd));
-                        }
-                    }
-                }
-                s.hover = best.map(|b| b.0);
-            }
+        if let (Kind::Keypad, Some((k, _)), Some((u, v))) = (s.kind, s.keys, s.mouse_uv) {
+            // The button under the point: within half its size of its centre (and a little over the gap).
+            let near = |list: &[f64], at: f64, half: f64| list.iter().position(|c| (c - at).abs() <= half * 1.12);
+            s.hover = near(&k.cols, u, k.size.0 / s.rect.w * 0.5).zip(near(&k.rows, v, k.size.1 / s.rect.h * 0.5)).map(|(c, r)| r * 3 + c);
             if binds.buttons.just_pressed(MouseButton::Left) {
                 if let Some(i) = s.hover {
                     crate::menus::keypad_press_index(i);
@@ -1049,24 +704,7 @@ pub fn diegetic_system(
     let cam_img = res.cam.as_ref().map(|c| c.1.clone());
     if let (Some(s), Some(img)) = (guard.as_ref(), cam_img.as_ref()) {
         if s.kind == Kind::Computer {
-            // A little out from the monitor's surface (its own glow panels are hidden meanwhile: hide_glass_system).
-            let lift = 0.4;
-            let (tf, size) = match s.rect.quad {
-                // A trapezoid: the mesh itself is the screen in the world (rebuilt for each terminal).
-                Some(_) => (Transform::IDENTITY, (1.0, 1.0)),
-                None => (quad_tf(&s.rect, s.rect.c, lift), (s.rect.w as f32 / 52.5, s.rect.h as f32 / 52.5)),
-            };
-            let key = s.rect.quad.map(|q| q[0].x.to_bits() ^ q[2].y.to_bits().rotate_left(7) ^ q[3].z.to_bits().rotate_left(13)).unwrap_or(1);
-            if res.screen.is_some() && res.screen_key != key {
-                if let Some((e, _)) = res.screen.as_ref() {
-                    let mesh = match s.rect.quad {
-                        Some(_) => screen_mesh(&s.rect, lift),
-                        None => quad_mesh(1.0, 1.0),
-                    };
-                    commands.entity(*e).insert(Mesh3d(meshes.add(mesh)));
-                }
-                res.screen_key = key;
-            }
+            let tf = quad_tf(&s.rect, s.rect.c, SCREEN_LIFT).with_scale(Vec3::new(s.rect.w as f32 / 52.5, s.rect.h as f32 / 52.5, 1.0));
             match res.screen.as_ref() {
                 Some((e, mat)) => {
                     if let Some(mut m) = materials.get_mut(mat) {
@@ -1089,16 +727,11 @@ pub fn diegetic_system(
                         double_sided: true,
                         ..default()
                     });
-                    let mesh = match s.rect.quad {
-                        Some(_) => screen_mesh(&s.rect, lift),
-                        None => quad_mesh(1.0, 1.0),
-                    };
-                    res.screen_key = key;
                     let e = commands
                         .spawn((
-                            Mesh3d(meshes.add(mesh)),
+                            Mesh3d(meshes.add(quad_mesh(1.0, 1.0))),
                             MeshMaterial3d(mat.clone()),
-                            tf.with_scale(Vec3::new(size.0, size.1, 1.0)),
+                            tf,
                             Visibility::Hidden,
                             DgScreen,
                             bevy::light::NotShadowCaster,
@@ -1108,11 +741,6 @@ pub fn diegetic_system(
                     res.screen = Some((e, mat));
                 }
             }
-            if let Some((e, _)) = res.screen.as_ref() {
-                if let Ok((mut t, _)) = tfs.get_mut(*e) {
-                    t.scale = Vec3::new(size.0, size.1, 1.0);
-                }
-            }
         }
     } else if let Some((e, _)) = res.screen.as_ref() {
         if let Ok((_, mut v)) = tfs.get_mut(*e) {
@@ -1120,8 +748,8 @@ pub fn diegetic_system(
         }
     }
     // ---- keypads: the display above the pad and the button under the mouse
-    let kp = guard.as_ref().filter(|s| s.kind == Kind::Keypad && s.phase != Phase::Closing).map(|s| (s.rect, s.hover, s.flash, s.grid, s.mesh_actor));
-    if let Some((rect, hover, flash, grid, mi)) = kp {
+    let kp = guard.as_ref().filter(|s| s.kind == Kind::Keypad && s.phase != Phase::Closing).map(|s| (s.rect, s.hover, s.flash, s.keys));
+    if let Some((rect, hover, flash, Some((keys, lcd)))) = kp {
         let (input, result, len) = crate::menus::keypad_state().unwrap_or_default();
         let label = match result {
             Some(true) => "GRANTED".to_string(),
@@ -1130,14 +758,9 @@ pub fn diegetic_system(
             None => input.chars().map(|c| c.to_string()).chain(std::iter::repeat_n("-".to_string(), len.saturating_sub(input.chars().count()))).collect::<Vec<_>>().join(" "),
         };
         let key = format!("{label}|{result:?}");
-        // Display: 5 x 1.4 units, just above the face.
-        let (lw, lh) = (rect.w.max(6.0) * 0.95, 1.6);
-        let above = grid.map_or(0.0, |g| g.0.above * g.1);
-        let at = rect.bl + rect.right * rect.w * 0.5 + rect.up * (rect.h + above + lh * 0.5 + 0.5);
-        // (Out from the wall plate a keypad sits in.)
-        let tf = quad_tf(&rect, at, 1.5).with_scale(Vec3::new(lw as f32 / 52.5, lh as f32 / 52.5, 1.0));
+        let tf = quad_tf(&lcd, lcd.c, 0.08).with_scale(Vec3::new(lcd.w as f32 / 52.5, lcd.h as f32 / 52.5, 1.0));
         if res.lcd.as_ref().map(|l| l.2.as_str()) != Some(key.as_str()) {
-            let img = lcd_image(&mut hud, &mut assets, &label, result);
+            let img = lcd_image(&mut hud, &mut assets, &label, result, lcd.w / lcd.h);
             match res.lcd.as_mut() {
                 Some((e, h, k)) => {
                     if let Some(mut im) = images.get_mut(h) {
@@ -1175,17 +798,17 @@ pub fn diegetic_system(
             let e = commands.spawn((Mesh3d(meshes.add(quad_mesh(1.0, 1.0))), MeshMaterial3d(mat), Transform::default(), Visibility::Hidden, DgKeyHover, bevy::light::NotShadowCaster)).id();
             res.hover = Some(e);
         }
-        if let (Some(e), Some((g, sc)), Some(mi)) = (res.hover, grid, mi) {
-            if let Ok((mut t, mut v)) = tfs.get_mut(e) {
-                match shown {
-                    Some(i) => {
-                        let ma = &lvl.mesh_actors[mi];
-                        let at = to_world(ma, sc, [g.x, g.cols[i % 3], g.rows[i / 3]]) + shift_of(&decos, mi);
-                        let k = (g.pitch * sc * 0.85) as f32 / 52.5;
-                        *t = quad_tf(&rect, at, 0.2).with_scale(Vec3::new(k, k, 1.0));
-                        v.set_if_neq(Visibility::Visible);
-                    }
-                    None => *v = Visibility::Hidden,
+        if let Some(Ok((mut t, mut v))) = res.hover.map(|e| tfs.get_mut(e)) {
+            match shown {
+                Some(i) => {
+                    // (A pressed key glows brighter than one only pointed at: the quad over it grows to its rim.)
+                    let grow = if flash.is_some() { 1.0 } else { 0.9 };
+                    *t = quad_tf(&rect, rect.at(keys.cols[i % 3], 1.0 - keys.rows[i / 3]), 0.04)
+                        .with_scale(Vec3::new((keys.size.0 * grow) as f32 / 52.5, (keys.size.1 * grow) as f32 / 52.5, 1.0));
+                    v.set_if_neq(Visibility::Visible);
+                }
+                None => {
+                    v.set_if_neq(Visibility::Hidden);
                 }
             }
         }
@@ -1204,31 +827,31 @@ pub fn diegetic_system(
     }
 }
 
-/// The keypad's display: the code typed (or the result) in green on black, 96 x 24 pixels.
-fn lcd_image(hud: &mut crate::classic_hud::ClassicHud, assets: &mut crate::weapons::RuntimeAssets, text: &str, result: Option<bool>) -> Image {
+/// The keypad's display: the code typed (or the result) in green on black.
+fn lcd_image(hud: &mut crate::classic_hud::ClassicHud, assets: &mut crate::weapons::RuntimeAssets, text: &str, result: Option<bool>, aspect: f64) -> Image {
     use crate::uicanvas::{Canvas, HAlign, Style, VAlign};
-    let (w, h) = (96, 24);
-    let mut c = Canvas::new(w, h, 1);
-    // A brushed-metal bezel round a dark green glass.
-    c.fill(0, 0, w, h, Style::Normal, [92, 100, 110]);
-    c.fill(1, 1, w - 2, h - 2, Style::Normal, [40, 46, 54]);
-    c.fill(3, 3, w - 6, h - 6, Style::Normal, [8, 22, 12]);
+    // The display's own shape; the lettering drawn at twice the size (4x under the HD interface's text).
+    let h = 24;
+    let w = ((h as f64 * aspect).round() as i32).clamp(40, 120);
+    let mut c = Canvas::new(w, h, 4);
+    c.fill(0, 0, w, h, Style::Normal, [5, 18, 9]);
+    c.fill(0, 0, w, 1, Style::Normal, [2, 8, 4]);
     let col = match result {
         Some(true) => [96, 255, 120],
         Some(false) => [255, 80, 64],
         None => [110, 240, 130],
     };
-    if let Some(font) = hud.font(assets, "FontMenuHeaders") {
+    if let Some(font) = hud.font(assets, if w < 64 { "FontMenuSmall" } else { "FontMenuHeaders" }) {
         c.text(&font, 0, 0, w, h, HAlign::Center, VAlign::Center, col, text);
     }
     let mut img = Image::new(
-        bevy::render::render_resource::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+        bevy::render::render_resource::Extent3d { width: (w * c.s) as u32, height: (h * c.s) as u32, depth_or_array_layers: 1 },
         bevy::render::render_resource::TextureDimension::D2,
         c.to_rgba8(),
         TextureFormat::Rgba8UnormSrgb,
         bevy::asset::RenderAssetUsages::default(),
     );
-    img.sampler = bevy::image::ImageSampler::nearest();
+    img.sampler = bevy::image::ImageSampler::linear();
     img
 }
 
@@ -1269,7 +892,11 @@ pub fn place_system(
     let r = &s.rect;
     let (h_fit, c) = match s.kind {
         Kind::Computer => ((r.h / FRAME_H).max(r.w / (aspect * FRAME_W)), r.c),
-        Kind::Keypad => ((r.h + 5.0).max(r.w / aspect) * 1.3, r.c + r.up * 2.0),
+        Kind::Keypad => {
+            // The buttons and the display together.
+            let c = s.keys.map_or(r.c, |(_, l)| (r.c + l.c) * 0.5);
+            ((r.h * 1.5).max(r.w * 2.0 / aspect) * 1.35, c)
+        }
     };
     let dist = (h_fit * 0.5) / (fov as f64 * 0.5).tan();
     let pos = bevy(c + r.n * dist);
@@ -1327,8 +954,7 @@ const STANDBY_NEAR: f64 = 1100.0;
 const STANDBY_MAX: usize = 6;
 
 /// Idle terminals near the player run: a standby screen (the node's logo, a login box with a blinking caret, the
-/// clock) on the monitor, redrawn as the caret blinks. Not the security terminals (folded shut until used) and not
-/// the one in use (its live desktop is there).
+/// clock) on the monitor, redrawn as the caret blinks. Not the one in use (its live desktop is there).
 #[allow(clippy::too_many_arguments)]
 pub fn standby_system(
     mut commands: Commands,
@@ -1370,19 +996,11 @@ pub fn standby_system(
     if res.list.is_none() {
         let mut list = Vec::new();
         for (i, a) in lvl.actors.iter().enumerate() {
-            let base = screen_class(a);
-            if !matches!(base, Some("ComputerPersonal" | "ComputerPublic" | "ATM")) {
-                continue;
-            }
-            let (Some(def), Some(mi)) = (base.and_then(screen_def), mesh_actor_of(lvl, i)) else { continue };
-            let ma = &lvl.mesh_actors[mi];
-            let sc = draw_scale(a);
-            let def = if base == Some("ComputerPersonal") { mesh_screen(ma, sc, &def).unwrap_or(def) } else { def };
-            let off = shift_of(&decos, mi);
-            let rect = Rect3::new(to_world(ma, sc, def.bl) + off, to_world(ma, sc, def.br) + off, to_world(ma, sc, def.tl) + off)
-                .with_tr(def.tr.map(|t| to_world(ma, sc, t) + off));
+            let Some(base) = screen_class(a) else { continue };
+            let Some(mi) = mesh_actor_of(lvl, i) else { continue };
+            let Some(rect) = computer_rect(lvl, mi, shift_of(&decos, mi)) else { continue };
             let (name, logo) = crate::computers::node_name_logo(lvl, i, &mut assets);
-            list.push((i, base.unwrap_or("ComputerPersonal").to_string(), rect, name, logo));
+            list.push((i, base.to_string(), rect, name, logo));
         }
         res.list = Some(list);
     }
@@ -1416,17 +1034,20 @@ pub fn standby_system(
     }
     let secs = vtime.elapsed_secs_f64();
     let tick = (secs * 2.0).floor() as i64;
+    // Twice as fine with the HD interface; then one screen is redrawn a frame, so they don't all land on one.
+    let sharp = if crate::uicanvas::hd_on() { 2 } else { 1 };
+    let mut drawn = false;
     let fonts = (hud.font(&mut assets, "FontMenuSmall"), hud.font(&mut assets, "FontMenuHeaders"), hud.font(&mut assets, "FontMenuTitle"));
     let (Some(small), Some(headers), Some(title)) = fonts else { return };
     for (_, k) in want {
         let (actor, class, rect, name, logo_name) = res.list.as_ref().unwrap()[k].clone();
         let logo = if logo_name.is_empty() { None } else { hud.tex(&mut assets, &logo_name) };
         let draw = |base: &[[f32; 4]], size: (i32, i32)| {
-            let mut c = crate::uicanvas::Canvas::new(size.0, size.1, 1);
+            let mut c = crate::uicanvas::Canvas::new(size.0, size.1, sharp);
             c.px.copy_from_slice(base);
             crate::desktop::standby_over(&mut c, &class, &small, &headers, &title, logo.as_ref(), &name, secs);
             let mut img = Image::new(
-                bevy::render::render_resource::Extent3d { width: size.0 as u32, height: size.1 as u32, depth_or_array_layers: 1 },
+                bevy::render::render_resource::Extent3d { width: (size.0 * sharp) as u32, height: (size.1 * sharp) as u32, depth_or_array_layers: 1 },
                 bevy::render::render_resource::TextureDimension::D2,
                 c.to_rgba8(),
                 TextureFormat::Rgba8UnormSrgb,
@@ -1437,7 +1058,12 @@ pub fn standby_system(
         };
         match res.shown.get_mut(&actor) {
             Some(sc) => {
-                if sc.tick != tick {
+                // (HD switched meanwhile: its wallpaper is the wrong size.)
+                if sc.base.len() != (size_of_base(sc.size, sharp)) {
+                    sc.base = crate::desktop::standby_base(sc.size.0, sc.size.1, sharp, &name).px;
+                }
+                if sc.tick != tick && !drawn {
+                    drawn = true;
                     sc.tick = tick;
                     let img = draw(&sc.base, sc.size);
                     if let Some(mut im) = images.get_mut(&sc.img) {
@@ -1447,16 +1073,12 @@ pub fn standby_system(
             }
             None => {
                 let size = crate::desktop::standby_size(rect.w / rect.h.max(1e-3));
-                let base = crate::desktop::standby_base(size.0, size.1, &name).px;
+                let base = crate::desktop::standby_base(size.0, size.1, sharp, &name).px;
                 let h = images.add(draw(&base, size));
                 let mat = materials.add(StandardMaterial { base_color_texture: Some(h.clone()), unlit: true, cull_mode: None, double_sided: true, ..default() });
-                let lift = 0.3;
-                let (mesh, tf) = match rect.quad {
-                    Some(_) => (screen_mesh(&rect, lift), Transform::IDENTITY),
-                    None => (quad_mesh(1.0, 1.0), quad_tf(&rect, rect.c, lift).with_scale(Vec3::new(rect.w as f32 / 52.5, rect.h as f32 / 52.5, 1.0))),
-                };
+                let tf = quad_tf(&rect, rect.c, SCREEN_LIFT * 0.5).with_scale(Vec3::new(rect.w as f32 / 52.5, rect.h as f32 / 52.5, 1.0));
                 let e = commands
-                    .spawn((Mesh3d(meshes.add(mesh)), MeshMaterial3d(mat), tf, Visibility::Visible, DgStandby, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver))
+                    .spawn((Mesh3d(meshes.add(quad_mesh(1.0, 1.0))), MeshMaterial3d(mat), tf, Visibility::Visible, DgStandby, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver))
                     .id();
                 if env_on!("DXVIEW_DGLOG") {
                     println!("DG standby {} {class} at {:?} n {:?} {:.1} x {:.1} tf {:?}", lvl.actors[actor].name, rect.c, rect.n, rect.w, rect.h, tf);
@@ -1465,6 +1087,10 @@ pub fn standby_system(
             }
         }
     }
+}
+
+fn size_of_base(size: (i32, i32), s: i32) -> usize {
+    (size.0 * s * size.1 * s) as usize
 }
 
 pub fn reset_level() {
@@ -1480,10 +1106,11 @@ pub fn reset_level() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::terminals::{model, Kind::*};
     #[test]
     fn screen_ray_hits_its_middle() {
-        let def = screen_def("ComputerPublic").unwrap();
-        let r = Rect3::new(DVec3::from(def.bl), DVec3::from(def.br), DVec3::from(def.tl));
+        let f = &model(Kiosk).screen;
+        let r = Rect3::new(DVec3::from(f.bl), DVec3::from(f.br), DVec3::from(f.tl));
         // The public terminal faces +X.
         assert!(r.n.x > 0.9, "{:?}", r.n);
         let (u, v) = r.hit(r.c + r.n * 50.0, -r.n).unwrap();
@@ -1493,14 +1120,12 @@ mod tests {
         assert!(u < 0.5);
     }
     #[test]
-    fn keypad_grid_is_on_the_face() {
-        for c in ["Keypad1", "Keypad2", "Keypad3"] {
-            let (def, g) = keypad_def(c).unwrap();
-            let (ymin, ymax) = (def.br[1].min(def.bl[1]), def.br[1].max(def.bl[1]));
-            for y in g.cols {
-                assert!(y > ymin && y < ymax, "{c} {y}");
-            }
-            assert!(g.rows[0] > g.rows[3], "{c}: rows go down");
+    fn keypads_have_twelve_buttons_apart() {
+        for k in [Keypad1, Keypad2, Keypad3] {
+            let (f, keys) = model(k).pad.as_ref().unwrap();
+            let r = Rect3::new(DVec3::from(f.bl), DVec3::from(f.br), DVec3::from(f.tl));
+            assert!((keys.cols[1] - keys.cols[0]) * r.w > keys.size.0, "{k:?}");
+            assert!((keys.rows[1] - keys.rows[0]) * r.h > keys.size.1, "{k:?}");
         }
     }
 }

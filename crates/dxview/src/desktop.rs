@@ -128,8 +128,8 @@ pub(crate) fn standby_size(aspect: f64) -> (i32, i32) {
 }
 
 /// The standby screen's wallpaper (drawn once per screen; the rest goes over a copy of it each tick).
-pub(crate) fn standby_base(w: i32, h: i32, node: &str) -> Canvas {
-    let mut c = Canvas::new(w, h, 1);
+pub(crate) fn standby_base(w: i32, h: i32, s: i32, node: &str) -> Canvas {
+    let mut c = Canvas::new(w, h, s);
     wallpaper(&mut c, accent(node), w as f32 * 0.5, h as f32 * 0.5, h as f32 * 0.42);
     c
 }
@@ -145,6 +145,7 @@ pub(crate) fn standby_over(c: &mut Canvas, class: &str, small: &UiFont, headers:
     let head = match class {
         "ATM" => "PAGENET GLOBAL BANKING".to_string(),
         "ComputerPublic" => "PUBLIC ACCESS".to_string(),
+        "ComputerSecurity" => "SURVEILLANCE CONTROL".to_string(),
         _ if node.is_empty() => "TERMINAL".to_string(),
         _ => node.to_ascii_uppercase(),
     };
@@ -168,7 +169,7 @@ pub(crate) fn standby_over(c: &mut Canvas, class: &str, small: &UiFont, headers:
         c.fill(bx + 6, by + 4, 2, bh - 8, Style::Normal, [230, 236, 240]);
     }
     let use_key = if crate::gamepad::pad_in_use() { "X" } else { "RIGHT CLICK" };
-    c.text(small, 0, h - 22, w, 14, HAlign::Center, VAlign::Center, rgb(a, 0.85), &format!("{use_key} TO CONNECT"));
+    c.text(small, 0, h - 22, w, 14, HAlign::Center, VAlign::Center, rgb(a, 0.85), &if crate::diegetic::live_mode() && class != "ComputerSecurity" { "LOOK HERE TO CONNECT".to_string() } else { format!("{use_key} TO CONNECT") });
 }
 
 #[cfg(test)]

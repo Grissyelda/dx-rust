@@ -5,6 +5,14 @@
 - **HD Interface** (Modern; *Enhancements*): menus, the HUD, inventory, computers and conversations are drawn at the
   screen's own resolution, with the small text redrawn from the game's large lettering and the art smoothed instead of
   doubled into blocks. Same layout, colors and themes. The launcher uses it too.
+- **Terminals In The World** (Modern): computers, public terminals, security consoles, cash machines and keypads are
+  now new models of our own standing in the originals' places, instead of a live screen laid over the old boxes. The
+  screen fills its bezel, keypads have their own display and real buttons, and security consoles show a standby screen.
+- **Diegetic Scope** (Modern): the zoomed view has a scope of its own (eyecup, turrets, mount, a lit reticle with mil
+  dots) instead of a lens squeezed into the rifle's model, so nothing cuts into the picture. It swings up to the eye,
+  trails quick turns, and jumps with each shot. Every scoped weapon gets it.
+- **Settings that rebuild the map** (textures, lighting, terminals and the like) apply when you close the menu: the map
+  is saved, built again and loaded back, instead of waiting for the next one.
 - **Accessibility** (*Settings > Game Options > Accessibility...*, both looks): subtitle size and backing, captions for
   sounds with the side they come from, color-blind palettes and picture correction, softer or no screen flashes and
   camera shake, no flickering lights, and controller aim assist (slowdown, or slowdown and pull).
