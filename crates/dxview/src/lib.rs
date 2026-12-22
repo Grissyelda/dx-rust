@@ -211,6 +211,7 @@ mod diegetic;
 mod terminals;
 mod skeletal;
 mod ragdoll;
+mod flinch;
 mod gore;
 mod viewblood;
 mod framecap;

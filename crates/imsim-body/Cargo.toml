@@ -1,0 +1,10 @@
+[package]
+name = "imsim-body"
+license = "GPL-3.0-or-later"
+edition.workspace = true
+version.workspace = true
+description = "Falling bodies for immersive sims: an eleven-part ragdoll with muscles and live reactions (Avian physics)."
+
+[dependencies]
+bevy = { version = "0.19.1", default-features = false, features = ["3d", "ui", "experimental_pbr_pcss"] }
+avian3d = { version = "0.7", default-features = false, features = ["3d", "f32", "parry-f32", "parallel", "xpbd_joints"] }

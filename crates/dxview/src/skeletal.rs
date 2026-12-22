@@ -271,7 +271,7 @@ fn lip_uv([u, v]: [f32; 2]) -> [f32; 2] {
     [u, v]
 }
 
-fn rigs() -> &'static [Rig; 2] {
+pub(crate) fn rigs() -> &'static [Rig; 2] {
     static R: OnceLock<[Rig; 2]> = OnceLock::new();
     R.get_or_init(|| [parse_rig(ANIM_MALE), parse_rig(ANIM_FEMALE)])
 }
@@ -534,7 +534,7 @@ pub struct SkelBody {
     /// Posed this frame: on screen last frame, near the eye or never posed (pose_system).
     pose_now: bool,
     /// Scratch for node globals (weapon frame, cloth) and the body joint -> rig node map (made on first use).
-    gmat: Vec<Mat4>,
+    pub(crate) gmat: Vec<Mat4>,
     joint_node: Vec<Option<usize>>,
     /// Glancing and blinking on their own (outside conversations too).
     blink_in: f32,
@@ -578,6 +578,8 @@ pub struct SkelBody {
     aim_w: f32,
     aim_yp: Vec2,
     look_yp: Vec2,
+    /// Hits rocking the body (flinch.rs).
+    pub(crate) flinch: crate::flinch::Flinch,
     layer_buf: Vec<Trs>,
     layer_g: Vec<Mat4>,
     /// The aimed pose's globals (upper_layers scratch).
@@ -990,6 +992,7 @@ fn build(
             aim_w: 0.0,
             aim_yp: Vec2::ZERO,
             look_yp: Vec2::ZERO,
+            flinch: Default::default(),
             layer_buf: Vec::new(),
             layer_g: Vec::new(),
             layer_gs: Vec::new(),
@@ -1164,6 +1167,8 @@ pub fn pose_system(
                 .map(|w| (ue(n.last_pos), w.mass >= 30.0));
             let look = looks_ref.iter().find(|l| l.0 == n.blocker).map(|l| ue(l.1));
             upper_layers(s, gt.to_matrix(), seq, &Layers { aim, look }, &anim.mesh, dt);
+            let world = gt.to_matrix() * s.root_local;
+            crate::flinch::apply(s, Some(n.blocker), world, dt);
         }
         if cloth_wanted {
             // Not while seated: the coat pressed into the chair jittered against it.
@@ -1242,7 +1247,7 @@ pub fn pose_system(
 }
 
 /// Node globals (glTF space) from the local pose.
-fn globals(rig: &Rig, pose: &[Trs], g: &mut Vec<Mat4>) {
+pub(crate) fn globals(rig: &Rig, pose: &[Trs], g: &mut Vec<Mat4>) {
     g.clear();
     for (i, p) in pose.iter().enumerate() {
         let m = p.mat();
@@ -1254,7 +1259,7 @@ fn globals(rig: &Rig, pose: &[Trs], g: &mut Vec<Mat4>) {
     }
 }
 
-fn weapon_frame(s: &mut SkelBody) -> Option<[[f32; 3]; 4]> {
+pub(crate) fn weapon_frame(s: &mut SkelBody) -> Option<[[f32; 3]; 4]> {
     let body: &'static Body = s.body;
     let sec = body.sections.iter().find(|x| x.style == "WEAPONTRI")?;
     if sec.indices.len() < 3 {

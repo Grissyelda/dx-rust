@@ -4854,7 +4854,7 @@ fn puppet_dies(
             }
         }
         Some(crate::netplay::PawnFx::Died { hit, from, damage, vel }) => {
-            crate::ragdoll::request(crate::ragdoll::Death { blocker: npc.blocker, hit, from, damage, vel });
+            crate::ragdoll::request(crate::ragdoll::Death { blocker: npc.blocker, hit, from, damage, vel, limp: false });
             if let Some(snd) = voice(&lvl.actors[npc.actor], "Die") {
                 crate::sound::play(&snd, center, 1.0, 0.0, crate::sound::random_pitch());
             }
@@ -4865,7 +4865,7 @@ fn puppet_dies(
                 let facing = DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0);
                 let back = host_anim.as_ref().is_some_and(|(n, _)| n == "DeathBack");
                 let from = center + facing * if back { 200.0 } else { -200.0 };
-                crate::ragdoll::request(crate::ragdoll::Death { blocker: npc.blocker, hit: center + DVec3::Z * 20.0, from, damage: 20.0, vel: DVec3::ZERO });
+                crate::ragdoll::request(crate::ragdoll::Death { blocker: npc.blocker, hit: center + DVec3::Z * 20.0, from, damage: 20.0, vel: DVec3::ZERO, limp: false });
             }
         }
     }
@@ -9466,6 +9466,9 @@ fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco: &mut Deco,
             // A wound mark on a rebuilt body where the shot went in (bodyfx.rs).
             if !npc.hp_body.robot && matches!(h.damage_type, "Shot" | "Sabot" | "Exploded" | "Burned" | "Flamed" | "KnockedOut" | "Poison") {
                 crate::bodyfx::wound(npc.blocker, h.hit_loc, h.hit_loc - h.attacker_pos, h.damage_type, h.damage);
+                if npc.state != NpcState::Dead {
+                    crate::flinch::hit(npc.blocker, h.hit_loc, h.hit_loc - h.attacker_pos, h.damage);
+                }
             }
             let stunned = matches!(npc.state, NpcState::Stunned(_) | NpcState::RubbingEyes(_));
             // EMP: robots lose EMPHitPoints and shut down (Robot state Disabled) at zero; people don't care.
@@ -9774,6 +9777,7 @@ fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &crate::damag
         from: h.attacker_pos,
         damage: h.damage,
         vel: deco.body.velocity,
+        limp: knocked_out || h.damage_type == "Exploded",
     });
     // Dismemberment: a killing blow heavy enough takes off what it hit (dismember.rs).
     if !knocked_out && !npc.hp_body.robot {

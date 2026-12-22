@@ -513,6 +513,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
 /// is put back afterwards from the captured save.
 fn reset_modules() {
     crate::access::reset_level();
+    crate::flinch::reset_level();
     crate::touch::reset_level();
     crate::wounds::reset_level();
     crate::dismember::reset_level();
@@ -944,6 +945,59 @@ fn dev_goto(world: &mut World) {
             if v.len() == 3 {
                 world.resource_mut::<crate::Player>().body.location = glam::DVec3::new(v[0], v[1], v[2]);
                 println!("GOTO teleported to {v:?}");
+            }
+            return;
+        }
+        // "secs;<ActorName>,height,side,damage;shoot": a shot from the player's place lands on that pawn, that far
+        // above its middle and to its side as seen (reaction and ragdoll tests).
+        Some("shoot") => {
+            let v: Vec<&str> = map.split(',').map(str::trim).collect();
+            let f = |i: usize, d: f64| v.get(i).and_then(|x| x.parse::<f64>().ok()).unwrap_or(d);
+            let lvl = &world.resource::<crate::LevelRes>().0;
+            let found = lvl.actors.iter().position(|a| a.name.eq_ignore_ascii_case(v[0])).and_then(|i| {
+                world.resource::<crate::actors::Blockers>().list.iter().enumerate().find(|(_, c)| c.actor == i).map(|(b, c)| (b, c.center, c.radius))
+            });
+            // 5th: stand this far from it first, looking at it; 6th: 1 = one shot will kill it.
+            if let (Some((blocker, at, _)), true) = (found, f(4, 0.0) != 0.0) {
+                let mut q = world.query::<&mut crate::ai::Npc>();
+                let mut yaw = 0.0;
+                for mut n in q.iter_mut(world).filter(|n| n.blocker == blocker) {
+                    yaw = n.yaw;
+                    if f(5, 0.0) > 0.0 {
+                        n.hp_body.parts = [2.0; 6];
+                    }
+                }
+                // (A negative distance leaves the view where it is.)
+                if f(4, 0.0) < 0.0 {
+                    yaw = f64::NAN;
+                }
+                let a = yaw + f(6, 35.0).to_radians();
+                let me = at + glam::DVec3::new(a.cos(), a.sin(), 0.0) * f(4, 0.0);
+                if me.is_finite() {
+                    world.resource_mut::<crate::Player>().body.location = me;
+                    let to = at - me;
+                    let mut q = world.query::<&mut crate::FlyCam>();
+                    for mut c in q.iter_mut(world) {
+                        c.yaw = (-to.x).atan2(-to.y) as f32;
+                        c.pitch = -0.28;
+                    }
+                }
+            }
+            if let Some((blocker, at, r)) = found {
+                let me = world.resource::<crate::Player>().body.location;
+                let to = (at - me).with_z(0.0).normalize_or(glam::DVec3::X);
+                let side = glam::DVec3::new(-to.y, to.x, 0.0);
+                let hit = at + glam::DVec3::Z * f(1, 15.0) + side * f(2, 0.0) - to * (r * 0.4);
+                world.resource_mut::<crate::damage::PawnHits>().0.push(crate::damage::PawnHit {
+                    blocker,
+                    damage: f(3, 20.0) as f32,
+                    damage_type: "Shot",
+                    hit_loc: hit,
+                    attacker: None,
+                    attacker_pos: glam::DVec3::new(me.x, me.y, hit.z),
+                    world: false,
+                });
+                println!("GOTO shot {} at {hit:?}", v[0]);
             }
             return;
         }

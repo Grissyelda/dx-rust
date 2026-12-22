@@ -71,6 +71,7 @@ pub const PRESET: &[(&str, f32)] = &[
     ("BodyAlarms", 1.0),
     ("SmarterAI", 1.0),
     ("DiegeticScreens", 1.0),
+    ("LiveReactions", 1.0),
     ("AlertIndicators", 1.0),
     ("HudFade", 1.0),
     ("ConversationLight", 1.0),

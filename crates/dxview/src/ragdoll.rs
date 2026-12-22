@@ -17,6 +17,7 @@
 //! pickup (POVCorpse) is used only for bodies that never ragdolled.
 
 use avian3d::prelude::*;
+use imsim_body::{reflex::Body, Muscle, PARTS};
 use bevy::prelude::*;
 use glam::DVec3;
 use std::collections::HashMap;
@@ -42,6 +43,12 @@ pub fn enabled() -> bool {
     setting!("Ragdolls") > 0.5 && crate::skeletal::enabled()
 }
 
+/// Live Reactions (setting LiveReactions, in the Modern preset): bodies stagger, reach and brace (reflex.rs), and
+/// the living flinch (skeletal.rs).
+pub fn live_reactions() -> bool {
+    setting!("LiveReactions") > 0.5
+}
+
 /// A killing / knock-out blow (ai.rs), Unreal space.
 pub struct Death {
     pub blocker: usize,
@@ -49,6 +56,8 @@ pub struct Death {
     pub from: DVec3,
     pub damage: f32,
     pub vel: DVec3,
+    /// No staggering: knocked out, or thrown by a blast.
+    pub limp: bool,
 }
 
 static DEATHS: Mutex<Vec<Death>> = Mutex::new(Vec::new());
@@ -127,73 +136,6 @@ fn pause_system(
     }
 }
 
-/// One limb or the trunk: the bone whose head it starts at and the bone whose head is its far end.
-struct PartDef {
-    bone: &'static str,
-    tail: &'static str,
-    /// Extend past the tail (the head's top, the hand, the foot) by this fraction of the length.
-    extend: f32,
-    radius: f32,
-    parent: Option<usize>,
-    /// Joint limits (radians): swing half-angle, twist either way.
-    swing: f32,
-    twist: f32,
-    hinge: Option<(f32, f32)>,
-    /// Ball joints: the joint's neutral direction in the parent's frame (along the parent's bone, forward, out to
-    /// the part's own side) - the middle of the range the limb really has, so the cone is anatomical, not centred
-    /// on whatever pose the body died in (hips flex far forward and barely back, arms hang down and forward).
-    neutral: [f32; 3],
-    /// Mass (kg) for a 75 kg body (Winter's segment fractions): the trunk carries the fall, limbs follow it.
-    mass: f32,
-    /// Muscle tone: how long (s) this part keeps fighting to hold the pose it died in (legs give first, the neck
-    /// last) and how hard (1/s^2 per radian of error).
-    tone: f32,
-    gain: f32,
-}
-
-/// Hinged parts (knees, elbows): `hinge` = Some(range of the bend in radians, about the body's left-to-right axis -
-/// negative swings the part backward, as a knee bends; positive forward, as an elbow). Spherical parts use swing /
-/// twist; hinges ignore them.
-const PARTS: &[PartDef] = &[
-    PartDef { bone: "DEF-spine", tail: "DEF-spine.002", extend: 0.0, radius: 0.13, parent: None, swing: 0.0, twist: 0.0, hinge: None, neutral: [1.0, 0.0, 0.0], mass: 11.0, tone: 0.6, gain: 0.0 },
-    // The spine bends forward more than back, and hardly twists.
-    PartDef { bone: "DEF-spine.003", tail: "DEF-spine.005", extend: 0.0, radius: 0.15, parent: Some(0), swing: 0.42, twist: 0.22, hinge: None, neutral: [1.0, 0.18, 0.0], mass: 21.0, tone: 0.7, gain: 120.0 },
-    PartDef { bone: "DEF-spine.005", tail: "DEF-spine.006", extend: 1.6, radius: 0.1, parent: Some(1), swing: 0.6, twist: 0.7, hinge: None, neutral: [1.0, 0.12, 0.0], mass: 5.5, tone: 0.85, gain: 90.0 },
-    // Shoulders: centred on an arm hanging a little forward and out; it can't swing far behind the back.
-    PartDef { bone: "DEF-upper_arm.L", tail: "DEF-forearm.L", extend: 0.0, radius: 0.05, parent: Some(1), swing: 1.45, twist: 0.7, hinge: None, neutral: [-1.0, 0.35, 0.35], mass: 2.1, tone: 0.35, gain: 60.0 },
-    PartDef { bone: "DEF-forearm.L", tail: "DEF-hand.L", extend: 0.45, radius: 0.045, parent: Some(3), swing: 0.0, twist: 0.0, hinge: Some((-0.05, 2.4)), neutral: [1.0, 0.0, 0.0], mass: 1.6, tone: 0.3, gain: 50.0 },
-    PartDef { bone: "DEF-upper_arm.R", tail: "DEF-forearm.R", extend: 0.0, radius: 0.05, parent: Some(1), swing: 1.45, twist: 0.7, hinge: None, neutral: [-1.0, 0.35, 0.35], mass: 2.1, tone: 0.35, gain: 60.0 },
-    PartDef { bone: "DEF-forearm.R", tail: "DEF-hand.R", extend: 0.45, radius: 0.045, parent: Some(5), swing: 0.0, twist: 0.0, hinge: Some((-0.05, 2.4)), neutral: [1.0, 0.0, 0.0], mass: 1.6, tone: 0.3, gain: 50.0 },
-    // Hips: flex ~80 deg forward, ~15 back, ~50 out; little twist.
-    PartDef { bone: "DEF-thigh.L", tail: "DEF-shin.L", extend: 0.0, radius: 0.075, parent: Some(0), swing: 0.88, twist: 0.3, hinge: None, neutral: [-1.0, 0.62, 0.08], mass: 8.0, tone: 0.22, gain: 70.0 },
-    PartDef { bone: "DEF-shin.L", tail: "DEF-foot.L", extend: 0.15, radius: 0.055, parent: Some(7), swing: 0.0, twist: 0.0, hinge: Some((-2.3, 0.05)), neutral: [1.0, 0.0, 0.0], mass: 4.3, tone: 0.18, gain: 60.0 },
-    PartDef { bone: "DEF-thigh.R", tail: "DEF-shin.R", extend: 0.0, radius: 0.075, parent: Some(0), swing: 0.88, twist: 0.3, hinge: None, neutral: [-1.0, 0.62, 0.08], mass: 8.0, tone: 0.22, gain: 70.0 },
-    PartDef { bone: "DEF-shin.R", tail: "DEF-foot.R", extend: 0.15, radius: 0.055, parent: Some(9), swing: 0.0, twist: 0.0, hinge: Some((-2.3, 0.05)), neutral: [1.0, 0.0, 0.0], mass: 4.3, tone: 0.18, gain: 60.0 },
-];
-
-/// One joint's muscles (see `muscle_system`): parent and child body (indices into Ragdoll.bodies), the child's
-/// rotation relative to the parent at the start (the pose to hold), the part's tone time and gain, and each body's
-/// inertia across its bone (kg m^2) to share the correction between them.
-#[derive(Clone, Copy)]
-struct Muscle {
-    parent: usize,
-    child: usize,
-    rest: Quat,
-    tone: f32,
-    gain: f32,
-    ip: f32,
-    ic: f32,
-}
-
-/// Cylinder inertia of a part: (across the bone, along it). Thin limbs barely resist spinning about their own
-/// length, which is what made them whirl and corkscrew; that axis is raised to a share of the other (the usual
-/// ragdoll inertia fix).
-fn part_inertia(m: f32, r: f32, len: f32) -> (f32, f32) {
-    let across = m * (3.0 * r * r + len * len) / 12.0;
-    let along = (0.5 * m * r * r).max(across * 0.3);
-    (across, along)
-}
-
 /// Bones hung straight off the rig root (the export flattens Rigify's parenting) and the bone each rides with:
 /// (bone prefix, side suffix or "", bone ridden).
 const RIDERS: &[(&str, &str, &str)] = &[
@@ -230,6 +172,10 @@ pub struct Ragdoll {
     life: f32,
     still: f32,
     muscles: Vec<Muscle>,
+    /// Parts that ended up on the far side of a wall: how many steps running (see muscle_system).
+    behind: [u8; 11],
+    /// What the body does about it (reflex.rs), until it lies limp.
+    reflex: Option<imsim_body::reflex::Reflex>,
     /// Woken to be posed (Posable Bodies): no new blood pool when it settles again.
     woken: bool,
     /// Seconds the body still counts as held by the hand (Posable Bodies; grab_system renews it each frame):
@@ -355,7 +301,7 @@ pub fn start_system(
     let mut deaths: Vec<(Death, bool)> = DEATHS.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default().into_iter().map(|d| (d, false)).collect();
     // Posable Bodies: a body at rest woken for posing - the pose it lies in, no push.
     let wakes: Vec<usize> = WAKES.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default();
-    deaths.extend(wakes.into_iter().map(|b| (Death { blocker: b, hit: DVec3::ZERO, from: DVec3::ZERO, damage: 0.0, vel: DVec3::ZERO }, true)));
+    deaths.extend(wakes.into_iter().map(|b| (Death { blocker: b, hit: DVec3::ZERO, from: DVec3::ZERO, damage: 0.0, vel: DVec3::ZERO, limp: true }, true)));
     if deaths.is_empty() || !enabled() {
         return;
     }
@@ -391,7 +337,8 @@ pub fn start_system(
         let root = root_g.to_matrix();
         let nodes = s.nodes.clone();
         let g = globals(&s, root, |i| tfs.get(nodes[i]).map_or(Mat4::IDENTITY, |t| t.to_matrix()));
-        let idx = |name: &str| s.rig.names.iter().position(|n| n == name);
+        let rig = s.rig;
+        let idx = |name: &str| rig.names.iter().position(|n| n == name);
         // Bodies.
         let push_dir = {
             let v = d.hit - d.from;
@@ -404,8 +351,6 @@ pub fn start_system(
         // The body's left-to-right axis (hips, else shoulders): the hinges' axis.
         let lr = |a: &str, b: &str| Some(g[idx(b)?].w_axis.truncate() - g[idx(a)?].w_axis.truncate()).filter(|v| v.length_squared() > 1e-6);
         let right = lr("DEF-thigh.L", "DEF-thigh.R").or_else(|| lr("DEF-upper_arm.L", "DEF-upper_arm.R")).unwrap_or(Vec3::X).normalize();
-        let mut bodies: Vec<Entity> = Vec::new();
-        let mut body_w: Vec<Mat4> = Vec::new();
         let mut ok = true;
         // Which part the shot hit: the one whose segment passes nearest.
         let mut segs: Vec<(Vec3, Vec3)> = Vec::new();
@@ -482,137 +427,9 @@ pub fn start_system(
                 }
             }
         }
-        for (i, p) in PARTS.iter().enumerate() {
-            let (a, b) = segs[i];
-            let len = a.distance(b).max(0.02);
-            let axis = (b - a) / len;
-            let rot = Quat::from_rotation_arc(Vec3::Y, axis);
-            let mid = (a + b) * 0.5;
-            let w = Mat4::from_rotation_translation(rot, mid);
-            // The shot carries the whole body a little, the part hit most and its neighbours more; a hit above the
-            // hips tips the body over away from the shooter (the legs get a touch the other way), a hit in the legs
-            // sweeps them out from under it.
-            let mut v = run + push_dir * kick * 0.3;
-            if i == near {
-                v += push_dir * kick * 0.8;
-            } else if PARTS[near].parent == Some(i) || p.parent == Some(near) {
-                v += push_dir * kick * 0.45;
-            }
-            let upper_hit = near <= 6;
-            let is_leg = i >= 7;
-            if upper_hit && !is_leg && i != 0 {
-                v += push_dir * kick * 0.25;
-            } else if upper_hit && is_leg {
-                v -= push_dir * kick * 0.12;
-            } else if !upper_hit && !is_leg && i != 0 {
-                v -= push_dir * kick * 0.1;
-            }
-            let (across, along) = part_inertia(p.mass, p.radius * 1.2, len);
-            let body = commands
-                .spawn((
-                    RigidBody::Dynamic,
-                    // A little fatter than the bones (the clothes and flesh round them): the drawn body stays out of
-                    // walls and floors, not just its skeleton.
-                    Collider::capsule(p.radius * 1.2, (len - 2.4 * p.radius).max(0.01)),
-                    // Real segment masses (the volume of a capsule made a head as heavy as a chest and the hands
-                    // feather-light, so limbs whipped about the trunk), the bone along local Y.
-                    Mass(p.mass),
-                    AngularInertia::new(Vec3::new(across, along, across)),
-                    CollisionLayers::new(LAYER_RAG, LAYER_WORLD),
-                    // Swept collision: a fast limb can't tunnel through a thin floor or wall between two steps.
-                    SweptCcd::default(),
-                    Friction::new(0.8),
-                    Restitution::new(0.0),
-                    LinearDamping(0.12),
-                    // (The joints' own damping and the muscles do most of the calming now: a high damping of every
-                    // body's spin made the whole body fall as if through syrup.)
-                    AngularDamping(1.0),
-                    LinearVelocity(v),
-                    TransformInterpolation,
-                    Transform::from_translation(mid).with_rotation(rot),
-                ))
-                .id();
-            bodies.push(body);
-            body_w.push(w);
-        }
-        // Joints at each child part's start, the twist axis along the child.
-        let mut joints = Vec::new();
-        let mut anchors = Vec::new();
-        for (i, p) in PARTS.iter().enumerate() {
-            let Some(pi) = p.parent else { continue };
-            let (a, b) = segs[i];
-            anchors.push((pi, i, body_w[pi].inverse().transform_point3(a), body_w[i].inverse().transform_point3(a)));
-            let child = (b - a).normalize_or(Vec3::NEG_Y);
-            let j = match p.hinge {
-                Some((lo, hi)) => {
-                    // A hinge about the body's left-to-right axis (the basis's Z), its limits measured from the bend
-                    // the pose already has (the joint starts at angle 0).
-                    let (pa, pb) = segs[pi];
-                    let parent_dir = (pb - pa).normalize_or(Vec3::NEG_Y);
-                    // The hinge's own axis: square to the upper bone. The body's left-to-right line was only right
-                    // for a leg straight under the hip - a thigh turned out or forward hinged the knee across its
-                    // own plane, so shins swung sideways and twisted. A bent limb's axis is the one its pose shows
-                    // (signed to the body's right); a straight one, the body's right made square to the bone.
-                    let axis = {
-                        let bent = parent_dir.cross(child);
-                        let side = (right - parent_dir * right.dot(parent_dir)).normalize_or(right);
-                        if bent.length() > 0.17 {
-                            // Signed like the body's right, so the range (knees back, elbows forward) means the same.
-                            let b = bent.normalize();
-                            if b.dot(side) < 0.0 { -b } else { b }
-                        } else {
-                            side
-                        }
-                    };
-                    let bend = parent_dir.cross(child).dot(axis).atan2(parent_dir.dot(child));
-                    let y = (child - axis * child.dot(axis)).normalize_or(Vec3::Y);
-                    let basis = Quat::from_mat3(&Mat3::from_cols(y.cross(axis), y, axis));
-                    let (min, max) = ((lo - bend).min(0.0), (hi - bend).max(0.0));
-                    commands
-                        .spawn((
-                            RevoluteJoint::new(bodies[pi], bodies[i])
-                                .with_anchor(a)
-                                .with_basis(basis)
-                                .with_angle_limits(min, max),
-                            JointCollisionDisabled,
-                        ))
-                        .id()
-                }
-                None => {
-                    // The cone's middle: the limb's neutral direction in the parent's frame (along the parent's
-                    // bone, the body's forward, out to this part's side). The parent's Y frame (frame1) points
-                    // there; the child's (frame2) is the same frame swung onto its bone as it lies, so the joint
-                    // starts with no twist and within the cone (widened if the pose is already outside it).
-                    let (pa, pb) = segs[pi];
-                    let up = (pb - pa).normalize_or(Vec3::Y);
-                    let side = (right - up * right.dot(up)).normalize_or(right);
-                    let fwd = up.cross(side).normalize_or(Vec3::NEG_Z);
-                    let out = if p.bone.ends_with(".L") { -side } else { side };
-                    let n = (up * p.neutral[0] + fwd * p.neutral[1] + out * p.neutral[2]).normalize_or(child);
-                    let frame_n = {
-                        let x = (side - n * side.dot(n)).normalize_or(Vec3::X);
-                        Quat::from_mat3(&Mat3::from_cols(x, n, x.cross(n)))
-                    };
-                    let frame_c = Quat::from_rotation_arc(n, child) * frame_n;
-                    let off = n.angle_between(child);
-                    let cone = p.swing.max(off + 0.05);
-                    let rp = Quat::from_mat4(&body_w[pi]);
-                    let rc = Quat::from_mat4(&body_w[i]);
-                    commands
-                        .spawn((
-                            SphericalJoint::new(bodies[pi], bodies[i])
-                                .with_anchor(a)
-                                .with_local_basis1(rp.inverse() * frame_n)
-                                .with_local_basis2(rc.inverse() * frame_c)
-                                .with_swing_limits(0.0, cone)
-                                .with_twist_limits(-p.twist, p.twist),
-                            JointCollisionDisabled,
-                        ))
-                        .id()
-                }
-            };
-            joints.push(j);
-        }
+        let segs: [(Vec3, Vec3); 11] = std::array::from_fn(|i| segs[i]);
+        let vels = imsim_body::hit_velocities(near, push_dir, kick, run);
+        let imsim_body::Built { bodies, joints, anchors, frames: body_w, muscles } = imsim_body::build(&mut commands, &segs, right, &vels, CollisionLayers::new(LAYER_RAG, LAYER_WORLD | LAYER_RAG));
         // Which bones the bodies carry, and which ride other bones.
         let count = s.rig.names.len();
         let mut driven: Vec<Option<Drive>> = vec![None; count];
@@ -646,73 +463,108 @@ pub fn start_system(
         if env_on!("DXVIEW_RAGLOG") {
             println!("RAGDOLL start blocker {} hit part {near} kick {kick:.1} run {run:?} hips {:?}", d.blocker, segs[0].0);
         }
-        // Muscles: every joint holds the pose it died in for a moment, fading (see muscle_system). Woken bodies
-        // are being posed by hand: limp (only the joints' damping).
-        let muscles: Vec<Muscle> = {
-            PARTS
-                .iter()
-                .enumerate()
-                .filter_map(|(i, p)| {
-                    let pi = p.parent?;
-                    let rp = Quat::from_mat4(&body_w[pi]);
-                    let rc = Quat::from_mat4(&body_w[i]);
-                    let len = |k: usize| segs[k].0.distance(segs[k].1).max(0.02);
-                    Some(Muscle {
-                        parent: pi,
-                        child: i,
-                        rest: rp.inverse() * rc,
-                        tone: p.tone,
-                        gain: if woken { 0.0 } else { p.gain },
-                        ip: part_inertia(PARTS[pi].mass, PARTS[pi].radius * 1.2, len(pi)).0,
-                        ic: part_inertia(p.mass, p.radius * 1.2, len(i)).0,
+        // Hit anywhere but the head by something it might stand up to for a moment: it staggers (reflex.rs). Only a
+        // body on its feet - seated, crouched or already falling ones just go.
+        let reflex = {
+            let ankles = ["DEF-foot.L", "DEF-foot.R"].map(|n| idx(n).map(|i| g[i].w_axis.truncate()));
+            let trunk = (segs[1].1 - segs[1].0).normalize_or(Vec3::Y);
+            match ankles {
+                [Some(l), Some(r)] if !woken && !d.limp && near != 2 && d.damage < 55.0 && live_reactions() => {
+                    let hips = (segs[7].0.y + segs[9].0.y) * 0.5;
+                    let leg = segs[7].0.distance(segs[7].1) + segs[8].0.distance(segs[8].1) / 1.15;
+                    let standing = trunk.y > 0.75 && (l.y - r.y).abs() < 0.35 && hips - l.y.min(r.y) > leg * 0.72;
+                    standing.then(|| {
+                        let mut st = [imsim_body::reflex::Body::default(); 11];
+                        for i in 0..11 {
+                            st[i].p = body_w[i].w_axis.truncate();
+                            st[i].r = Quat::from_mat4(&body_w[i]);
+                        }
+                        let lens = std::array::from_fn(|i| segs[i].0.distance(segs[i].1).max(0.02));
+                        let inertia = std::array::from_fn(|i| imsim_body::part_inertia(PARTS[i].mass, PARTS[i].radius * 1.2, lens[i]).0);
+                        let side = (right - trunk * right.dot(trunk)).normalize_or(right);
+                        let seed = (d.blocker as f32 * 0.618 + hit.x * 3.7 + hit.z * 5.3).rem_euclid(1.0);
+                        imsim_body::reflex::Reflex::new(&st, lens, inertia, trunk.cross(side), side, [l, r], near, hit, d.damage, seed)
+                    }).map(|mut x| {
+                        for m in &muscles {
+                            x.hinges[m.child] = m.hinge;
+                        }
+                        x
                     })
-                })
-                .collect()
+                }
+                _ => None,
+            }
         };
-        commands.entity(e).insert(Ragdoll { bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0, limp: woken, calm: 0.0 });
+        if env_on!("DXVIEW_RAGLOG") {
+            println!("RAGDOLL reflex {}", reflex.is_some());
+        }
+        commands.entity(e).insert(Ragdoll { behind: [0; 11], reflex, bodies, joints, driven, blocker: d.blocker, order, anchors, life: 0.0, still: 0.0, muscles, woken, held: 0.0, limp: woken, calm: 0.0 });
     }
 }
 
-/// The muscles of a falling body (after Euphoria's effectors as described for its reimplementations: a spring-damper
-/// per joint driving it toward a target angle, its strength set by the behaviour). Ours has one behaviour, dying:
-/// each joint pulls toward the pose the body had when hit, its strength fading away over the part's tone time (the
-/// knees buckle first, the trunk and neck hold a little longer), so the body crumples instead of flopping as a
-/// string of loose capsules. A damping of the joint's relative spin stays on, growing as the body comes to rest, so
-/// limbs never whirl, shake or buzz against the floor. The correction is shared between the two bodies by their
-/// inertia (what one gains the other loses): it never moves the body as a whole.
-fn muscle_system(time: Res<Time>, mut q: Query<&mut Ragdoll>, mut bodies: Query<(&Rotation, &mut AngularVelocity)>) {
+/// A part found behind a wall this many steps running comes back through it.
+const BEHIND: u8 = 4;
+
+/// Each physics step: what every falling body does about it (its reactions, then its muscles: imsim-body).
+#[allow(clippy::type_complexity)]
+fn muscle_system(
+    time: Res<Time>,
+    level: Res<crate::LevelRes>,
+    mut q: Query<&mut Ragdoll>,
+    mut bodies: Query<(&Position, &Rotation, &mut LinearVelocity, &mut AngularVelocity)>,
+    mut commands: Commands,
+) {
     let dt = time.delta_secs();
     if dt <= 0.0 {
         return;
     }
     for mut r in &mut q {
         r.held = (r.held - dt).max(0.0);
-        // Damping of each joint's relative spin (1/s): calm while falling, firm as it settles, stiff at rest - and
-        // firm while a hand holds it (a limb lifted by its end swung and whirled with the falling body's damping).
-        let settle = ((r.life - 0.8) / 1.7).clamp(0.0, 1.0);
-        let rest = if r.still > 0.15 { 4.0 } else { 0.0 };
-        let held = if r.held > 0.0 { HELD_DAMPING } else { 0.0 };
-        let base_d = 1.2 + 5.0 * settle * settle * (3.0 - 2.0 * settle) + rest + held;
-        for m in &r.muscles {
-            let (Some(&bp), Some(&bc)) = (r.bodies.get(m.parent), r.bodies.get(m.child)) else { continue };
-            let Ok([(rp, wp), (rc, wc)]) = bodies.get_many([bp, bc]).map(|[a, b]| [(a.0.0, a.1.0), (b.0.0, b.1.0)]) else { continue };
-            let tone = if r.limp { 0.0 } else { (-r.life / m.tone).exp() };
-            let kp = m.gain * tone;
-            let kd = (2.0 * kp.sqrt() + base_d).min(0.5 / dt);
-            // The rotation that takes the child from where it is to the held pose, as an axis * angle (world).
-            let want = rp * m.rest;
-            let mut delta = want * rc.inverse();
-            if delta.w < 0.0 {
-                delta = -delta;
+        let mut st = [Body::default(); 11];
+        if r.bodies.len() != 11 || r.bodies.iter().enumerate().any(|(i, e)| bodies.get(*e).map(|(p, q, v, w)| st[i] = Body { p: p.0, r: q.0, v: v.0, w: w.0 }).is_err()) {
+            continue;
+        }
+        if r.held > 0.0 || r.limp {
+            r.reflex = None;
+        }
+        let floor = |at: Vec3| {
+            let a = DVec3::from(dx_level::bevy_to_ue(at.to_array()).map(|v| v as f64));
+            let h = level.0.collision.trace(a, a - DVec3::Z * 80.0, DVec3::ZERO);
+            (h.fraction < 1.0).then(|| at.y - 80.0 * h.fraction as f32 * dx_level::METERS_PER_UNIT)
+        };
+        if let Some(x) = r.reflex.as_mut() {
+            x.step(&mut st, GRAVITY, dt, floor);
+            if x.phase == imsim_body::reflex::Phase::Limp {
+                r.reflex = None;
             }
-            let (axis, angle) = delta.to_axis_angle();
-            let err = if angle.is_finite() && axis.is_finite() { axis * angle } else { Vec3::ZERO };
-            let acc = (err * kp - (wc - wp) * kd).clamp_length_max(250.0);
-            let dv = acc * dt;
-            let sum = (m.ip + m.ic).max(1e-6);
-            if let Ok([(_, mut a), (_, mut b)]) = bodies.get_many_mut([bp, bc]) {
-                a.0 -= dv * (m.ic / sum);
-                b.0 += dv * (m.ip / sum);
+        }
+        imsim_body::muscles(&mut st, &r.muscles, r.reflex.as_ref(), r.life, r.still, if r.held > 0.0 { HELD_DAMPING } else { 0.0 }, r.limp, dt);
+        // The level's faces have no thickness: a hand flung through one stayed there, and the solver kept shoving
+        // the body along the wall. A part with a wall between it and the part it hangs from stops touching the
+        // world and is drawn back to its own side.
+        for i in 1..11 {
+            let Some(pi) = PARTS[i].parent else { continue };
+            let u = |v: Vec3| DVec3::from(dx_level::bevy_to_ue(v.to_array()).map(|x| x as f64));
+            let h = level.0.collision.trace(u(st[pi].p), u(st[i].p), DVec3::ZERO);
+            let wall = h.fraction < 0.999 || r.behind[pi] >= BEHIND;
+            let was = r.behind[i] >= BEHIND;
+            r.behind[i] = if wall { (r.behind[i] + 1).min(BEHIND + 8) } else { r.behind[i].saturating_sub(2) };
+            let now = r.behind[i] >= BEHIND;
+            if now {
+                let back = (st[pi].p - st[i].p).normalize_or(Vec3::Y);
+                let speed = st[i].v.dot(back);
+                st[i].v += back * (1.8 - speed).clamp(0.0, 0.5);
+            }
+            if now != was {
+                commands.entity(r.bodies[i]).try_insert(CollisionLayers::new(LAYER_RAG, if now { LAYER_RAG } else { LAYER_WORLD | LAYER_RAG }));
+                if env_on!("DXVIEW_RAGLOG") {
+                    println!("RAGDOLL part {i} {} the wall at t {:.2}", if now { "behind" } else { "clear of" }, r.life);
+                }
+            }
+        }
+        for (i, e) in r.bodies.iter().enumerate() {
+            if let Ok((_, _, mut v, mut w)) = bodies.get_mut(*e) {
+                v.0 = st[i].v;
+                w.0 = st[i].w;
             }
         }
     }
@@ -772,7 +624,7 @@ pub fn drive_system(
             println!("RAGPARTS t {:.2} held {:.2} {}", r.life, r.held, line.join(" "));
         }
         r.life += dt;
-        r.still = if fastest < STILL_SPEED { r.still + dt } else { 0.0 };
+        r.still = if fastest < STILL_SPEED && !r.reflex.as_ref().is_some_and(|x| x.busy()) { r.still + dt } else { 0.0 };
         // Where the body lies now (the hips), for Use: its carcass stays where the pawn fell.
         if let (Some(h), Some(d)) = (w.first(), deco) {
             let p = dx_level::bevy_to_ue(h.w_axis.truncate().to_array());
@@ -784,7 +636,7 @@ pub fn drive_system(
                 .iter()
                 .map(|(a, b, la, lb)| (*b, w[*a].transform_point3(*la).distance(w[*b].transform_point3(*lb))))
                 .fold((0, 0.0f32), |m, x| if x.1 > m.1 { x } else { m });
-            println!("RAGDOLL t {:.2} fastest {fastest:.2} hips {:?} worst joint gap {sep:?}", r.life, w.first().map(|m| m.w_axis.truncate()));
+            println!("RAGDOLL {:?} {} t {:.2} fastest {fastest:.2} hips {:?} worst joint gap {sep:?}", r.reflex.as_ref().map(|x| x.phase), r.reflex.as_ref().map_or("", |x| x.why), r.life, w.first().map(|m| m.w_axis.truncate()));
         }
         if r.life > MAX_LIFE || r.still > STILL_FOR {
             // Lying still: the pose stays, the physics goes; the blood pools where the chest lies.
@@ -851,6 +703,7 @@ pub fn player_body_system(
                 from: loc + DVec3::new(0.0, 0.0, 20.0) + f * 200.0,
                 damage: 25.0,
                 vel: player.body.velocity,
+                limp: false,
             });
         }
         if let (Ok(mut s), Ok(g)) = (bodies.get_mut(*root), gts.get(*root)) {

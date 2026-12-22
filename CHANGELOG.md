@@ -11,6 +11,12 @@
 - **Diegetic Scope** (Modern): the zoomed view has a scope of its own (eyecup, turrets, mount, a lit reticle with mil
   dots) instead of a lens squeezed into the rifle's model, so nothing cuts into the picture. It swings up to the eye,
   trails quick turns, and jumps with each shot. Every scoped weapon gets it.
+- **Live Reactions** (Modern; needs *Skeletal Characters*): people react to being shot. The living rock, twist and
+  buckle where the hit lands. With *Ragdolls* the dying stagger and step for their balance, clutch the wound, throw
+  their arms out as they fall and curl up before they go limp. Head shots and knock-outs still drop them at once.
+- **Ragdolls** are far less janky: knees and elbows no longer snap round when a body goes limp (they turned about a
+  hundred degrees on the first step), raised arms aren't flung away, limbs rest on the body and bodies on each other,
+  and an arm that goes through a wall comes back instead of dragging the body along it.
 - **Settings that rebuild the map** (textures, lighting, terminals and the like) apply when you close the menu: the map
   is saved, built again and loaded back, instead of waiting for the next one.
 - **Accessibility** (*Settings > Game Options > Accessibility...*, both looks): subtitle size and backing, captions for

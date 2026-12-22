@@ -2920,6 +2920,7 @@ dependencies = [
  "half",
  "hidapi",
  "imsim-audio",
+ "imsim-body",
  "imsim-core",
  "imsim-net",
  "imsim-plants",
@@ -3780,6 +3781,14 @@ dependencies = [
  "symphonia",
  "xmrs",
  "xmrsplayer",
+]
+
+[[package]]
+name = "imsim-body"
+version = "0.1.0"
+dependencies = [
+ "avian3d",
+ "bevy",
 ]
 
 [[package]]
