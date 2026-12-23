@@ -123,6 +123,11 @@ fn target_image(size: UVec2) -> Image {
     image
 }
 
+/// The temporal antialiasing Upscaling brings.
+pub fn taa_on() -> bool {
+    mode() >= 1 && !cfg!(target_os = "macos") && !cheap()
+}
+
 #[allow(clippy::type_complexity)]
 pub fn upscale_system(
     mut commands: Commands,
@@ -167,11 +172,11 @@ pub fn upscale_system(
         if std::mem::discriminant(&cam.output_mode) != std::mem::discriminant(&out) {
             cam.output_mode = out;
         }
-        let taa = m >= 1 && !cfg!(target_os = "macos") && !cheap();
+        let taa = taa_on();
         if taa && !has_taa {
             commands.entity(e).insert((TemporalAntiAliasing::default(), Msaa::Off));
         } else if !taa && has_taa {
-            // The motion-vector and depth prepasses stay (part of every material's pipeline); the jitter must go.
+            // (postfx.rs takes the motion-vector and depth prepasses away again.)
             commands.entity(e).remove::<(TemporalAntiAliasing, TemporalJitter, MipBias)>();
         }
         // Native AA: a light sharpen after the temporal blend (the upscaled modes sharpen after upscaling instead).

@@ -125,7 +125,7 @@ pub fn heal_ui_system(
     let hp: Vec<i32> = crate::persona::PARTS.iter().map(|&p| ph.parts[p].max(0.0).round() as i32).collect();
     let key = {
         let mut h: u64 = 1469598103934665603;
-        for v in hp.iter().map(|v| *v as u64).chain([hover.map_or(99, |h| h as u64), s as u64, crate::gamepad::pad_in_use() as u64]) {
+        for v in hp.iter().map(|v| *v as u64).chain([hover.map_or(99, |h| h as u64), s as u64, crate::gamepad::pad_in_use() as u64, crate::uicanvas::hd_epoch() as u64]) {
             h ^= v;
             h = h.wrapping_mul(1099511628211);
         }

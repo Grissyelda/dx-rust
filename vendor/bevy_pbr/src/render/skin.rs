@@ -180,7 +180,16 @@ pub fn prepare_skins(
 ) {
     let uniform = uniform.into_inner();
 
-    if uniform.current_staging_buffer.is_empty() {
+    // DX RUST: only as far as skins reach (the buffer keeps the size of the most there ever were), and nothing at all
+    // once there are none.
+    let used = uniform
+        .skin_uniform_info
+        .values()
+        .map(|i| i.offset() as usize + i.joints.len())
+        .max()
+        .unwrap_or(0)
+        .min(uniform.current_staging_buffer.len());
+    if used == 0 {
         return;
     }
 
@@ -227,7 +236,7 @@ pub fn prepare_skins(
         render_queue.write_buffer(
             &uniform.prev_buffer,
             0,
-            bytemuck::must_cast_slice(&uniform.current_staging_buffer[..]),
+            bytemuck::must_cast_slice(&uniform.current_staging_buffer[..used]),
         );
     }
 
@@ -236,7 +245,7 @@ pub fn prepare_skins(
     render_queue.write_buffer(
         &uniform.current_buffer,
         0,
-        bytemuck::must_cast_slice(&uniform.current_staging_buffer[..]),
+        bytemuck::must_cast_slice(&uniform.current_staging_buffer[..used]),
     );
 
     // We don't need to write `uniform.prev_buffer` because we already wrote it

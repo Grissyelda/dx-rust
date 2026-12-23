@@ -1,6 +1,7 @@
 #[cfg(feature = "raw_vulkan_init")]
 pub mod raw_vulkan_init;
 pub mod bind_group_cache;
+pub mod frame_times;
 mod render_context;
 mod render_device;
 mod wgpu_wrapper;
@@ -127,7 +128,7 @@ pub fn render_system(
                 });
 
                 if view_needs_present || window.needs_initial_present {
-                    window.present(&render_queue);
+                    frame_times::PRESENT.time(|| window.present(&render_queue));
                     window.needs_initial_present = false;
                 }
             }

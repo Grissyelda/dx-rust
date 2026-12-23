@@ -5730,7 +5730,7 @@ fn draw_windows(
     // changed - the window (win_key) or these.
     let frame_key = lean.then(|| {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (s, crate::settings::generation(), palette(), waiting).hash(&mut h);
+        (s, crate::settings::generation(), crate::uicanvas::hd_epoch(), palette(), waiting).hash(&mut h);
         (std::sync::Arc::as_ptr(&fonts.title), std::sync::Arc::as_ptr(&fonts.small), std::sync::Arc::as_ptr(&fonts.headers)).hash(&mut h);
         h
     });
@@ -8747,8 +8747,15 @@ mod tests {
         };
         let mut ui = Ui { c: Canvas::new(ww, wh, k), hud, assets, f: fonts, o: pos, hits: &mut hits, pressed: None, hover: None, focus: win.focus };
         let over = !win.hides_below;
+        let t = std::time::Instant::now();
         draw_win(&mut ui, win, fonts, &help, false, over);
+        let first = t.elapsed().as_secs_f32() * 1000.0;
         let Ui { c, .. } = ui;
+        let mut hits2 = vec![];
+        let mut again = Ui { c: Canvas::new(ww, wh, k), hud, assets, f: fonts, o: pos, hits: &mut hits2, pressed: None, hover: None, focus: win.focus };
+        let t = std::time::Instant::now();
+        draw_win(&mut again, win, fonts, &help, false, over);
+        println!("DRAW {path} first {first:.1} ms, again {:.1} ms", t.elapsed().as_secs_f32() * 1000.0);
         for y in 0..c.h * k {
             for x in 0..c.w * k {
                 let (dx, dy) = (x + pos.0 * k, y + pos.1 * k);

@@ -55,24 +55,19 @@ pub struct SsrSettings {
     pub a: Vec4,
 }
 
-#[derive(Default)]
-pub struct State {
-    prepasses: bool,
+/// The pass runs.
+pub fn on() -> bool {
+    level() > 0 && !crate::platform::classic_only()
 }
 
-/// Keeps the world camera's SsrSettings in step with the setting (and adds the prepasses once).
+/// Keeps the world camera's SsrSettings in step with the setting (postfx.rs adds the prepasses).
 pub fn ssr_system(
     mut commands: Commands,
     mut cams: Query<(Entity, Option<&mut SsrSettings>), (With<crate::FlyCam>, Without<crate::SkyCam>)>,
-    mut st: Local<State>,
 ) {
     let lv = level();
-    let on = lv > 0 && !crate::platform::classic_only();
+    let on = on();
     for (e, s) in &mut cams {
-        if on && !st.prepasses {
-            st.prepasses = true;
-            commands.entity(e).insert((bevy::core_pipeline::prepass::DepthPrepass, bevy::core_pipeline::prepass::NormalPrepass));
-        }
         if on {
             let want = SsrSettings {
                 a: Vec4::new(
@@ -278,9 +273,15 @@ mod render {
             occlusion_query_set: None,
             multiview_mask: None,
         };
+        let diagnostics = ctx.diagnostic_recorder();
+        use bevy::render::diagnostic::RecordDiagnostics;
+        let diagnostics = diagnostics.as_deref();
+        let span = diagnostics.time_span(ctx.command_encoder(), "reflections");
         let mut pass = ctx.command_encoder().begin_render_pass(&desc);
         pass.set_pipeline(pipeline);
         pass.set_bind_group(0, &bind, &[view_offset.offset, settings_index.index()]);
         pass.draw(0..3, 0..1);
+        drop(pass);
+        span.end(ctx.command_encoder());
     }
 }

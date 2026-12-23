@@ -894,7 +894,7 @@ pub fn classic_hud_system(
             Win::RadishWeapon => "hud::RadishWeapon",
         });
         // Windows that only change with what they show are redrawn only when that changes.
-        let key = window_key(w, &f, snap, hud, &inv, ww, wh, y, dt).map(|k| k ^ (crate::uicanvas::hd_on() as u64 * 0x9e37_79b9_7f4a_7c15));
+        let key = window_key(w, &f, snap, hud, &inv, ww, wh, y, dt).map(|k| k ^ ((crate::uicanvas::hd_on() as u64 + crate::uicanvas::hd_epoch() as u64 * 2).wrapping_mul(0x9e37_79b9_7f4a_7c15)));
         // A settings change (theme, translucency, borders) redraws everything.
         let key = key.map(|k| k ^ crate::settings::generation().wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let unchanged = key.is_some() && hud.keys.get(&w) == key.as_ref() && hud.last.contains_key(&w);
@@ -1708,7 +1708,7 @@ fn window_key(
 fn window_canvas(hud: &mut ClassicHud, assets: &mut RuntimeAssets, w: Win, f: &HudFrame, ww: i32, wh: i32) -> Canvas {
     let s = f.s;
     if w == Win::InfoLink && f.face_split {
-        let fk = hkey(&(ww, wh, s, crate::settings::generation()));
+        let fk = hkey(&(ww, wh, s, crate::settings::generation(), crate::uicanvas::hd_epoch()));
         if hud.infolink_frame.as_ref().map(|f| f.0) != Some(fk) {
             let mut frame = Canvas::new(ww, wh, s);
             crate::conui::draw_infolink_frame(hud, assets, &mut frame);

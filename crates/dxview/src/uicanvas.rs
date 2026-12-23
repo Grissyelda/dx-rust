@@ -266,11 +266,10 @@ impl Canvas {
         }
         let k = [col[0] as f32 / 255.0 / 255.0, col[1] as f32 / 255.0 / 255.0, col[2] as f32 / 255.0 / 255.0];
         let masked = style == Style::Masked;
-        if self.hd {
-            let big = tex.hd.get(tex, self.s);
+        let big = self.hd.then(|| tex.hd.get(self.s));
+        if let Some(src) = big.as_ref().and_then(|b| b.form(tex, masked)) {
             let s = self.s;
             let (bw, bh) = ((tw * s) as usize, (th * s) as usize);
-            let src = if masked { &big.cut } else { &big.flat };
             let k = [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0];
             let row = (self.w * s) as usize;
             for py in dy_lo * s..dy_hi * s {
@@ -339,11 +338,10 @@ impl Canvas {
         }
         let k = [col[0] as f32 / 255.0 / 255.0, col[1] as f32 / 255.0 / 255.0, col[2] as f32 / 255.0 / 255.0];
         let masked = style == Style::Masked;
-        if self.hd {
-            let big = tex.hd.get(tex, self.s);
+        let big = self.hd.then(|| tex.hd.get(self.s));
+        if let Some(src) = big.as_ref().and_then(|b| b.form(tex, masked)) {
             let s = self.s;
             let (bw, bh) = ((tw * s) as usize, (th * s) as usize);
-            let src = if masked { &big.cut } else { &big.flat };
             let k = [col[0] as f32 / 255.0, col[1] as f32 / 255.0, col[2] as f32 / 255.0];
             let row = (self.w * s) as usize;
             // Texels of the enlarged picture per canvas pixel.
@@ -454,7 +452,7 @@ impl Canvas {
         static LAYERS: std::sync::Mutex<Vec<Kept>> = std::sync::Mutex::new(Vec::new());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut h);
-        (self.w, self.h, self.s, self.hd).hash(&mut h);
+        (self.w, self.h, self.s, self.hd, hd_epoch()).hash(&mut h);
         let k = h.finish();
         if let Ok(g) = LAYERS.lock() {
             if let Some((_, px)) = g.iter().find(|(kk, px)| *kk == k && px.len() == self.px.len()) {
@@ -722,12 +720,81 @@ fn cover(p: &mut [f32; 4], rgb: [f32; 3], a: f32) {
 }
 
 /// A picture enlarged s times.
+/// (Each of its two forms is made when it's first drawn: nearly all art is only ever drawn one way.)
 pub struct HdTex {
     s: i32,
     /// Its colours whatever the mask says (0..1, alpha 1): additive, opaque and modulated drawing.
-    flat: Vec<[f32; 4]>,
+    flat: Form,
     /// Masked: premultiplied, with a smooth edge.
-    cut: Vec<[f32; 4]>,
+    cut: Form,
+}
+
+/// Counts the pictures that have become ready: whoever keeps a drawing (a keyed window, `cached`) draws it again when
+/// this moves on.
+static EPOCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn hd_epoch() -> u32 {
+    EPOCH.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Pictures up to this many pixels are enlarged on the spot (well under a millisecond).
+const SMALL: usize = 2048;
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// Enlarges on threads of its own: a screen's whole art takes a quarter of a second, which was a stutter each time a
+/// menu, an InfoLink or a computer opened for the first time.
+fn in_background(job: Job) {
+    static JOBS: std::sync::OnceLock<std::sync::mpsc::Sender<Job>> = std::sync::OnceLock::new();
+    static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let jobs = JOBS.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        let rx = Arc::new(std::sync::Mutex::new(rx));
+        for _ in 0..(crate::threads::hardware() / 3).clamp(1, 4) {
+            let rx = rx.clone();
+            let _ = std::thread::Builder::new().name("HD art".into()).spawn(move || loop {
+                let next = rx.lock().ok().and_then(|r| r.recv().ok());
+                let Some(job) = next else { return };
+                job();
+                // (Once the last one waiting is done, so a screen changes over in one go.)
+                if LEFT.fetch_sub(1, std::sync::atomic::Ordering::AcqRel) == 1 {
+                    EPOCH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+        }
+        tx
+    });
+    LEFT.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    let _ = jobs.send(job);
+}
+
+/// One form of an enlarged picture.
+#[derive(Default)]
+struct Form {
+    px: std::sync::OnceLock<Vec<[f32; 4]>>,
+    asked: std::sync::atomic::AtomicBool,
+}
+
+impl HdTex {
+    /// The enlarged picture, or None while it's being made (draw the plain one meanwhile).
+    fn form(self: &Arc<Self>, t: &UiTex, masked: bool) -> Option<&[[f32; 4]]> {
+        let masked = masked && t.px.iter().any(|p| p[3] < 128);
+        let form = if masked { &self.cut } else { &self.flat };
+        if let Some(px) = form.px.get() {
+            return Some(px);
+        }
+        if cfg!(test) || t.px.len() <= SMALL {
+            return Some(form.px.get_or_init(|| enlarge(&t.px, t.w, t.h, self.s, masked)));
+        }
+        if !form.asked.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            let (me, px, w, h) = (self.clone(), t.px.clone(), t.w, t.h);
+            in_background(Box::new(move || {
+                let form = if masked { &me.cut } else { &me.flat };
+                let _ = form.px.set(enlarge(&px, w, h, me.s, masked));
+            }));
+        }
+        None
+    }
 }
 
 #[derive(Default)]
@@ -746,12 +813,12 @@ impl std::fmt::Debug for HdCell {
 }
 
 impl HdCell {
-    fn get(&self, t: &UiTex, s: i32) -> Arc<HdTex> {
+    fn get(&self, s: i32) -> Arc<HdTex> {
         let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(h) = g.as_ref().filter(|h| h.s == s) {
             return h.clone();
         }
-        let h = Arc::new(enlarge(t, s));
+        let h = Arc::new(HdTex { s, flat: Default::default(), cut: Default::default() });
         *g = Some(h.clone());
         h
     }
@@ -799,88 +866,84 @@ fn scale2x(src: &[[f32; 4]], w: usize, h: usize) -> Vec<[f32; 4]> {
 
 /// A picture s times as big: sharp edges followed (Scale2x twice, then averaged down to size, so diagonals come out
 /// smooth), soft shading interpolated (bicubic); each pixel mixes the two by how hard the edges round it are.
-fn enlarge(t: &UiTex, s: i32) -> HdTex {
-    let (w, h, k) = (t.w as usize, t.h as usize, s as usize);
-    let flat: Vec<[f32; 4]> = t.px.iter().map(|p| [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0]).collect();
-    let has_mask = t.px.iter().any(|p| p[3] < 128);
-    let run = |src: &[[f32; 4]]| -> Vec<[f32; 4]> {
-        let four = scale2x(&scale2x(src, w, h), w * 2, h * 2);
-        let (fw, fh) = (w * 4, h * 4);
-        // How hard the edges are round each texel (largest step to a neighbour).
-        let mut hard = vec![0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                let c = src[y * w + x];
-                let mut m = 0f32;
-                for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
-                    let (nx, ny) = (x as i32 + dx, y as i32 + dy);
-                    if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
-                        continue;
-                    }
-                    let n = src[ny as usize * w + nx as usize];
-                    m = m.max((c[0] - n[0]).abs().max((c[1] - n[1]).abs()).max((c[2] - n[2]).abs()).max((c[3] - n[3]).abs()));
+fn enlarge(px: &[[u8; 4]], w: u32, h: u32, s: i32, masked: bool) -> Vec<[f32; 4]> {
+    let (w, h, k) = (w as usize, h as usize, s as usize);
+    let src: Vec<[f32; 4]> = px
+        .iter()
+        .map(|p| if masked && p[3] < 128 { [0.0; 4] } else { [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0, 1.0] })
+        .collect();
+    let src = &src[..];
+    let four = scale2x(&scale2x(src, w, h), w * 2, h * 2);
+    let (fw, fh) = (w * 4, h * 4);
+    // How hard the edges are round each texel (largest step to a neighbour).
+    let mut hard = vec![0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let c = src[y * w + x];
+            let mut m = 0f32;
+            for (dx, dy) in [(-1i32, 0i32), (1, 0), (0, -1), (0, 1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                    continue;
                 }
-                hard[y * w + x] = ((m - 0.10) / 0.20).clamp(0.0, 1.0);
+                let n = src[ny as usize * w + nx as usize];
+                m = m.max((c[0] - n[0]).abs().max((c[1] - n[1]).abs()).max((c[2] - n[2]).abs()).max((c[3] - n[3]).abs()));
             }
+            hard[y * w + x] = ((m - 0.10) / 0.20).clamp(0.0, 1.0);
         }
-        let mut out = vec![[0f32; 4]; w * k * h * k];
-        let r = 4.0 / k as f32;
-        for py in 0..h * k {
-            let (y0, y1) = (py as f32 * r, (py + 1) as f32 * r);
-            let sy = (py as f32 + 0.5) / k as f32 - 0.5;
-            let (iy, wy) = (sy.floor() as i32, cubic(sy - sy.floor()));
-            for px in 0..w * k {
-                let hd = hard[(py / k) * w + px / k];
-                let mut e = [0f32; 4];
-                if hd > 0.0 {
-                    // The 4x picture averaged over this pixel.
-                    let (x0, x1) = (px as f32 * r, (px + 1) as f32 * r);
-                    let mut area = 0.0;
-                    let mut fy = y0.floor();
-                    while fy < y1 {
-                        let hy = (fy + 1.0).min(y1) - fy.max(y0);
-                        let line = (fy as usize).min(fh - 1) * fw;
-                        let mut fx = x0.floor();
-                        while fx < x1 {
-                            let a = hy * ((fx + 1.0).min(x1) - fx.max(x0));
-                            let q = four[line + (fx as usize).min(fw - 1)];
-                            for i in 0..4 {
-                                e[i] += q[i] * a;
-                            }
-                            area += a;
-                            fx += 1.0;
+    }
+    let mut out = vec![[0f32; 4]; w * k * h * k];
+    let r = 4.0 / k as f32;
+    let line_of = |py: usize, row: &mut [[f32; 4]]| {
+        let (y0, y1) = (py as f32 * r, (py + 1) as f32 * r);
+        let sy = (py as f32 + 0.5) / k as f32 - 0.5;
+        let (iy, wy) = (sy.floor() as i32, cubic(sy - sy.floor()));
+        for px in 0..w * k {
+            let hd = hard[(py / k) * w + px / k];
+            let mut e = [0f32; 4];
+            if hd > 0.0 {
+                // The 4x picture averaged over this pixel.
+                let (x0, x1) = (px as f32 * r, (px + 1) as f32 * r);
+                let mut area = 0.0;
+                let mut fy = y0.floor();
+                while fy < y1 {
+                    let hy = (fy + 1.0).min(y1) - fy.max(y0);
+                    let line = (fy as usize).min(fh - 1) * fw;
+                    let mut fx = x0.floor();
+                    while fx < x1 {
+                        let a = hy * ((fx + 1.0).min(x1) - fx.max(x0));
+                        let q = four[line + (fx as usize).min(fw - 1)];
+                        for i in 0..4 {
+                            e[i] += q[i] * a;
                         }
-                        fy += 1.0;
+                        area += a;
+                        fx += 1.0;
                     }
-                    e = e.map(|v| v / area);
+                    fy += 1.0;
                 }
-                let mut b = [0f32; 4];
-                if hd < 1.0 {
-                    let sx = (px as f32 + 0.5) / k as f32 - 0.5;
-                    let (ix, wx) = (sx.floor() as i32, cubic(sx - sx.floor()));
-                    for (j, wj) in wy.iter().enumerate() {
-                        let line = (iy + j as i32 - 1).clamp(0, h as i32 - 1) as usize * w;
-                        for (i, wi) in wx.iter().enumerate() {
-                            let q = src[line + (ix + i as i32 - 1).clamp(0, w as i32 - 1) as usize];
-                            for c in 0..4 {
-                                b[c] += q[c] * wi * wj;
-                            }
-                        }
-                    }
-                }
-                out[py * w * k + px] = std::array::from_fn(|i| (e[i] * hd + b[i] * (1.0 - hd)).clamp(0.0, 1.0));
+                e = e.map(|v| v / area);
             }
+            let mut b = [0f32; 4];
+            if hd < 1.0 {
+                let sx = (px as f32 + 0.5) / k as f32 - 0.5;
+                let (ix, wx) = (sx.floor() as i32, cubic(sx - sx.floor()));
+                for (j, wj) in wy.iter().enumerate() {
+                    let line = (iy + j as i32 - 1).clamp(0, h as i32 - 1) as usize * w;
+                    for (i, wi) in wx.iter().enumerate() {
+                        let q = src[line + (ix + i as i32 - 1).clamp(0, w as i32 - 1) as usize];
+                        for c in 0..4 {
+                            b[c] += q[c] * wi * wj;
+                        }
+                    }
+                }
+            }
+            row[px] = std::array::from_fn(|i| (e[i] * hd + b[i] * (1.0 - hd)).clamp(0.0, 1.0));
         }
-        out
     };
-    let big = run(&flat);
-    let cut = if has_mask {
-        let src: Vec<[f32; 4]> = t.px.iter().zip(&flat).map(|(p, f)| if p[3] < 128 { [0.0; 4] } else { *f }).collect();
-        run(&src)
-    } else {
-        big.clone()
-    };
-    HdTex { s, flat: big, cut }
+    for (py, row) in out.chunks_mut((w * k).max(1)).enumerate() {
+        line_of(py, row);
+    }
+    out
 }
 
 /// One letter's coverage at a canvas scale, and its shadow's (the _DS fonts have one drawn in).
@@ -994,29 +1057,32 @@ fn letter(font: &UiFont, ch: char, scale: i32) -> Option<Letter> {
     let (w, h) = ((own.w as f32 * s).ceil() as usize + PAD as usize * 2, (own.h as f32 * s).ceil() as usize + PAD as usize * 2);
     const SUB: usize = 3;
     let sharp = (1.0 / step).clamp(1.0, 8.0);
-    let draw = |bias: f32| -> Vec<f32> {
-        let mut out = vec![0f32; w * h];
-        for py in 0..h {
-            for px in 0..w {
-                let mut v = 0.0;
-                for j in 0..SUB {
-                    for i in 0..SUB {
-                        let x = (px as f32 + (i as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
-                        let y = (py as f32 + (j as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
-                        let q = src.at(sb.0 + (x - ob.0) * kx, sb.1 + (y - ob.1) * ky);
-                        v += ((q - 0.5 + bias) * sharp + 0.5).clamp(0.0, 1.0);
-                    }
+    // Where the strokes are, SUB x SUB points a pixel: looked up once (the slow part), however often it's weighed.
+    let mut at = Vec::with_capacity(w * h * SUB * SUB);
+    for py in 0..h {
+        for px in 0..w {
+            for j in 0..SUB {
+                for i in 0..SUB {
+                    let x = (px as f32 + (i as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
+                    let y = (py as f32 + (j as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
+                    at.push(src.at(sb.0 + (x - ob.0) * kx, sb.1 + (y - ob.1) * ky) - 0.5);
                 }
-                out[py * w + px] = v / (SUB * SUB) as f32;
             }
         }
-        out
+    }
+    let draw = |bias: f32| -> Vec<f32> {
+        at.chunks_exact(SUB * SUB)
+            .map(|q| q.iter().map(|q| ((q + bias) * sharp + 0.5).clamp(0.0, 1.0)).sum::<f32>() / (SUB * SUB) as f32)
+            .collect()
     };
     let mut got = draw(0.0);
     if from.is_some() {
         // The same weight as the small letter, within reason.
         let want = own.area() * (s * s);
-        let (mut lo, mut hi) = (-0.28f32, 0.28f32);
+        // (Never so far that an empty pixel counts as ink: drawn small, the soft edge reaches that far, and the whole
+        // cell of a thickened letter then cast its shadow, a dark box round it.)
+        let most = (0.5 - 0.5 / sharp).min(0.28);
+        let (mut lo, mut hi) = (-most, most);
         for _ in 0..5 {
             let mid = (lo + hi) / 2.0;
             got = draw(mid);

@@ -198,7 +198,72 @@ impl Drop for Scope {
             e.2 = e.2.max(ms);
             e.3 += allocs;
         }
+        if let Ok(mut p) = PACE.lock() {
+            p.push((self.0, ms));
+        }
     }
+}
+
+/// With DXVIEW_PROF: this frame's scopes, whatever their length.
+static PACE: Mutex<Vec<(&'static str, f64)>> = Mutex::new(Vec::new());
+
+/// The frame's waits (vendor/bevy_render frame_times.rs), as if they were scopes: the graphics card behind (no
+/// picture to draw into yet), handing pictures over, the render thread's own work, the main thread waiting for it.
+fn frame_clocks() -> [(&'static str, f64); 4] {
+    use bevy::render::renderer::frame_times::{ACQUIRE, MAIN_WAIT, PRESENT, RENDER};
+    let (a, p, r) = (ACQUIRE.take(), PRESENT.take(), RENDER.take());
+    [("[wait for GPU]", a), ("[present]", p), ("[render thread work]", (r - a - p).max(0.0)), ("[wait for render thread]", MAIN_WAIT.take())]
+}
+
+/// How even the frames are, and what sets the slowest tenth apart from the usual ones: per scope, its mean in those
+/// frames less its median over all.
+fn pace_report(frames: &mut Vec<(f64, Vec<(&'static str, f64)>)>) -> String {
+    let n = frames.len();
+    if n < 40 {
+        frames.clear();
+        return String::new();
+    }
+    let swing = frames.windows(2).map(|w| (w[1].0 - w[0].0).abs()).sum::<f64>() / (n - 1) as f64;
+    let mut t: Vec<f64> = frames.iter().map(|f| f.0).collect();
+    t.sort_by(f64::total_cmp);
+    let at = |q: usize| t[(n * q / 100).min(n - 1)];
+    let mut out = format!(
+        "PROF pace: p5 {:.2}, p50 {:.2}, p90 {:.2}, p95 {:.2}, p99 {:.2} ms; from one frame to the next {swing:.2} ms\n",
+        at(5), at(50), at(90), at(95), at(99)
+    );
+    let slow = at(90);
+    let mut per: HashMap<&'static str, (Vec<f64>, f64)> = HashMap::new();
+    let mut slow_n = 0;
+    for (ms, scopes) in frames.iter() {
+        let is_slow = *ms >= slow;
+        slow_n += is_slow as usize;
+        let mut sum: HashMap<&'static str, f64> = HashMap::new();
+        for (k, v) in scopes {
+            *sum.entry(k).or_default() += v;
+        }
+        for (k, v) in sum {
+            let e = per.entry(k).or_default();
+            e.0.push(v);
+            if is_slow {
+                e.1 += v;
+            }
+        }
+    }
+    let mut v: Vec<(&'static str, f64, f64)> = per
+        .into_iter()
+        .map(|(k, (mut all, slow_sum))| {
+            // (A scope that didn't run in a frame took no time in it.)
+            all.resize(n, 0.0);
+            all.sort_by(f64::total_cmp);
+            (k, all[n / 2], slow_sum / slow_n.max(1) as f64)
+        })
+        .collect();
+    v.sort_by(|a, b| (b.2 - b.1).total_cmp(&(a.2 - a.1)));
+    for (k, median, slow) in v.iter().take(14).filter(|x| x.2 - x.1 > 0.05) {
+        out.push_str(&format!("PROF   slow frames: {k:<36} {median:6.2} -> {slow:6.2} ms\n"));
+    }
+    frames.clear();
+    out
 }
 
 /// Time the rest of the enclosing scope under `name` (no cost when profiling is off).
@@ -221,6 +286,8 @@ pub struct ProfState {
     /// Running average frame time (ms) and the last stutter line written.
     avg: f64,
     stutter_at: Option<Instant>,
+    /// With DXVIEW_PROF: each frame's time and scopes since the last report.
+    pace: Vec<(f64, Vec<(&'static str, f64)>)>,
 }
 
 pub fn prof_report_system(
@@ -228,6 +295,7 @@ pub fn prof_report_system(
     diags: Option<bevy::prelude::Res<bevy::diagnostic::DiagnosticsStore>>,
 ) {
     let now = Instant::now();
+    let clocks = frame_clocks();
     // The hitch log: frames over 250 ms after the first 10 s (loading has its own lines).
     if HITCH.load(Ordering::Relaxed) {
         if st.started.is_none() {
@@ -240,6 +308,7 @@ pub fn prof_report_system(
         if let Some(l) = st.hitch_last {
             let ms = (now - l).as_secs_f64() * 1000.0;
             let mut f = FRAME.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
+            f.extend(clocks.iter().filter(|c| c.1 > 2.0));
             // Stutters: frames well over the running average (2.5x and at least 40 ms) in play, one line per
             // half second at most - what made the frame long, so moving about can be traced.
             let settled = (now - start).as_secs_f64() > 10.0;
@@ -278,6 +347,9 @@ pub fn prof_report_system(
         let ms = (now - l).as_secs_f64() * 1000.0;
         st.frames.push(ms);
         st.since += ms;
+        let mut scopes = PACE.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default();
+        scopes.extend(clocks);
+        st.pace.push((ms, scopes));
     }
     st.last = Some(now);
     if st.since < 5000.0 {
@@ -295,6 +367,7 @@ pub fn prof_report_system(
         "PROF frames {n}: avg {avg:.2} ms ({:.0} fps), p99 {p99:.2}, worst {worst:.2}, >25ms {spikes}\n",
         1000.0 / avg.max(0.001)
     );
+    out.push_str(&pace_report(&mut st.pace));
     let (reused, made, held) = bevy::render::renderer::bind_group_cache::take_stats();
     out.push_str(&format!(
         "PROF bindgroups: {:.1} reused, {:.1} created a frame, {held} held\n",
@@ -354,11 +427,19 @@ pub fn prof_report_system(
         let mut v: Vec<(String, f64)> = d
             .iter()
             .filter(|x| x.path().as_str().starts_with("render/"))
-            .filter_map(|x| Some((x.path().as_str().to_string(), x.average()?)))
+            .filter_map(|x| {
+                // One path stands for a pass in every view that has it (the world, the weapon, a reflection), each a
+                // measurement of its own: added up a frame, not averaged over them.
+                let sum: f64 = x.measurements().map(|m| m.value).sum();
+                let times: std::collections::HashSet<_> = x.measurements().map(|m| m.time).collect();
+                Some((x.path().as_str().to_string(), sum / times.len().max(1) as f64))
+            })
             .filter(|(p, _)| p.ends_with("elapsed_gpu") || p.ends_with("elapsed_cpu"))
             .collect();
         v.sort_by(|a, b| b.1.total_cmp(&a.1));
-        for (p, ms) in v.iter().take(24) {
+        let gpu: f64 = v.iter().filter(|(p, _)| p.ends_with("elapsed_gpu") && !p.contains("auxiliary_views/")).map(|x| x.1).sum();
+        out.push_str(&format!("PROF gpu total: about {gpu:.2} ms a frame in timed passes\n"));
+        for (p, ms) in v.iter().take(30) {
             out.push_str(&format!("PROF   gpu {p:<60} {ms:7.3} ms\n"));
         }
     }
@@ -520,6 +601,9 @@ fn add(name: &'static str, ms: f64) {
         e.0 += ms;
         e.1 += 1;
         e.2 = e.2.max(ms);
+    }
+    if let Ok(mut p) = PACE.lock() {
+        p.push((name, ms));
     }
 }
 

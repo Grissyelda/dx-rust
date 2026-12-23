@@ -599,6 +599,15 @@ fn sprite_px(cell: u32, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// The sprites, 4 x 4 cells, with mips (small sparks and far smoke don't shimmer).
+/// The sheet, painted once (it took 80 ms of every map's first frame): `warm` does it on a thread at start.
+static ATLAS: std::sync::LazyLock<Image> = std::sync::LazyLock::new(atlas);
+
+pub fn warm() {
+    std::thread::spawn(|| {
+        std::sync::LazyLock::force(&ATLAS);
+    });
+}
+
 fn atlas() -> Image {
     let n = CELL * 4;
     let mut px = vec![0u8; (n * n * 4) as usize];
@@ -690,7 +699,7 @@ pub fn fx_system(
         st.seed = seed ^ 0xF00D_1234_5678;
     }
     if st.glow_mesh.is_none() {
-        let img = images.add(atlas());
+        let img = images.add(ATLAS.clone());
         let gm = meshes.add(quads(MAX_GLOW));
         let sm = meshes.add(quads(MAX_SOFT));
         let mat = |materials: &mut Assets<FxMaterial>, alpha: AlphaMode| {

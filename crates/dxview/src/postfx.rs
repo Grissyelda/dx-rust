@@ -11,6 +11,7 @@
 use bevy::anti_alias::smaa::Smaa;
 use bevy::camera::MsaaWriteback;
 use bevy::light::VolumetricFog;
+use bevy::core_pipeline::prepass::{DepthPrepass, MotionVectorPrepass, NormalPrepass};
 use bevy::pbr::ScreenSpaceAmbientOcclusion;
 use bevy::prelude::*;
 use bevy::render::view::Msaa;
@@ -29,7 +30,10 @@ const POINT_SIZE: f32 = 0.12;
 #[allow(clippy::type_complexity)]
 pub fn postfx_system(
     mut commands: Commands,
-    world: Query<(Entity, Has<ScreenSpaceAmbientOcclusion>), (With<crate::FlyCam>, Without<crate::SkyCam>)>,
+    world: Query<
+        (Entity, Has<ScreenSpaceAmbientOcclusion>, Has<DepthPrepass>, Has<NormalPrepass>, Has<MotionVectorPrepass>),
+        (With<crate::FlyCam>, Without<crate::SkyCam>),
+    >,
     mut cams: Query<
         (Entity, &Msaa, Has<Smaa>, Has<crate::weapons::ViewModelCam>, &mut Camera, Has<VolumetricFog>),
         Or<(
@@ -50,11 +54,6 @@ pub fn postfx_system(
     ),
     mut ao_gen: Local<Option<(bool, u32, bool, bool, bool, bool)>>,
 ) {
-    // The cameras' make-up never changes in play: the SSAO pass, the depth / normal prepasses, MSAA off with SMAA.
-    // Each of those is part of every material's pipeline, so adding or removing one recompiled them all (a long
-    // stall on the Classic / Modern switch) and, removed in the wrong order, crashed Bevy's SSAO (a camera with
-    // SSAO but no depth prepass for a frame). The Ambient Occlusion setting is now just how strongly the world's
-    // shader uses it.
     let ao = ao_on();
     // The BSP shader's shadow strength goes with it: 0 (Lean Rendering with no shadow lights) skips its walk over
     // the lights in each fragment's cluster.
@@ -94,25 +93,44 @@ pub fn postfx_system(
             }
         }
     }
-    // The SSAO pass costs GPU time, so it's only there when Ambient Occlusion is on in either look (now, or in
-    // the Modern mix Classic / Modern remembers); once attached it stays for the session.
-    static ATTACHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let wanted = ao || setting!("Modern.AmbientOcclusion") > 0.5;
-    if wanted {
-        ATTACHED.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    let ssao = ATTACHED.load(std::sync::atomic::Ordering::Relaxed) && !env_on!("DXVIEW_AO_NOSSAO");
-    for (e, has) in &world {
-        if ssao && !has {
+    // The world camera's extra passes follow the look in use: ambient occlusion, and the depth / normals drawn ahead
+    // of the picture for it, for Reflections, for Modern Water and for Lean Rendering. All from here and in one go, so
+    // that no frame has one without what it needs. (They used to stay once Modern had been seen: Classic after a
+    // Classic / Modern switch went on paying for them.) A change recompiles the materials' pipelines the first time;
+    // the switch's wipe waits for that.
+    let ssao = ao && !env_on!("DXVIEW_AO_NOSSAO");
+    let taa = crate::upscale::taa_on();
+    let normal = ssao || crate::ssr::on();
+    // Not on phones for Lean Rendering alone: tile GPUs (Mali, Adreno) already skip hidden pixels themselves, and the
+    // prepass was a second draw of the whole level (the second-largest pass of a phone frame).
+    let depth = normal || taa || crate::water::modern() || (crate::perf::lean_rendering() && !crate::platform::phone());
+    for (e, has_ssao, has_depth, has_normal, has_motion) in &world {
+        let mut cam = commands.entity(e);
+        if depth && !has_depth {
+            cam.insert(DepthPrepass);
+        }
+        if normal && !has_normal {
+            cam.insert(NormalPrepass);
+        }
+        if ssao && !has_ssao {
             // Low: one slice of two samples, denoised. Medium was the single most expensive GPU pass of a Modern frame
             // (more than drawing the level), for a difference hard to see under Unreal's baked light.
-            commands.entity(e).insert(ScreenSpaceAmbientOcclusion {
+            cam.insert(ScreenSpaceAmbientOcclusion {
                 quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::Low,
                 constant_object_thickness: 0.3,
                 ..default()
             });
-        } else if !ssao && has {
-            commands.entity(e).remove::<ScreenSpaceAmbientOcclusion>();
+        } else if !ssao && has_ssao {
+            cam.remove::<ScreenSpaceAmbientOcclusion>();
+        }
+        if !taa && has_motion {
+            cam.remove::<MotionVectorPrepass>();
+        }
+        if !normal && has_normal {
+            cam.remove::<NormalPrepass>();
+        }
+        if !depth && has_depth {
+            cam.remove::<DepthPrepass>();
         }
     }
     // Anti-Aliasing off (perf.rs) leaves the edges alone; SSAO's SMAA still comes with Ambient Occlusion, and

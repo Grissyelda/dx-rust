@@ -857,31 +857,14 @@ pub fn backing_material() -> StandardMaterial {
 /// The open sea shows only with Modern Water or Open Sea (and the edge walls go).
 #[allow(clippy::type_complexity)]
 pub fn ocean_system(
-    mut commands: Commands,
     mut q: Query<&mut Visibility, (With<OceanRing>, Without<EdgeWall>, Without<WaterBacking>, Without<WaterGrid>)>,
     mut walls: Query<&mut Visibility, (With<EdgeWall>, Without<OceanRing>, Without<WaterBacking>, Without<WaterGrid>)>,
     mut backs: Query<(&WaterBacking, &mut Visibility), (Without<OceanRing>, Without<EdgeWall>, Without<WaterGrid>)>,
     mut grids: Query<&mut Visibility, (With<WaterGrid>, Without<OceanRing>, Without<EdgeWall>, Without<WaterBacking>)>,
-    cam: Query<(Entity, &Transform, Has<bevy::core_pipeline::prepass::DepthPrepass>), (With<crate::FlyCam>, Without<crate::SkyCam>)>,
+    cam: Query<&Transform, (With<crate::FlyCam>, Without<crate::SkyCam>)>,
 ) {
-    let eye_y = cam.iter().next().map_or(f32::MAX, |t| t.1.translation.y);
-    // Modern Water sees how deep the water is from the scene's depth (a depth prepass on the world camera): shallow
-    // water shows what's under it, deep water turns to its own colour.
-    // Attached once Modern Water is on now or in the Modern mix Classic / Modern remembers, then kept for the session
-    // (see postfx.rs: taking it off while SSAO was on crashed Bevy, and adding it recompiles every material - the
-    // switch's wipe waits for that). Lean Rendering wants it too, for what it saves: with the depth laid down first,
-    // the opaque pass shades only what ends up in front.
-    static WANTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    // Not on phones for Lean Rendering alone: tile GPUs (Mali, Adreno) already skip hidden pixels themselves, and the
-    // prepass was a second draw of the whole level (the second-largest pass of a phone frame).
-    if modern() || setting!("Modern.ModernWater") > 0.5 || (crate::perf::lean_rendering() && !crate::platform::phone()) {
-        WANTED.store(true, std::sync::atomic::Ordering::Relaxed);
-    }
-    for (e, _, has) in &cam {
-        if !has && WANTED.load(std::sync::atomic::Ordering::Relaxed) {
-            commands.entity(e).insert(bevy::core_pipeline::prepass::DepthPrepass);
-        }
-    }
+    let eye_y = cam.iter().next().map_or(f32::MAX, |t| t.translation.y);
+    // (Modern Water sees how deep the water is from the scene's depth: postfx.rs gives the camera its depth prepass.)
     // The dark backings catch cracks left where the moving surface's pieces part (DXVIEW_WATER_BACKING=0 hides them).
     let backing = env_val!("DXVIEW_WATER_BACKING") != Some("0");
     for (b, mut v) in &mut backs {

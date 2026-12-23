@@ -14,3 +14,6 @@ Used through `[patch.crates-io]` in the workspace Cargo.toml.
 
 - `material.rs`: the per-material change checks are plain loops instead of jobs for the worker pool.
 - `prepass/mod.rs`: last frame's transforms are only kept while a camera has a motion vector prepass.
+- `render/skin.rs`: joint matrices are uploaded only as far as skins reach, and not at all without any.
+- `ssao/mod.rs`: a camera that loses its SSAO loses its render-world resources with it, so ambient occlusion can be
+  switched off (and the depth prepass taken away) in play.

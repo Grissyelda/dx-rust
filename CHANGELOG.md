@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Steadier frame rate**: Classic after a Classic / Modern switch costs what Classic costs again (it went on doing part
+  of Modern's work: ambient occlusion, the depth and normal passes, the bones of people no longer there). Opening a
+  menu, a terminal or an InfoLink with HD Interface on no longer stops the game while its art is prepared, and the
+  first frame of a map lost an 80 ms job.
+- **FPS readouts agree**: the FPS Counter and the Debug Mode readout show the same half-second average, plus *low*: the
+  rate of the longest frame in it.
+- **HD Interface**: no more black boxes behind small letters.
 - **Much less work for the processor**: in Classic the frame rate is limited by the processor, not the graphics card,
   and most of that was the engine's own bookkeeping. A frame of Liberty Island now takes about a third of the
   processor time it did (measured with the graphics work left out). Parts of the engine the game never used are no longer

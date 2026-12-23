@@ -19,3 +19,5 @@ Used through `[patch.crates-io]` in the workspace Cargo.toml.
   them out of one staging buffer before the next submission.
 - `renderer/mod.rs`, `gpu_readback.rs`, `view/window/screenshot.rs`: no empty submission when there is no screenshot or
   readback to make.
+- `renderer/frame_times.rs` (new), `renderer/mod.rs`, `view/window/mod.rs`, `pipelined_rendering.rs`: clocks for the waits
+  of a frame (swapchain image, present, the main thread waiting for the render thread), for the profiler and hitch.log.

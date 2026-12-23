@@ -7,7 +7,7 @@ use bevy_core_pipeline::{
 };
 use bevy_ecs::{
     prelude::{Component, Entity},
-    query::{Has, With},
+    query::{Has, With, Without},
     reflect::ReflectComponent,
     resource::Resource,
     schedule::IntoScheduleConfigs,
@@ -501,7 +501,23 @@ fn extract_ssao_settings(
             (With<Camera3d>, With<DepthPrepass>, With<NormalPrepass>),
         >,
     >,
+    // DX RUST: a camera that lost its SSAO keeps nothing of it here (its pass would go on with last frame's
+    // textures, and without a depth prepass bind groups can't be made for it).
+    without: Extract<Query<RenderEntity, (With<Camera3d>, Without<ScreenSpaceAmbientOcclusion>)>>,
+    left: Query<(), With<ScreenSpaceAmbientOcclusionResources>>,
 ) {
+    for entity in &without {
+        if left.contains(entity)
+            && let Ok(mut entity_commands) = commands.get_entity(entity)
+        {
+            entity_commands.remove::<(
+                ScreenSpaceAmbientOcclusion,
+                ScreenSpaceAmbientOcclusionResources,
+                SsaoPipelineId,
+                SsaoBindGroups,
+            )>();
+        }
+    }
     for (entity, camera, ssao_settings, msaa) in &cameras {
         if *msaa != Msaa::Off {
             error!(

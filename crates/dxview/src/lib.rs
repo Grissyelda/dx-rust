@@ -776,6 +776,7 @@ fn setup_relief_dirs(root: &String) {
 /// Start-up data from the game folder and the mods: conversations warmed, fix tables, override layers, perks.
 fn init_game_data(root: &String) {
     consys::warm_db(PathBuf::from(root).join("System"));
+    fx::warm();
     dx_level::skincolor::OPT_FIXES.store(crate::optfixes::fixes(), std::sync::atomic::Ordering::Relaxed);
     hdtp::apply_dds_filter();
     travel::init_lddp();
@@ -4221,9 +4222,10 @@ fn overlay_update(
         )
     };
     crate::classic_hud::set_debug_text(Some(format!(
-        "{}\n{:.0} fps\npos {:.1} {:.1} {:.1} m\n{} tris, {} textures ({} missing)\n{}\nClick = capture mouse | Esc release | Right-click use | Q/E lean | C crouch | PgUp debug unlock{} | Ins spawn | Home keys | PgDn hide",
+        "{}\n{:.0} fps, low {:.0}\npos {:.1} {:.1} {:.1} m\n{} tris, {} textures ({} missing)\n{}\nClick = capture mouse | Esc release | Right-click use | Q/E lean | C crouch | PgUp debug unlock{} | Ins spawn | Home keys | PgDn hide",
         level.0.name,
-        1.0 / time.delta_secs().max(1e-4),
+        fps::rates().0,
+        fps::rates().1,
         p.x, p.y, p.z,
         s.triangles, s.textures, s.missing_textures,
         mode,
