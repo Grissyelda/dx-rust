@@ -63,7 +63,8 @@ pub fn hud_fade_system(
 
 /// Once, the first time a level is played with the Combat HUD on: a short note on what it does (setting HudFadeShown).
 pub fn first_time_system(mut waited: bevy::prelude::Local<f32>, time: bevy::prelude::Res<bevy::prelude::Time<bevy::prelude::Real>>) {
-    if !on() || setting!("HudFadeShown") > 0.5 {
+    // (Not while measuring: the box pauses the game, and the numbers would be those of a paused one.)
+    if !on() || setting!("HudFadeShown") > 0.5 || crate::prof::on() {
         return;
     }
     if crate::menus::intro_map() || crate::loader::busy() || crate::loader::settling() || crate::cinematic::active() || crate::consys::third_person() || crate::menus::open() {

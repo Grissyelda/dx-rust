@@ -1,9 +1,10 @@
 use core::mem::{self, size_of};
 
-use bevy_asset::{prelude::AssetChanged, Assets};
+use bevy_asset::{prelude::AssetChanged, AssetId, Assets};
 use bevy_camera::visibility::ViewVisibility;
 use bevy_ecs::prelude::*;
 use bevy_math::Mat4;
+use bevy_platform::collections::HashMap;
 use bevy_mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy_render::render_resource::{Buffer, BufferDescriptor};
 use bevy_render::settings::WgpuLimits;
@@ -88,6 +89,10 @@ pub struct SkinUniforms {
     allocator: Allocator,
     /// Allocation information that we keep about each skin.
     skin_uniform_info: MainEntityHashMap<SkinUniformInfo>,
+    /// DX RUST: skins with the same joints and bind poses (the parts of one body) share one block of matrices.
+    shared: HashMap<SkinKey, SharedSkin>,
+    /// Counts extractions, so that a shared block is written once in each.
+    frame: u32,
     /// The total number of joints in the scene.
     ///
     /// We use this as part of our heuristic to decide whether to use
@@ -124,6 +129,8 @@ pub fn skin_uniforms_from_world(device: Res<RenderDevice>, mut commands: Command
         prev_buffer,
         allocator: Allocator::new(MAX_TOTAL_JOINTS),
         skin_uniform_info: MainEntityHashMap::default(),
+        shared: HashMap::default(),
+        frame: 0,
         total_joints: 0,
     };
 
@@ -155,8 +162,25 @@ impl SkinUniforms {
 struct SkinUniformInfo {
     /// The allocation of the joints within the [`SkinUniforms::current_buffer`].
     allocation: Allocation,
-    /// The entities that comprise the joints.
-    joints: Vec<MainEntity>,
+    /// How many joints it has.
+    joints: usize,
+    /// Which shared block that is.
+    key: SkinKey,
+}
+
+/// What makes two skins the same: bind poses, first and last joint, number of joints. (Joints belong to one body,
+/// so its ends tell.)
+type SkinKey = (AssetId<SkinnedMeshInverseBindposes>, Option<Entity>, Option<Entity>, usize);
+
+fn skin_key(skin: &SkinnedMesh) -> SkinKey {
+    (skin.inverse_bindposes.id(), skin.joints.first().copied(), skin.joints.last().copied(), skin.joints.len())
+}
+
+struct SharedSkin {
+    allocation: Allocation,
+    users: u32,
+    /// The extraction (`SkinUniforms::frame`) that wrote its joints last.
+    written: u32,
 }
 
 impl SkinUniformInfo {
@@ -185,7 +209,7 @@ pub fn prepare_skins(
     let used = uniform
         .skin_uniform_info
         .values()
-        .map(|i| i.offset() as usize + i.joints.len())
+        .map(|i| i.offset() as usize + i.joints)
         .max()
         .unwrap_or(0)
         .min(uniform.current_staging_buffer.len());
@@ -297,6 +321,7 @@ pub fn extract_skins(
     mut removed_skinned_meshes_query: Extract<RemovedComponents<SkinnedMesh>>,
 ) {
     let skin_uniforms = skin_uniforms.into_inner();
+    skin_uniforms.frame = skin_uniforms.frame.wrapping_add(1);
 
     // Find skins that have become visible or invisible on this frame. Allocate,
     // reallocate, or free space for them as necessary.
@@ -404,6 +429,14 @@ fn extract_joints_for_skin(
         return;
     };
 
+    // Another part of the same body has written them already.
+    if let Some(shared) = skin_uniforms.shared.get_mut(&skin_uniform_info.key) {
+        if shared.written == skin_uniforms.frame {
+            return;
+        }
+        shared.written = skin_uniforms.frame;
+    }
+
     // Calculate and write in the new joint matrices, if they changed this frame.
     for (joint_index, (&joint, skinned_mesh_inverse_bindpose)) in skin
         .joints
@@ -430,13 +463,24 @@ fn add_skin(
     skinned_mesh_inverse_bindposes: &Assets<SkinnedMeshInverseBindposes>,
     joints: &Query<&GlobalTransform>,
 ) {
-    // Allocate space for the joints.
-    let Some(allocation) = skin_uniforms.allocator.allocate(
-        skinned_mesh
-            .joints
-            .len()
-            .div_ceil(JOINTS_PER_ALLOCATION_UNIT as usize) as u32,
-    ) else {
+    // Allocate space for the joints, unless another part of the same body has done so.
+    let key = skin_key(skinned_mesh);
+    let frame = skin_uniforms.frame;
+    let shared = skin_uniforms.shared.get_mut(&key).map(|shared| {
+        shared.users += 1;
+        shared.written = frame;
+        shared.allocation
+    });
+    let Some(allocation) = shared.or_else(|| {
+        let allocation = skin_uniforms.allocator.allocate(
+            skinned_mesh
+                .joints
+                .len()
+                .div_ceil(JOINTS_PER_ALLOCATION_UNIT as usize) as u32,
+        )?;
+        skin_uniforms.shared.insert(key, SharedSkin { allocation, users: 1, written: frame });
+        Some(allocation)
+    }) else {
         error!(
             "Out of space for skin: {:?}. Tried to allocate space for {:?} joints.",
             skinned_mesh_entity,
@@ -448,11 +492,8 @@ fn add_skin(
     // Store that allocation.
     let skin_uniform_info = SkinUniformInfo {
         allocation,
-        joints: skinned_mesh
-            .joints
-            .iter()
-            .map(|entity| MainEntity::from(*entity))
-            .collect(),
+        joints: skinned_mesh.joints.len(),
+        key,
     };
 
     let skinned_mesh_inverse_bindposes =
@@ -497,13 +538,19 @@ fn remove_skin(skin_uniforms: &mut SkinUniforms, skinned_mesh_entity: MainEntity
         return;
     };
 
-    // Free the allocation.
-    skin_uniforms
-        .allocator
-        .free(old_skin_uniform_info.allocation);
+    // Free the allocation with its last user.
+    if let Some(shared) = skin_uniforms.shared.get_mut(&old_skin_uniform_info.key) {
+        shared.users -= 1;
+        if shared.users == 0 {
+            skin_uniforms.shared.remove(&old_skin_uniform_info.key);
+            skin_uniforms
+                .allocator
+                .free(old_skin_uniform_info.allocation);
+        }
+    }
 
     // Update the total number of joints.
-    skin_uniforms.total_joints -= old_skin_uniform_info.joints.len();
+    skin_uniforms.total_joints -= old_skin_uniform_info.joints;
 }
 
 // NOTE: The skinned joints uniform buffer has to be bound at a dynamic offset per

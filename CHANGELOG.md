@@ -10,6 +10,9 @@
   rate of the longest frame in it.
 - **Lighter on the graphics card**: Real-Time Shadows and Light Shafts no longer look up lamps' shadows for every pixel
   on screen, only where a lamp reaches, and Night Clouds take fewer samples. The picture is the same.
+- **Lighter on the processor**: the parts of a person share one set of bones instead of sending a copy each, big buffer
+  uploads no longer force a submission of their own, and nobody is posed again while a menu or message box pauses the
+  game (Modern did 60,000 vertices of that every frame).
 - **Anti-Aliasing** is now Off / SMAA / 4x MSAA (*Enhancements > Performance*). SMAA is the default: at 1080p, 4x MSAA
   took more of a mid-range card's time than the rest of a Classic frame.
 - **HD Interface**: no more black boxes behind small letters, and the small *r* is as sturdy as its neighbours.

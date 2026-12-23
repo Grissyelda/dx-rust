@@ -364,8 +364,13 @@ pub fn prof_report_system(
     let worst = f.last().copied().unwrap_or(0.0);
     let spikes = f.iter().filter(|&&x| x > 25.0).count();
     let mut out = format!(
-        "PROF frames {n}: avg {avg:.2} ms ({:.0} fps), p99 {p99:.2}, worst {worst:.2}, >25ms {spikes}\n",
-        1000.0 / avg.max(0.001)
+        "PROF frames {n}: avg {avg:.2} ms ({:.0} fps), p99 {p99:.2}, worst {worst:.2}, >25ms {spikes}{}\n",
+        1000.0 / avg.max(0.001),
+        // (A menu or a message box: such a report says nothing about play.)
+        match PAUSED.swap(0, Ordering::Relaxed) {
+            0 => String::new(),
+            p => format!(", PAUSED {p}"),
+        }
     );
     out.push_str(&pace_report(&mut st.pace));
     let (reused, made, held) = bevy::render::renderer::bind_group_cache::take_stats();
@@ -930,6 +935,8 @@ pub fn scene_stats_system(
 
 // ---- A/B runs: DXVIEW_PROF_AB=1 cycles configurations so one profile run compares them --------------------------
 
+/// Frames the game stood still in since the last report (counted by actors.rs `animate`).
+pub static PAUSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 pub static NO_POSE: AtomicBool = AtomicBool::new(false);
 
 /// 0-20 s warm-up as is; then 10 s each: vsync, vsync without vertex posing, no vsync, no vsync without posing.

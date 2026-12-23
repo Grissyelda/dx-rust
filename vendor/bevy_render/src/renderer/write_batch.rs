@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use wgpu::{util::StagingBelt, Buffer, BufferSize, CommandBuffer, CommandEncoderDescriptor, SubmissionIndex};
 
 /// Most bytes gathered before they're sent, and the largest single write taken in.
-const FULL: usize = 1 << 20;
+const FULL: usize = 1 << 22;
 const LARGE: usize = 1 << 18;
 
 struct Copy {
@@ -71,14 +71,22 @@ impl RenderQueue {
         if data.is_empty() {
             return;
         }
-        if data.len() > LARGE || b.data.len() + data.len() > FULL {
+        // A big write goes to the queue directly, which copies it once instead of twice. It overtakes the ones gathered
+        // here, so those are sent first if one of them goes to the same buffer. (Sending is a submission, and each
+        // makes wgpu look through everything still in flight.)
+        if data.len() > LARGE {
+            let same = b.copies.iter().any(|c| c.to == *to);
+            drop(guard);
+            if same {
+                self.send();
+            }
+            self.0.write_buffer(to, at, data);
+            return;
+        }
+        if b.data.len() + data.len() > FULL {
             drop(guard);
             self.send();
-            if data.len() > LARGE {
-                self.0.write_buffer(to, at, data);
-            } else {
-                self.write_buffer(to, at, data);
-            }
+            self.write_buffer(to, at, data);
             return;
         }
         let (from, len) = (b.data.len() as u64, data.len() as u64);

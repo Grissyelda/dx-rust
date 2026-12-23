@@ -1143,6 +1143,9 @@ pub fn animate(
     }
     let _prof = crate::prof::scope("actors::animate");
     let dt = time.delta_secs().min(0.1);
+    if dt <= 0.0 {
+        crate::prof::PAUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
     *tick = tick.wrapping_add(1);
     let eye = cam.iter().next().map(|t| t.translation());
     let (mut n_all, mut n_vis, mut n_up, mut n_verts, mut n_gpu) = (0, 0, 0, 0usize, 0);
@@ -1183,6 +1186,11 @@ pub fn animate(
             if let Some(c) = a.clip.as_mut() {
                 c.t += dt;
             }
+            continue;
+        }
+        // Time stands still (a menu, a message box): the pose on screen stays. (A blend that had just begun used to
+        // begin again every frame here, posed on the CPU and sent to the GPU anew: 60,000 vertices a frame.)
+        if dt <= 0.0 && a.shown.is_some() {
             continue;
         }
         a.time += dt;
