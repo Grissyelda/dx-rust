@@ -115,6 +115,12 @@ bevy_render 0.20.1, part of Bevy, MIT or Apache-2.0 (its `LICENSE-MIT` and `LICE
 `vendor/bevy_render`). This is an altered copy: pipelines use a driver cache kept on disk, and bind groups, command
 encoders and small buffer writes are reused or batched (see `vendor/bevy_render/README.DXRUST.md`).
 
+## bevy_transform (modified copy in `vendor/bevy_transform`)
+
+bevy_transform 0.20.1, Apache-2.0 or MIT (`LICENSE-APACHE` and `LICENSE-MIT` are kept in `vendor/bevy_transform`). This is
+an altered copy: moved objects are marked and passed on with fewer threads (see
+`vendor/bevy_transform/README.DXRUST.md`). Everything else is as upstream.
+
 ## winit (modified copy in `vendor/winit`)
 winit 0.30.13, Apache-2.0 or MIT (its `LICENSE` file is kept in `vendor/winit`). This is an altered copy: on
 Android it hands controller events to a hook and accepts cursor grab / position requests as no-ops (see

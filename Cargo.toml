@@ -29,5 +29,6 @@ panic = "unwind"
 winit = { path = "vendor/winit" }
 bevy_pbr = { path = "vendor/bevy_pbr" }
 bevy_render = { path = "vendor/bevy_render" }
+bevy_transform = { path = "vendor/bevy_transform" }
 
 
