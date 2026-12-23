@@ -555,6 +555,11 @@ impl SpecializedRenderPipeline for ScreenshotToScreenPipeline {
 pub(crate) type SubmitScreenshotCommandsState<'w, 's> =
     Query<'w, 's, (MainEntity, &'s ExtractedWindow)>;
 
+/// DX RUST: no screenshot asked for this frame.
+pub(crate) fn no_screenshots(world: &World) -> bool {
+    world.resource::<RenderScreenshotTargets>().is_empty()
+}
+
 pub(crate) fn submit_screenshot_commands(
     world: &World,
     state: &mut SystemState<SubmitScreenshotCommandsState>,

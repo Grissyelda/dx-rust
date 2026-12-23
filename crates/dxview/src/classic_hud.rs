@@ -639,7 +639,6 @@ pub fn spawn_classic_hud(
                 ..default()
             },
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(-2),
             // The windows share a GlobalZIndex, so ZIndex decides: the InfoLink's portrait lies over the InfoLink.
             ZIndex(if matches!(w, Win::InfoLinkFace | Win::Fps | Win::Debug | Win::Net) { 1 } else { 0 }),

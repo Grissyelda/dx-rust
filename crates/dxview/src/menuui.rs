@@ -708,7 +708,6 @@ pub(crate) fn layer(commands: &mut Commands, images: &mut Assets<Image>, layers:
             MaterialNode(layers.add(HudLayer::new(img.clone()))),
             bevy::ui::Node { position_type: PositionType::Absolute, ..default() },
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(z),
         ))
         .id();

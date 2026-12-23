@@ -112,6 +112,7 @@ mod audiofx;
 mod anim_tex;
 mod actors;
 mod gpuanim;
+mod lean;
 mod loader;
 mod cinematic;
 mod ai;
@@ -902,6 +903,14 @@ pub fn run() {
         remaster::force_classic();
     } else {
         remaster::fill_new_modern_keys();
+        // Measuring (tools/PROFILE_FPS.bat): start in one look or the other. Only with a settings file of its own,
+        // since the switch is saved.
+        if let Some(look) = env_val!("DXVIEW_LOOK").filter(|_| env_val!("DXVIEW_SETTINGS").is_some()) {
+            let modern = look == "modern";
+            if modern != remaster::is_modern() {
+                remaster::switch(modern);
+            }
+        }
     }
     setup_relief_dirs(&root);
     // Emissive Surfaces: glowing faces light their surroundings in every map built (dx_level::emissive).
@@ -961,7 +970,7 @@ fn android_test_loop() -> bool {
 /// player, game folder and first level as resources.
 fn add_core_plugins(app: &mut App, level: Level, root: &String) {
     app
-        .add_plugins(DefaultPlugins.set(bevy::log::LogPlugin {
+        .add_plugins(lean::plugins().set(bevy::log::LogPlugin {
             custom_layer: prof::span_layer,
             ..default()
         }).set(threads::task_pools())
@@ -969,15 +978,15 @@ fn add_core_plugins(app: &mut App, level: Level, root: &String) {
         // uc: DeusExWeapon.GetWallMaterial
         // Not used: gamepads are read by our own gilrs / HID code (gamepad.rs), characters are animated by our own
         // systems (actors.rs, gpuanim.rs, skeletal.rs). Bevy's would poll and tick for nothing every frame.
-        .disable::<bevy::gilrs::GilrsPlugin>()
-        .disable::<bevy::animation::AnimationPlugin>()
         .set(WindowPlugin {
             primary_window: Some(Window {
                 title: if tnmmode::active() { "DX RUST - The Nameless Mod".into() } else { "DX RUST".into() },
                 // Settings > Display: the saved resolution and display mode (Windowed by default).
-                resolution: menus::RESOLUTIONS
-                    .get(setting!("Resolution").max(-1.0) as isize as usize)
-                    .copied()
+                // (DXVIEW_WIN="160x90": a window of that size, to measure the CPU side with a software renderer.)
+                resolution: std::env::var("DXVIEW_WIN")
+                    .ok()
+                    .and_then(|v| v.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?))))
+                    .or_else(|| menus::RESOLUTIONS.get(setting!("Resolution").max(-1.0) as isize as usize).copied())
                     .unwrap_or((1600, 900))
                     .into(),
                 // Android: the whole screen, as Bevy's mobile example has it (exclusive full screen means nothing
@@ -997,16 +1006,14 @@ fn add_core_plugins(app: &mut App, level: Level, root: &String) {
             close_when_requested: !platform::android(),
             ..default()
         }))
-        .insert_resource(ClearColor(Color::srgb(0.05, 0.07, 0.12)))
-        // Bevy's picking (hover and click events on UI nodes and meshes) isn't used: menus and screens find what's
-        // under the cursor themselves. Off, it skips its pointer processing and hover tests over every UI node.
-        .insert_resource(bevy::picking::PickingSettings {
-            is_enabled: false,
-            is_input_enabled: false,
-            is_hover_enabled: false,
-            is_window_picking_enabled: false,
-            ..default()
+        // Behind other windows the game keeps to 60 frames a second (Bevy's own setting); DXVIEW_UNFOCUSED=1 lets it
+        // run flat out there too, for measuring.
+        .insert_resource(if env_on!("DXVIEW_UNFOCUSED") {
+            bevy::winit::WinitSettings::continuous()
+        } else {
+            bevy::winit::WinitSettings::game()
         })
+        .insert_resource(ClearColor(Color::srgb(0.05, 0.07, 0.12)))
         // A command aimed at an entity that went away the same frame (a pawn destroyed by the mission script,
         // an effect that despawned itself) is logged, never a crash.
         .insert_resource(bevy::ecs::error::FallbackErrorHandler(bevy::ecs::error::warn))

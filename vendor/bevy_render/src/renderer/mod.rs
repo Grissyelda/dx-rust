@@ -1,11 +1,14 @@
 #[cfg(feature = "raw_vulkan_init")]
 pub mod raw_vulkan_init;
+pub mod bind_group_cache;
 mod render_context;
 mod render_device;
 mod wgpu_wrapper;
+mod write_batch;
+pub use write_batch::batch_writes;
 
 pub use render_context::{
-    CurrentView, FlushCommands, PendingCommandBuffers, RenderContext, RenderContextState, ViewQuery,
+    finish_encoders_on, share_encoders, CurrentView, FlushCommands, PendingCommandBuffers, RenderContext, RenderContextState, ViewQuery,
 };
 pub use render_device::*;
 
@@ -94,16 +97,20 @@ pub fn render_system(
     world.run_schedule(RenderGraph);
 
     {
-        let render_device = world.resource::<RenderDevice>();
-        let render_queue = world.resource::<RenderQueue>();
+        // DX RUST: nothing to copy out on nearly every frame, so no encoder and no submission for it.
+        if !crate::view::screenshot::no_screenshots(world) || !crate::gpu_readback::no_readbacks(world) {
+            let render_device = world.resource::<RenderDevice>();
+            let render_queue = world.resource::<RenderQueue>();
 
-        let mut encoder =
-            render_device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+            let mut encoder =
+                render_device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
 
-        crate::view::screenshot::submit_screenshot_commands(world, screenshot_state, &mut encoder);
-        crate::gpu_readback::submit_readback_commands(world, &mut encoder);
+            crate::view::screenshot::submit_screenshot_commands(world, screenshot_state, &mut encoder);
+            crate::gpu_readback::submit_readback_commands(world, &mut encoder);
 
-        render_queue.submit([encoder.finish()]);
+            render_queue.submit([encoder.finish()]);
+        }
+        bind_group_cache::end_frame();
     }
 
     {

@@ -107,8 +107,13 @@ specification (RecompLauncher). No code of theirs is included.
 
 ## bevy_pbr (modified copy in `vendor/bevy_pbr`)
 bevy_pbr 0.20.1, part of Bevy, MIT or Apache-2.0 (its `LICENSE-MIT` and `LICENSE-APACHE` files are kept in
-`vendor/bevy_pbr`). This is an altered copy: entities that use the same lightmap image share one lightmap slot
-(see `vendor/bevy_pbr/README.DXRUST.md`). Everything else is as upstream.
+`vendor/bevy_pbr`). This is an altered copy: entities that use the same lightmap image share one lightmap slot,
+and per-frame change checks are cheaper (see `vendor/bevy_pbr/README.DXRUST.md`). Everything else is as upstream.
+
+## bevy_render (modified copy in `vendor/bevy_render`)
+bevy_render 0.20.1, part of Bevy, MIT or Apache-2.0 (its `LICENSE-MIT` and `LICENSE-APACHE` files are kept in
+`vendor/bevy_render`). This is an altered copy: pipelines use a driver cache kept on disk, and bind groups, command
+encoders and small buffer writes are reused or batched (see `vendor/bevy_render/README.DXRUST.md`).
 
 ## winit (modified copy in `vendor/winit`)
 winit 0.30.13, Apache-2.0 or MIT (its `LICENSE` file is kept in `vendor/winit`). This is an altered copy: on

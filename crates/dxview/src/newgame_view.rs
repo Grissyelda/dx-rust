@@ -104,7 +104,6 @@ pub fn newgame_view_system(
                 ImageNode::new(img.clone()),
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(69),
             ))
             .id();

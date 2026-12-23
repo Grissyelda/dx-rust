@@ -157,12 +157,15 @@ impl RenderDevice {
         layout: &'a BindGroupLayout,
         entries: &'a [BindGroupEntry<'a>],
     ) -> BindGroup {
-        let wgpu_bind_group = self.device.create_bind_group(&BindGroupDescriptor {
-            label: label.into(),
-            layout,
-            entries,
-        });
-        BindGroup::from(wgpu_bind_group)
+        // DX RUST: the same contents give the same bind group back (bind_group_cache.rs).
+        let label = label.into();
+        super::bind_group_cache::get_or_create(label, layout, entries, || {
+            BindGroup::from(self.device.create_bind_group(&BindGroupDescriptor {
+                label,
+                layout,
+                entries,
+            }))
+        })
     }
 
     /// Creates a [`BindGroupLayout`](wgpu::BindGroupLayout).

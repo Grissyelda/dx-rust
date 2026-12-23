@@ -1015,7 +1015,6 @@ pub fn draw_system(
                     Node { position_type: PositionType::Absolute, ..default() },
                     GlobalZIndex(60),
                     Visibility::Hidden,
-                    Pickable::IGNORE,
                 ))
                 .id();
             ds.imgs.push((None, 0, e));

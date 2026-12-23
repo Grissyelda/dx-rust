@@ -121,7 +121,6 @@ pub fn nametag_system(
             MaterialNode(layers.add(HudLayer::new(img))),
             nd,
             Visibility::Inherited,
-            Pickable::IGNORE,
             GlobalZIndex(55),
         ));
     }

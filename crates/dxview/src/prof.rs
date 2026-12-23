@@ -295,6 +295,12 @@ pub fn prof_report_system(
         "PROF frames {n}: avg {avg:.2} ms ({:.0} fps), p99 {p99:.2}, worst {worst:.2}, >25ms {spikes}\n",
         1000.0 / avg.max(0.001)
     );
+    let (reused, made, held) = bevy::render::renderer::bind_group_cache::take_stats();
+    out.push_str(&format!(
+        "PROF bindgroups: {:.1} reused, {:.1} created a frame, {held} held\n",
+        reused as f32 / n.max(1) as f32,
+        made as f32 / n.max(1) as f32
+    ));
     // Heap allocations, every thread (alloc.rs).
     static LAST_ALLOC: Mutex<(u64, u64)> = Mutex::new((0, 0));
     if crate::alloc::counting() {
@@ -1136,7 +1142,8 @@ pub fn dump_spans(frames: usize) {
     let Ok(mut g) = SPANS.lock() else { return };
     let mut v: Vec<(String, (f64, u64))> = g.take().unwrap_or_default().into_iter().collect();
     v.sort_by(|a, b| b.1 .0.total_cmp(&a.1 .0));
-    for (k, (tot, n)) in v.iter().take(60) {
+    // (DXVIEW_PROF_ALL=1: every span, to add up what a plugin's systems cost.)
+    for (k, (tot, n)) in v.iter().take(if env_on!("DXVIEW_PROF_ALL") { usize::MAX } else { 60 }) {
         let k: String = k.chars().take(90).collect();
         println!("PROF span {:7.3} ms/frame  x{:<6} {k}", tot / frames.max(1) as f64, n / frames.max(1) as u64);
     }

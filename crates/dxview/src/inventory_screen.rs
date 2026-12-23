@@ -1546,7 +1546,6 @@ fn build_nodes(cx: &mut InvCx, commands: &mut Commands) {
                     ..default()
                 },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 // (the outfits screen's view and its overlay sit at 41 / 42, under the cursor)
                 GlobalZIndex(40 + which * 3),
             ))

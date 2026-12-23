@@ -11,3 +11,6 @@ This is bevy_pbr 0.20.1 (MIT / Apache-2.0, see LICENSE-MIT and LICENSE-APACHE) w
   rectangle in the middle of a flashlight's beam.
 
 Used through `[patch.crates-io]` in the workspace Cargo.toml.
+
+- `material.rs`: the per-material change checks are plain loops instead of jobs for the worker pool.
+- `prepass/mod.rs`: last frame's transforms are only kept while a camera has a motion vector prepass.

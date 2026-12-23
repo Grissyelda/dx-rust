@@ -233,7 +233,6 @@ pub fn spawn_crosshair(
                 height: Val::Px(ht),
                 ..default()
             },
-            Pickable::IGNORE,
             CrossImage,
             CrossSize(w, ht),
         ));
@@ -247,7 +246,6 @@ pub fn spawn_crosshair(
                 },
                 BackgroundColor(if shadow { Color::BLACK } else { Color::WHITE }),
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 Bracket { index, shadow },
             ));
         }
@@ -556,7 +554,6 @@ pub fn spawn_scope_overlay(
             },
             BackgroundColor(Color::BLACK),
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(-5),
             ScopePart::Border(i),
         ));
@@ -570,7 +567,6 @@ pub fn spawn_scope_overlay(
                     ..default()
                 },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(-5),
                 part,
             ));

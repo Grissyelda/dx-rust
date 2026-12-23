@@ -118,7 +118,6 @@ pub fn outfit_view_system(
                 ImageNode::new(img.clone()),
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(41),
             ))
             .id();
@@ -129,7 +128,6 @@ pub fn outfit_view_system(
                 MaterialNode(omat.clone()),
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(42),
             ))
             .id();

@@ -4433,7 +4433,6 @@ fn build_once(
             },
             BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.5)),
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(60),
             MenuBackdrop,
         ))

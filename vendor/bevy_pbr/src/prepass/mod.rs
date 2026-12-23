@@ -226,7 +226,8 @@ type PreviousMeshFilter = Or<(With<Mesh3d>, With<MeshletMesh3d>)>;
 
 pub fn update_mesh_previous_global_transforms(
     mut commands: Commands,
-    views: Query<&Camera, Or<(With<Camera3d>, With<ShadowView>)>>,
+    // DX RUST: last frame's place is only read by the motion vector prepass (TAA). Without one, nothing to keep.
+    views: Query<&Camera, With<MotionVectorPrepass>>,
     new_meshes: Query<
         (Entity, &GlobalTransform),
         (PreviousMeshFilter, Without<PreviousGlobalTransform>),

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Much less work for the processor**: in Classic the frame rate is limited by the processor, not the graphics card,
+  and most of that was the engine's own bookkeeping. A frame of Liberty Island now takes about a third of the
+  processor time it did (measured with the graphics work left out). Parts of the engine the game never used are no longer
+  in it, small jobs run in order instead of being handed between threads, the interface is laid out only when something
+  in it changes, physics sleeps until a body falls, and the frame's commands and data go to the graphics card in a few
+  batches instead of dozens. What's on screen is the same.
 - **Bevy 0.20**: the engine underneath moved from Bevy 0.19 to 0.20.1 (with wgpu 30 and Avian 0.8). Real-Time Shadows
   now also come from things that stand still, such as plants and doors, which the old version left out.
 - **HD Interface** (Modern; *Enhancements*): menus, the HUD, inventory, computers and conversations are drawn at the

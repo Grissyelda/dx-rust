@@ -260,7 +260,6 @@ pub fn spawn_flash_overlay(commands: &mut Commands) {
             ..default()
         },
         BackgroundColor(Color::NONE),
-        Pickable::IGNORE,
         GlobalZIndex(5),
         FlashOverlay,
     ));

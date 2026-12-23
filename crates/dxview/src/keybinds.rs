@@ -651,7 +651,6 @@ fn build(commands: &mut Commands) {
                 Text::new(*name),
                 font(14.0),
                 TextColor(Color::srgb(0.8, 0.82, 0.85)),
-                Pickable::IGNORE,
             ))
             .id();
         let k = commands
@@ -659,7 +658,6 @@ fn build(commands: &mut Commands) {
                 Text::new(""),
                 font(14.0),
                 TextColor(Color::srgb(0.55, 0.85, 1.0)),
-                Pickable::IGNORE,
                 BindLabel(i),
             ))
             .id();
@@ -693,7 +691,6 @@ fn build(commands: &mut Commands) {
                 Text::new(label),
                 font(14.0),
                 TextColor(Color::WHITE),
-                Pickable::IGNORE,
             ))
             .id();
         commands.entity(id).add_child(t);

@@ -70,7 +70,6 @@ pub fn spawn_drug_overlay(
             ..default()
         },
         Visibility::Hidden,
-        Pickable::IGNORE,
         GlobalZIndex(-10),
         DrugOverlay,
     ));

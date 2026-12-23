@@ -364,6 +364,11 @@ fn prepare_buffers(
     }
 }
 
+/// DX RUST: nothing to read back this frame.
+pub(crate) fn no_readbacks(world: &World) -> bool {
+    world.resource::<GpuReadbacks>().requested.is_empty()
+}
+
 pub(crate) fn submit_readback_commands(world: &World, command_encoder: &mut CommandEncoder) {
     let readbacks = world.resource::<GpuReadbacks>();
     for readback in &readbacks.requested {

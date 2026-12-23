@@ -182,7 +182,7 @@ pub fn heal_ui_system(
                 }
                 let layer = layers.add(HudLayer::new(im));
                 st.layer = Some(layer.clone());
-                commands.spawn((HealBody, MaterialNode(layer), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, Pickable::IGNORE, GlobalZIndex(57)));
+                commands.spawn((HealBody, MaterialNode(layer), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(57)));
             }
         }
     }
@@ -209,7 +209,7 @@ pub fn heal_ui_system(
                 bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
                 bevy::asset::RenderAssetUsages::RENDER_WORLD,
             ));
-            commands.spawn((HealCursor, ImageNode::new(im), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, Pickable::IGNORE, GlobalZIndex(58)));
+            commands.spawn((HealCursor, ImageNode::new(im), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(58)));
         }
         return;
     }

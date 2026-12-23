@@ -799,7 +799,6 @@ pub fn aug_text_system(
                 MaterialNode(layers.add(HudLayer::new(h.clone()))),
                 Node { position_type: PositionType::Absolute, left: Val::Px(0.0), top: Val::Px(0.0), width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(-3),
             ));
         } else {

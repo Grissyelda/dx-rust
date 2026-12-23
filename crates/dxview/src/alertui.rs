@@ -344,7 +344,6 @@ pub fn alert_ui_system(
                                         Node { position_type: PositionType::Absolute, ..default() },
                                         Visibility::Hidden,
                                         GlobalZIndex(8),
-                                        Pickable::IGNORE,
                                     ))
                                     .id();
                                 (m, usize::MAX)

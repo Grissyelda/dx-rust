@@ -3490,7 +3490,6 @@ fn spawn_nodes(cx: &mut CompCx, commands: &mut Commands) {
             },
             BackgroundColor(Color::BLACK),
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(48),
             Backdrop,
         ))
@@ -3505,7 +3504,6 @@ fn spawn_nodes(cx: &mut CompCx, commands: &mut Commands) {
                 ImageNode::new(noise.clone()),
                 bevy::ui::Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 GlobalZIndex(50),
             ))
             .id()

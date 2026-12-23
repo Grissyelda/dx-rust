@@ -144,7 +144,6 @@ pub fn spawn_goggles(
             },
             BorderColor::all(Color::srgba(0.0, 0.0, 0.0, 0.8)),
             Visibility::Hidden,
-            Pickable::IGNORE,
             GogglesFrame,
         ));
     // ("LightAmp Active" is drawn in the original font by augdisplay::aug_text_system.)

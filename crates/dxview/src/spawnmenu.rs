@@ -258,7 +258,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                         SpawnButton(key),
                     ))
                     .with_children(|b| {
-                        b.spawn((Text::new(label), TextFont { font_size: bevy::text::FontSize::Px(11.0), ..default() }, TextColor(Color::srgb(0.85, 0.9, 1.0)), TextLayout::justify(Justify::Center), Node { max_width: Val::Px(106.0), ..default() }, Pickable::IGNORE));
+                        b.spawn((Text::new(label), TextFont { font_size: bevy::text::FontSize::Px(11.0), ..default() }, TextColor(Color::srgb(0.85, 0.9, 1.0)), TextLayout::justify(Justify::Center), Node { max_width: Val::Px(106.0), ..default() }));
                     });
                 }
                 // Pawns: every animal (most never appear on the Island) and a few people and robots to fight.
@@ -271,7 +271,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                         SpawnButton(format!("PAWN:{class}")),
                     ))
                     .with_children(|b| {
-                        b.spawn((Text::new(class.to_string()), TextFont { font_size: bevy::text::FontSize::Px(11.0), ..default() }, TextColor(Color::srgb(0.95, 0.85, 0.85)), Pickable::IGNORE));
+                        b.spawn((Text::new(class.to_string()), TextFont { font_size: bevy::text::FontSize::Px(11.0), ..default() }, TextColor(Color::srgb(0.95, 0.85, 0.85))));
                     });
                 }
                 for (class, name, icon) in items {
@@ -297,7 +297,7 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                     ))
                     .with_children(|b| {
                         if let Some(h) = img {
-                            b.spawn((ImageNode::new(h), Node { width: Val::Px(42.0), height: Val::Px(37.0), ..default() }, Pickable::IGNORE));
+                            b.spawn((ImageNode::new(h), Node { width: Val::Px(42.0), height: Val::Px(37.0), ..default() }));
                         }
                         b.spawn((
                             Text::new(name),
@@ -305,7 +305,6 @@ fn build(commands: &mut Commands, assets: &mut RuntimeAssets, images: &mut Asset
                             TextColor(Color::srgb(0.85, 0.88, 0.9)),
                             TextLayout::justify(Justify::Center),
                             Node { max_width: Val::Px(106.0), margin: UiRect::top(Val::Px(3.0)), ..default() },
-                            Pickable::IGNORE,
                         ));
                     });
                 }

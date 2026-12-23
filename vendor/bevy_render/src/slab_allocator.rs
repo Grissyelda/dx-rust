@@ -1023,11 +1023,20 @@ where
                 // alignment requirements
                 if let Some(size) = BufferSize::new((len as u64).next_multiple_of(slot_size)) {
                     // Write the data in.
-                    if let Some(mut buffer) = render_queue.write_buffer_with(
-                        buffer,
-                        allocated_range.allocation.offset as u64 * slot_size,
-                        size,
-                    ) {
+                    // DX RUST: small ones go with the frame's other writes (renderer/write_batch.rs).
+                    let at = allocated_range.allocation.offset as u64 * slot_size;
+                    if size.get() <= 1 << 16 && size.get() % 4 == 0 {
+                        let mut bytes = vec![0u8; size.get() as usize];
+                        fill_data(WriteOnly::from(&mut bytes[..len]));
+                        render_queue.write_buffer(buffer, at, &bytes);
+                    } else if let Some(mut buffer) = {
+                        render_queue.send();
+                        render_queue.write_buffer_with(
+                            buffer,
+                            at,
+                            size,
+                        )
+                    } {
                         let slice = buffer.slice(..len);
                         fill_data(slice);
                     }

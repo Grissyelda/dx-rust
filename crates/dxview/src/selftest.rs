@@ -117,10 +117,8 @@ static FRAME: Mutex<Option<(u32, u32, Vec<u8>)>> = Mutex::new(None);
 pub fn run() -> ! {
     let mut app = App::new();
     app.add_plugins(
-        DefaultPlugins
+        crate::lean::plugins()
             .set(bevy::render::RenderPlugin { render_creation: crate::gpuinit::wgpu_settings().into(), ..default() })
-            .disable::<bevy::gilrs::GilrsPlugin>()
-            .disable::<bevy::animation::AnimationPlugin>()
             .set(WindowPlugin {
                 primary_window: Some(Window {
                     title: "DX RUST GPU self-test".into(),

@@ -304,7 +304,6 @@ pub fn augwheel_system(
             ..default()
         },
         Visibility::Inherited,
-        Pickable::IGNORE,
         GlobalZIndex(-2),
     ));
 }

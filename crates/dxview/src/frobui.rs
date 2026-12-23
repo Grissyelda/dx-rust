@@ -123,7 +123,6 @@ pub fn spawn_frob_ui(commands: &mut Commands) {
                 },
                 BackgroundColor(if shadow { Color::BLACK } else { Color::WHITE }),
                 Visibility::Hidden,
-                Pickable::IGNORE,
                 FrobCorner { index, shadow },
             ));
         }

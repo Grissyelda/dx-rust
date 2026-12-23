@@ -401,7 +401,6 @@ fn protected(world: &World, e: Entity) -> bool {
         || r.contains::<bevy::ecs::resource::IsResource>()
         || r.contains::<Window>()
         || r.contains::<bevy::window::Monitor>()
-        || r.contains::<bevy::picking::pointer::PointerId>()
 }
 
 fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, params: (imsim_core::movement::MoveParams, f64, f64)) {
@@ -644,7 +643,6 @@ pub fn loading_screen_system(
             Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
             BackgroundColor(Color::BLACK),
             GlobalZIndex(999),
-            Pickable::IGNORE,
             LoadingScreen,
         ));
     }

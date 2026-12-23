@@ -1125,9 +1125,15 @@ pub fn pose_system(
     let mut looks = std::mem::take(&mut *look_buf);
     crate::consys::look_targets(&mut looks);
     let looks_ref = &looks;
-    q.par_iter_mut().for_each(|(e, mut s, mut a, gt, weights, npc)| {
+    let work: Vec<_> = q
+        .iter_mut()
+        .filter_map(|mut x| {
+            x.1.posed = false;
+            (x.1.pose_now && !x.1.ragdoll).then_some(x)
+        })
+        .collect();
+    crate::threads::for_each(work, |(e, mut s, mut a, gt, weights, npc)| {
         let s = &mut *s;
-        s.posed = false;
         if s.ragdoll {
             return;
         }

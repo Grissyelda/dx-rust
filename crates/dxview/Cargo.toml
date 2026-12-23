@@ -10,7 +10,19 @@ winresource = "0.1"
 [dependencies]
 # The renderer's own crate (the version Bevy uses), for the start-up adapter probe in gpuinit.rs.
 wgpu = { version = "30", default-features = false }
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "experimental_pbr_pcss"] }
+bevy = { version = "0.20.1", default-features = false, features = [
+    # The app and the platform. Left out of Bevy's own "3d" and "ui" sets, on purpose (each adds systems to every
+    # frame or code to the exe): picking, scenes, glTF, gizmos, 2D sprites, animation graphs, UI widgets, states,
+    # its gamepad and clipboard code.
+    "std", "async_executor", "multi_threaded", "reflect_auto_register", "bevy_asset", "bevy_log", "bevy_window",
+    "bevy_winit", "x11", "wayland", "default_font",
+    # Drawing.
+    "bevy_camera", "bevy_color", "bevy_image", "bevy_mesh", "bevy_light", "bevy_shader", "bevy_material", "bevy_render",
+    "bevy_core_pipeline", "bevy_pbr", "bevy_anti_alias", "bevy_post_process", "bevy_mikktspace", "morph", "png", "ktx2",
+    "zstd_rust", "smaa_luts", "tonemapping_luts", "experimental_pbr_pcss",
+    # The HUD, menus and screens.
+    "bevy_text", "bevy_ui", "bevy_ui_render",
+] }
 dx-level = { path = "../dx-level" }
 modkit = { path = "../modkit" }
 dxupdate = { path = "../dxupdate" }

@@ -866,7 +866,7 @@ pub fn living_hud_system(
     while st.marks.len() < shown.len() {
         let icon = st.icon.clone().unwrap_or_default();
         let e = commands
-            .spawn((PingMark, ImageNode::new(icon), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(8), Pickable::IGNORE))
+            .spawn((PingMark, ImageNode::new(icon), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(8)))
             .id();
         st.marks.push(e);
     }

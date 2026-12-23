@@ -17,8 +17,10 @@ use bevy_ecs::world::DeferredWorld;
 #[cfg(feature = "trace")]
 use bevy_log::info_span;
 #[cfg(not(target_arch = "wasm32"))]
-use bevy_tasks::ComputeTaskPool;
+use bevy_tasks::{ComputeTaskPool, TaskPool};
 use core::marker::PhantomData;
+use core::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, OnceLock};
 use wgpu::CommandBuffer;
 
 #[derive(Default)]
@@ -49,8 +51,62 @@ impl Default for PendingCommandBuffers {
     }
 }
 
+/// DX RUST: one command encoder handed from pass to pass. Bevy gives every render system its own encoder; each one is
+/// a command buffer to make, finish, submit and free, which cost more than recording what's in it (a Classic frame
+/// is some twenty passes of a few draws). Only while the render graph runs in order on one thread
+/// (`share_encoders`): the passes then simply follow each other in the order they run. Every `CHUNK` passes a new
+/// encoder is begun, so a frame of many passes still finishes its encoders on several threads.
+struct Shared {
+    done: Vec<PendingCommandBuffer>,
+    open: Option<CommandEncoder>,
+    passes: usize,
+}
+
+const CHUNK: usize = 16;
+static SHARED: Mutex<Shared> = Mutex::new(Shared { done: Vec::new(), open: None, passes: 0 });
+static SHARING: AtomicBool = AtomicBool::new(false);
+
+/// The render graph's schedules all run single-threaded: let its systems share command encoders.
+pub fn share_encoders(on: bool) {
+    SHARING.store(on, Ordering::Relaxed);
+}
+
+static FINISH_POOL: OnceLock<&'static TaskPool> = OnceLock::new();
+
+/// The workers that finish a frame's command encoders, when there is more than one (Bevy's compute pool otherwise).
+pub fn finish_encoders_on(pool: &'static TaskPool) {
+    let _ = FINISH_POOL.set(pool);
+}
+
+fn sharing() -> bool {
+    SHARING.load(Ordering::Relaxed)
+}
+
+impl Shared {
+    fn close(&mut self) {
+        self.passes = 0;
+        if let Some(encoder) = self.open.take() {
+            self.done.push(PendingCommandBuffer::Encoder {
+                encoder,
+                #[cfg(feature = "trace")]
+                name: "shared".into(),
+            });
+        }
+    }
+}
+
+fn shared() -> std::sync::MutexGuard<'static, Shared> {
+    SHARED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 impl PendingCommandBuffers {
     pub fn push(&mut self, buffers: impl IntoIterator<Item = CommandBuffer>) {
+        if sharing() {
+            let mut shared = shared();
+            shared.close();
+            shared.done.extend(buffers.into_iter().map(PendingCommandBuffer::Buffer));
+            return;
+        }
         self.0
             .commands
             .extend(buffers.into_iter().map(PendingCommandBuffer::Buffer));
@@ -64,7 +120,15 @@ impl PendingCommandBuffers {
         #[cfg(not(feature = "trace"))]
         let _ = name;
 
-        self.0.commands.push(PendingCommandBuffer::Encoder {
+        let mut shared = sharing().then(shared);
+        if let Some(shared) = &mut shared {
+            shared.close();
+        }
+        let commands = match &mut shared {
+            Some(shared) => &mut shared.done,
+            None => &mut self.0.commands,
+        };
+        commands.push(PendingCommandBuffer::Encoder {
             encoder,
             #[cfg(feature = "trace")]
             name: name.into(),
@@ -75,6 +139,11 @@ impl PendingCommandBuffers {
         #[cfg(feature = "trace")]
         let _finish_command_buffers_span = info_span!("finish_command_buffers").entered();
 
+        if sharing() {
+            let mut shared = shared();
+            shared.close();
+            self.0.commands.append(&mut shared.done);
+        }
         let commands = self.0.commands.drain(..);
 
         #[cfg(target_arch = "wasm32")]
@@ -111,14 +180,35 @@ fn finish_sequential(
     })
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn command_buffer(numbered: (usize, CommandBuffer)) -> CommandBuffer {
+    numbered.1
+}
+
 /// Finishes pending command encoders in parallel on the [`ComputeTaskPool`],
 /// then reassembles the command buffers in their original order.
 #[cfg(not(target_arch = "wasm32"))]
 fn finish_parallel(
     commands: impl Iterator<Item = PendingCommandBuffer>,
 ) -> impl Iterator<Item = CommandBuffer> {
+    let mut commands = commands.peekable();
     let mut command_buffers = Vec::with_capacity(commands.size_hint().0);
-    let mut finished_encoders = ComputeTaskPool::get().scope(|scope| {
+    // DX RUST: one is finished right here.
+    if commands.size_hint().1 == Some(1)
+        && let Some(command) = commands.next()
+    {
+        command_buffers.push((
+            0,
+            match command {
+                PendingCommandBuffer::Buffer(buffer) => buffer,
+                PendingCommandBuffer::Encoder { encoder, .. } => encoder.finish(),
+            },
+        ));
+    }
+    if commands.peek().is_none() {
+        return command_buffers.into_iter().map(command_buffer as fn(_) -> _);
+    }
+    let mut finished_encoders = FINISH_POOL.get().copied().unwrap_or_else(|| ComputeTaskPool::get()).scope(|scope| {
         for (index, command) in commands.into_iter().enumerate() {
             match command {
                 PendingCommandBuffer::Buffer(command_buffer) => {
@@ -144,7 +234,7 @@ fn finish_parallel(
     command_buffers.sort_unstable_by_key(|(index, _)| *index);
     command_buffers
         .into_iter()
-        .map(|(_, command_buffer)| command_buffer)
+        .map(command_buffer as fn(_) -> _)
 }
 
 #[derive(Default)]
@@ -240,6 +330,10 @@ pub struct RenderContext<'w, 's> {
 
 impl<'w, 's> RenderContext<'w, 's> {
     fn ensure_device(&mut self) {
+        // DX RUST: go on in the encoder the pass before left (given back when this parameter is dropped).
+        if self.state.0.command_encoder.is_none() && sharing() {
+            self.state.0.command_encoder = shared().open.take();
+        }
         if self.state.0.render_device.is_none() {
             self.state.0.render_device = Some(self.render_device.clone());
         }
@@ -286,6 +380,31 @@ impl<'w, 's> RenderContext<'w, 's> {
             .0
             .commands
             .push(PendingCommandBuffer::Buffer(command_buffer));
+    }
+}
+
+/// DX RUST: the system is done recording; the next one goes on in the same encoder.
+impl Drop for RenderContext<'_, '_> {
+    fn drop(&mut self) {
+        if !sharing() {
+            return;
+        }
+        let inner = &mut *self.state.0;
+        if inner.command_encoder.is_none() && inner.commands.is_empty() {
+            return;
+        }
+        let mut shared = shared();
+        if !inner.commands.is_empty() {
+            shared.close();
+            shared.done.append(&mut inner.commands);
+        }
+        if let Some(encoder) = inner.command_encoder.take() {
+            shared.open = Some(encoder);
+            shared.passes += 1;
+            if shared.passes >= CHUNK {
+                shared.close();
+            }
+        }
     }
 }
 

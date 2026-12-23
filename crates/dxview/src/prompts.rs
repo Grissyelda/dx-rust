@@ -86,7 +86,7 @@ pub(crate) fn present<T: Component + Default, F: bevy::ecs::query::QueryFilter>(
     }
     let mut nd = Node { position_type: PositionType::Absolute, ..default() };
     place(&mut nd);
-    commands.spawn((T::default(), MaterialNode(layers.add(HudLayer::new(im))), nd, Visibility::Inherited, Pickable::IGNORE, GlobalZIndex(56)));
+    commands.spawn((T::default(), MaterialNode(layers.add(HudLayer::new(im))), nd, Visibility::Inherited, GlobalZIndex(56)));
 }
 
 impl Default for HintNode {

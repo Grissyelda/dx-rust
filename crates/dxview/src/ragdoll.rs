@@ -121,6 +121,9 @@ fn pause_system(
     bodies: Query<&RigidBody>,
     mut time: ResMut<Time<Physics>>,
     mut config: ResMut<avian3d::physics_transform::PhysicsTransformConfig>,
+    mut fixed: ResMut<Time<Fixed>>,
+    mut messages: ResMut<bevy::ecs::message::MessageRegistry>,
+    mut asleep: Local<bool>,
 ) {
     let pending = DEATHS.lock().is_ok_and(|d| !d.is_empty());
     let live = pending || bodies.iter().any(|b| *b == RigidBody::Dynamic);
@@ -134,7 +137,26 @@ fn pause_system(
     if config.propagate_before_physics != live {
         config.propagate_before_physics = live;
     }
+    // The fixed clock serves nothing but ragdolls, so it stands still without them: Avian's hundred-odd systems
+    // would be started 64 times a second only to find the physics clock paused. Bevy ages its messages by the fixed
+    // clock; while that one sleeps they age every frame.
+    if live == *asleep {
+        *asleep = !live;
+        fixed.set_timestep(if live { AWAKE } else { ASLEEP });
+        let left = fixed.overstep();
+        fixed.discard_overstep(left);
+    }
+    if !live && messages.should_update != bevy::ecs::message::ShouldUpdateMessages::Always {
+        messages.should_update = bevy::ecs::message::ShouldUpdateMessages::Always;
+    } else if live && messages.should_update == bevy::ecs::message::ShouldUpdateMessages::Always {
+        messages.should_update = bevy::ecs::message::ShouldUpdateMessages::Ready;
+    }
 }
+
+/// The physics step (Bevy's default, 64 a second).
+const AWAKE: std::time::Duration = std::time::Duration::from_micros(15625);
+/// The fixed clock's step while no ragdoll is live: longer than anyone plays.
+const ASLEEP: std::time::Duration = std::time::Duration::from_secs(1 << 30);
 
 /// Bones hung straight off the rig root (the export flattens Rigify's parenting) and the bone each rides with:
 /// (bone prefix, side suffix or "", bone ridden).

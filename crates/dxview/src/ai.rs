@@ -10246,7 +10246,6 @@ pub fn spawn_health_ui(commands: &mut Commands) {
         },
         BackgroundColor(Color::srgba(0.6, 0.0, 0.0, 0.0)),
         DamageFlash,
-        Pickable::IGNORE,
     ));
 }
 

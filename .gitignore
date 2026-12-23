@@ -39,3 +39,4 @@ crates/dx-level/examples/
 *.bat
 !BUILD_*.bat
 !UPDATE_FROM_GITHUB.bat
+!tools/PROFILE_FPS.bat

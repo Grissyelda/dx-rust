@@ -125,7 +125,6 @@ pub fn spawn_coronas(
                 ..default()
             },
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(-10),
             CoronaSprite(i),
         ));

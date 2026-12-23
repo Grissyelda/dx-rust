@@ -355,7 +355,6 @@ fn upload(
             MaterialNode(layers.add(HudLayer::new(im.clone()))),
             Node { position_type: PositionType::Absolute, ..default() },
             Visibility::Hidden,
-            Pickable::IGNORE,
             GlobalZIndex(if which == 0 { 57 } else { 59 }),
         ))
         .id();
@@ -793,7 +792,7 @@ pub fn overwatch_system(
                         .id();
                     ui.feeds[j] = Some((cam_e, img.clone()));
                     let node_e = commands
-                        .spawn((OwFeedNode(j), ImageNode::new(img), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, Pickable::IGNORE, GlobalZIndex(58)))
+                        .spawn((OwFeedNode(j), ImageNode::new(img), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(58)))
                         .id();
                     ui.feed_nodes[j] = Some(node_e);
                 }

@@ -6,5 +6,5 @@ version.workspace = true
 description = "Falling bodies for immersive sims: an eleven-part ragdoll with muscles and live reactions (Avian physics)."
 
 [dependencies]
-bevy = { version = "0.20.1", default-features = false, features = ["3d", "ui", "experimental_pbr_pcss"] }
+bevy = { version = "0.20.1", default-features = false, features = ["std", "async_executor", "bevy_log", "bevy_asset", "bevy_mesh"] }
 avian3d = { version = "0.8", default-features = false, features = ["3d", "parry-f32", "parallel", "xpbd_joints"] }
