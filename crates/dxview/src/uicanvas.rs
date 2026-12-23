@@ -737,6 +737,14 @@ pub fn hd_epoch() -> u32 {
     EPOCH.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The launcher, which draws a picture and then waits: its art is enlarged on the spot, however big.
+static AT_ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(cfg!(test));
+
+#[allow(dead_code)]
+pub fn enlarge_at_once() {
+    AT_ONCE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Pictures up to this many pixels are enlarged on the spot (well under a millisecond).
 const SMALL: usize = 2048;
 
@@ -750,7 +758,7 @@ fn in_background(job: Job) {
     let jobs = JOBS.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Job>();
         let rx = Arc::new(std::sync::Mutex::new(rx));
-        for _ in 0..(crate::threads::hardware() / 3).clamp(1, 4) {
+        for _ in 0..(std::thread::available_parallelism().map_or(3, |n| n.get()) / 3).clamp(1, 4) {
             let rx = rx.clone();
             let _ = std::thread::Builder::new().name("HD art".into()).spawn(move || loop {
                 let next = rx.lock().ok().and_then(|r| r.recv().ok());
@@ -783,7 +791,7 @@ impl HdTex {
         if let Some(px) = form.px.get() {
             return Some(px);
         }
-        if cfg!(test) || t.px.len() <= SMALL {
+        if t.px.len() <= SMALL || AT_ONCE.load(std::sync::atomic::Ordering::Relaxed) {
             return Some(form.px.get_or_init(|| enlarge(&t.px, t.w, t.h, self.s, masked)));
         }
         if !form.asked.swap(true, std::sync::atomic::Ordering::Relaxed) {
