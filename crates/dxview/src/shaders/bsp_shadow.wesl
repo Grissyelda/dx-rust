@@ -272,7 +272,7 @@ fn baked_reach(lp: vec3<f32>, ids: vec4<f32>, uv_b: vec2<f32>) -> f32 {
 }
 
 fn shadowed_lightmap(lm: vec3<f32>, world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec4<f32>, ortho: bool, ids: vec4<f32>, uv_b: vec2<f32>, has_ids: bool) -> vec3<f32> {
-    let count = spot_shadows::gather(world_position, n, frag_coord, ortho);
+    let count = spot_shadows::gather(world_position, frag_coord, ortho);
     let s = to_srgb(lm);
     var removed = vec3<f32>(0.0);
     var total = vec3<f32>(0.0);
@@ -293,8 +293,12 @@ fn shadowed_lightmap(lm: vec3<f32>, world_position: vec4<f32>, n: vec3<f32>, fra
             // ...else a texel the lightmap shows dark for this light (a wall between them) has nothing to lose.
             continue;
         }
+        // (Too little to see, or none: walls between, a face edge-on to the lamp.)
+        if (max(own.r, max(own.g, own.b)) < 0.002) {
+            continue;
+        }
         total += own;
-        removed += own * (1.0 - sp.shadow);
+        removed += own * (1.0 - spot_shadows::shadow_of(i, world_position, n, frag_coord));
         if (bsp.p.w > 1.5) {
             dbg_own = max(dbg_own, own);
         }

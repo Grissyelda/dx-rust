@@ -37,6 +37,10 @@ pub struct ShaftSpot(usize);
 #[derive(Component)]
 pub struct ShaftBeam;
 
+/// Depth bias of the lights that only light the air: the surface shader skips them by it
+/// (vendor/bevy_pbr/src/render/pbr_functions.wesl).
+const AIR_MARK: f32 = 0.0202;
+
 /// Spotlights shown as beams at once (each one renders the scene into its own shadow map).
 const SPOTS: usize = 3;
 
@@ -343,6 +347,7 @@ pub fn shafts_system(
                         color: Color::srgb(0.75, 0.82, 1.0),
                         illuminance: 0.35 / AIR_BOOST,
                         shadow_maps_enabled: true,
+                        shadow_depth_bias: AIR_MARK,
                         affects_lightmapped_mesh_diffuse: false,
                         ..default()
                     },
@@ -359,7 +364,7 @@ pub fn shafts_system(
             st.spots = spots_of(lvl);
             for i in 0..SPOTS.min(st.spots.len()) {
                 commands.spawn((
-                    SpotLight { intensity: 0.0, shadow_maps_enabled: true, affects_lightmapped_mesh_diffuse: false, ..default() },
+                    SpotLight { intensity: 0.0, shadow_maps_enabled: true, shadow_depth_bias: AIR_MARK, affects_lightmapped_mesh_diffuse: false, ..default() },
                     Transform::default(),
                     Visibility::Hidden,
                     VolumetricLight,
@@ -368,7 +373,7 @@ pub fn shafts_system(
                 ));
             }
             commands.spawn((
-                SpotLight { intensity: 0.0, shadow_maps_enabled: true, affects_lightmapped_mesh_diffuse: false, ..default() },
+                SpotLight { intensity: 0.0, shadow_maps_enabled: true, shadow_depth_bias: AIR_MARK, affects_lightmapped_mesh_diffuse: false, ..default() },
                 Transform::default(),
                 Visibility::Hidden,
                 VolumetricLight,

@@ -1521,9 +1521,9 @@ impl Enhance {
     }
     /// Performance switches (perf.rs) and Remastered Lighting (relight.rs).
     fn performance_items(items: &mut Vec<Choice>) {
-        // Performance (perf.rs): by default 4x MSAA, HDR, Static Batching and Lean Updates are on, Lean Rendering off.
+        // Performance (perf.rs): by default SMAA, HDR, Static Batching and Lean Updates are on, Lean Rendering off.
         for (key, lbl, help) in [
-            ("AntiAliasing", "Anti-Aliasing (4x MSAA)", "Smooths the edges of the world and the weapon with 4x multisampling. Off saves a lot of GPU time and memory on slow GPUs. (With Ambient Occlusion on, SMAA smooths the edges instead; with Upscaling, its own antialiasing.)"),
+            ("AntiAliasing", "Anti-Aliasing", "Smooths the edges of the world and the weapon. SMAA filters the finished picture and costs little. 4x MSAA draws every edge at four times the detail: steadier wires and railings, for several times the cost. (With Ambient Occlusion or Upscaling on, MSAA gives way to SMAA or Upscaling's own.)"),
             ("HDRRendering", "HDR Rendering", "Draws the scene in 16-bit colour before it reaches the screen. Off draws it in 8-bit, half the memory traffic; the picture is the same except for faint differences where bright things show through glass. Glow And Bloom turns it back on."),
             ("StaticBatching", "Static Batching", "Draws decorations that stay put and share a texture as one mesh, so the CPU sends the GPU far fewer draws. Anything that moves or breaks is drawn on its own again."),
             ("LeanRendering", "Lean Rendering", "For slow GPUs: leaves out GPU work that adds nothing to the picture. Dynamic lights (muzzle flashes, fires, flares) light walls and floors as in the original, broad and flat."),
@@ -1535,6 +1535,9 @@ impl Enhance {
             c.label = lbl.into();
             c.help = help.into();
             c.value = crate::settings::get(key);
+            if key == "AntiAliasing" && !crate::platform::phone() {
+                c.kind = ChoiceKind::Enum(vec!["Off".into(), "SMAA".into(), "4x MSAA".into()]);
+            }
             c.saved = c.value;
             items.push(tag(c, "Performance"));
         }

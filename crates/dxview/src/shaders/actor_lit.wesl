@@ -263,7 +263,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // the body's own arm) gives 85% less of its light here. Compiled in only where shadow lights can exist
     // (ACTOR_SPOT_SHADOWS, shadowlight.rs `ActorShadowKey`).
     @if(ACTOR_SPOT_SHADOWS)
-    let nspots = spot_shadows::gather(in.world_position, n, in.position, false);
+    let nspots = spot_shadows::gather(in.world_position, in.position, false);
     @if(!ACTOR_SPOT_SHADOWS)
     let nspots = 0u;
     // (No `continue` or `break` in here: Mesa's software driver compiled the skip past far lights into a loop whose
@@ -280,8 +280,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             }
             var shade = 1.0;
             for (var k = 0u; k < nspots; k = k + 1u) {
-                if (distance(spot_shadows::spots[k].pos, at.xyz) < 0.05) {
-                    shade = mix(1.0, spot_shadows::spots[k].shadow, 0.85);
+                if (ndl > 0.0 && distance(spot_shadows::spots[k].pos, at.xyz) < 0.05) {
+                    shade = mix(1.0, spot_shadows::shadow_of(k, in.world_position, n, in.position), 0.85);
                 }
             }
             // Unreal's mesh falloff (dx_level::lighting::mesh_falloff) x MESH_GLOW 1.5.

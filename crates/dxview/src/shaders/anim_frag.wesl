@@ -31,7 +31,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         n = -n;
     }
     @if(ACTOR_SPOT_SHADOWS && VERTEX_COLORS)
-    let count = spot_shadows::gather(in.world_position, n, in.position, false);
+    let count = spot_shadows::gather(in.world_position, in.position, false);
     @if(ACTOR_SPOT_SHADOWS && VERTEX_COLORS)
     if (count > 0u) {
         let lit = max(in.color.rgb, vec3<f32>(1e-4));
@@ -43,8 +43,11 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let to = sp.pos - in.world_position.xyz;
             let d = length(to);
             let own = sp.colour * (1.0 - d / sp.range) * max(dot(n, to / d), 0.0) * GAIN;
-            total += own;
-            removed += own * (1.0 - sp.shadow);
+            // (A face turned from the lamp has none of its light to lose.)
+            if (max(own.r, max(own.g, own.b)) > 0.002) {
+                total += own;
+                removed += own * (1.0 - spot_shadows::shadow_of(i, in.world_position, n, in.position));
+            }
         }
         let share = min(vec3<f32>(1.0), g / max(total, vec3<f32>(1e-4)));
         let left = max(g - removed * share * 0.85, g * 0.15);

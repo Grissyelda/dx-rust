@@ -290,6 +290,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 
             // Otherwise, sample the shadow map to determine whether, and by how
             // much, this sample is in the light.
+            // DX RUST: nothing is scattered where there is no fog, so no shadow map is read there.
+            if (density <= 0.0) {
+                local_light_attenuation = 0.0;
+            }
             if (local_light_attenuation != 0.0) {
                 let cascade = &(*light).cascades[cascade_index];
                 let array_index = i32((*light).depth_texture_base_index + cascade_index);
@@ -359,6 +363,11 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
                 density = 0.0;
             }
 
+        // DX RUST: empty air neither scatters nor absorbs.
+        if (density <= 0.0) {
+            continue;
+        }
+
         var sample_color = vec3(0.0);
 
         let cluster_index = clustering::view_fragment_cluster_index(frag_coord.xy, P_view.z, is_orthographic);
@@ -379,6 +388,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
             let distance_square = dot(light_to_frag, light_to_frag);
             let distance_atten = getDistanceAttenuation(distance_square, (*light).color_inverse_square_range.w);
             var local_light_attenuation = distance_atten;
+            // DX RUST: out of the light's reach there is no shadow to look up.
+            if (distance_atten <= 0.0) {
+                continue;
+            }
             if (i < clusterable_object_index_ranges.first_spot_light_index_offset) {
                 var shadow: f32 = 1.0;
                 if (((*light).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {
@@ -400,6 +413,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
                 let cd = dot(-spot_dir, normalize(light_to_frag));
                 let attenuation = saturate(cd * (*light).light_custom_data.z + (*light).light_custom_data.w);
                 let spot_attenuation = attenuation * attenuation;
+                // DX RUST: nor outside its cone (most of a ray, for most lights).
+                if (spot_attenuation <= 0.0) {
+                    continue;
+                }
 
                 var shadow: f32 = 1.0;
                 if (((*light).flags & POINT_LIGHT_FLAGS_SHADOWS_ENABLED_BIT) != 0u) {

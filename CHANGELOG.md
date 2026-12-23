@@ -8,7 +8,11 @@
   first frame of a map lost an 80 ms job.
 - **FPS readouts agree**: the FPS Counter and the Debug Mode readout show the same half-second average, plus *low*: the
   rate of the longest frame in it.
-- **HD Interface**: no more black boxes behind small letters.
+- **Lighter on the graphics card**: Real-Time Shadows and Light Shafts no longer look up lamps' shadows for every pixel
+  on screen, only where a lamp reaches, and Night Clouds take fewer samples. The picture is the same.
+- **Anti-Aliasing** is now Off / SMAA / 4x MSAA (*Enhancements > Performance*). SMAA is the default: at 1080p, 4x MSAA
+  took more of a mid-range card's time than the rest of a Classic frame.
+- **HD Interface**: no more black boxes behind small letters, and the small *r* is as sturdy as its neighbours.
 - **Much less work for the processor**: in Classic the frame rate is limited by the processor, not the graphics card,
   and most of that was the engine's own bookkeeping. A frame of Liberty Island now takes about a third of the
   processor time it did (measured with the graphics work left out). Parts of the engine the game never used are no longer

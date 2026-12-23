@@ -519,6 +519,13 @@ fn apply_pbr_lighting(
             i = i + 1u) {
         let light_id = clustering::get_clusterable_object_id(i);
 
+        // DX RUST: spot lights that add nothing to surfaces by design, known by their depth bias: 0.0201 = one of
+        // Real-Time Shadows' (its shadow map is read by the game's own shaders), 0.0202 = one of Light Shafts' (it
+        // only lights the fog). Each cost a shadow map lookup and a full light per pixel here.
+        if (abs(view_bindings::clustered_lights.data[light_id].shadow_depth_bias - 0.02015) < 0.0001) {
+            continue;
+        }
+
         // If we're lightmapped, disable diffuse contribution from the light if
         // requested, to avoid double-counting light.
         @if(LIGHTMAP)
@@ -586,6 +593,11 @@ fn apply_pbr_lighting(
         // check if this light should be skipped, which occurs if this light does not intersect with the view
         // note point and spot lights aren't skippable, as the relevant lights are filtered in `assign_lights_to_clusters`
         let light = &view_bindings::lights.directional_lights[i];
+
+        // DX RUST: Light Shafts' moon only lights the fog (see the spot lights above).
+        if (abs((*light).shadow_depth_bias - 0.0202) < 0.00005) {
+            continue;
+        }
 
         // If we're lightmapped, disable diffuse contribution from the light if
         // requested, to avoid double-counting light.

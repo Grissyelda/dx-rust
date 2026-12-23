@@ -24,24 +24,28 @@ fn height_frac(w: vec3<f32>) -> f32 {
     return clamp((w.y - p.slab.x) / p.slab.y, 0.0, 1.0);
 }
 
+// Where a point is in the noise, and how much of the sky is covered there. Coverage drifts over kilometres (banks of
+// cloud with clear sky between), so the march looks it up every third step only.
+fn noise_at(w: vec3<f32>, t: f32) -> vec3<f32> {
+    return w.xzy * vec3<f32>(p.slab.z, p.slab.z, p.slab.z * 2.5) + vec3<f32>(p.wind.x, p.wind.z, p.wind.y) * t;
+}
+
+fn cover_at(w: vec3<f32>, t: f32) -> f32 {
+    let big = textureSampleLevel(noise_tex, noise_smp, noise_at(w, t) * 0.23 + vec3<f32>(0.37, 0.71, t * p.wind.y * 0.2), 0.0).r;
+    return clamp(p.slab.w + (big - 0.5) * 1.3, 0.0, 0.95);
+}
+
 // The cloud density at a point. Cheap parts first: outside the slab's profile, or where the coverage alone leaves
 // no cloud, the finer noise (which only ever eats cloud away) isn't sampled. `fine` = false skips it altogether
 // (the moon-shadow taps, where its detail can't be seen).
-fn density_q(w: vec3<f32>, t: f32, fine: bool) -> f32 {
+fn density_q(w: vec3<f32>, t: f32, cover: f32, fine: bool) -> f32 {
     let h = height_frac(w);
     // Flat-ish bottoms, rounded tops.
     let profile = smoothstep(0.0, 0.12, h) * (1.0 - smoothstep(mix(0.45, 0.75, p.shape.z), 1.0, h));
-    if (profile <= 0.0) {
+    if (profile <= 0.0 || cover <= 0.02) {
         return 0.0;
     }
-    let wind = vec3<f32>(p.wind.x, 0.0, p.wind.z) * t;
-    let q = w.xzy * vec3<f32>(p.slab.z, p.slab.z, p.slab.z * 2.5) + vec3<f32>(wind.x, wind.z, t * p.wind.y);
-    // Coverage itself drifts over kilometres: banks of cloud with clear sky between.
-    let big = textureSampleLevel(noise_tex, noise_smp, q * 0.23 + vec3<f32>(0.37, 0.71, t * p.wind.y * 0.2), 0.0).r;
-    let cover = clamp(p.slab.w + (big - 0.5) * 1.3, 0.0, 0.95);
-    if (cover <= 0.02) {
-        return 0.0;
-    }
+    let q = noise_at(w, t);
     let base = textureSampleLevel(noise_tex, noise_smp, q, 0.0).r;
     var d = (base - (1.0 - cover)) / max(cover, 0.05) * profile;
     if (d <= 0.0) {
@@ -49,14 +53,10 @@ fn density_q(w: vec3<f32>, t: f32, fine: bool) -> f32 {
     }
     if (fine) {
         // Finer noise, moving a little faster, eats at the edges.
-        let detail = textureSampleLevel(noise_tex, noise_smp, q * 4.3 + vec3<f32>(wind.x * 1.6, wind.z * 1.6, t * p.wind.y * 3.0), 0.0).r;
+        let detail = textureSampleLevel(noise_tex, noise_smp, q * 4.3 + vec3<f32>(p.wind.x * 1.6, p.wind.z * 1.6, p.wind.y * 3.0) * t, 0.0).r;
         d = d - (1.0 - detail) * p.shape.x;
     }
     return clamp(d, 0.0, 1.0) * p.wind.w;
-}
-
-fn density(w: vec3<f32>, t: f32) -> f32 {
-    return density_q(w, t, true);
 }
 
 @fragment
@@ -90,13 +90,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     var trans = 1.0;
     var col = vec3<f32>(0.0);
     let moon_col = vec3<f32>(0.62, 0.70, 0.88) * p.moon.w;
+    var cover = 0.0;
     for (var i = 0; i < steps; i = i + 1) {
         let w = start + dir * ((f32(i) + jit) * dt);
-        let d = density(w, t);
+        if (i % 3 == 0) {
+            cover = cover_at(w + dir * dt, t);
+        }
+        let d = density_q(w, t, cover, true);
         if (d > 0.002) {
             // Moon light reaching this point through the cloud above it (two taps).
-            let l1 = density_q(w + p.moon.xyz * p.slab.y * 0.12, t, false);
-            let l2 = density_q(w + p.moon.xyz * p.slab.y * 0.35, t, false);
+            let l1 = density_q(w + p.moon.xyz * p.slab.y * 0.12, t, cover, false);
+            let l2 = density_q(w + p.moon.xyz * p.slab.y * 0.35, t, cover, false);
             let lt = exp(-(l1 * 1.6 + l2 * 2.4));
             let h = height_frac(w);
             // City light on the bellies, fading up the cloud; a faint sky ambient everywhere.

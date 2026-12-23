@@ -232,7 +232,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("SoundOcclusion", 0.0),
     ("RoomReverb", 0.0),
     ("Soundscape", 0.0),
-    // Performance (ours, perf.rs): these defaults keep the PC's picture. 4x MSAA, HDR render targets, the original
+    // Performance (ours, perf.rs): these defaults keep the PC's picture. SMAA, HDR render targets, the original
     // dynamic-light look (Lean Rendering off), static batching and skipping CPU work that changes nothing on.
     ("AntiAliasing", 1.0),
     ("HDRRendering", 1.0),

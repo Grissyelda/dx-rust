@@ -17,3 +17,7 @@ Used through `[patch.crates-io]` in the workspace Cargo.toml.
 - `render/skin.rs`: joint matrices are uploaded only as far as skins reach, and not at all without any.
 - `ssao/mod.rs`: a camera that loses its SSAO loses its render-world resources with it, so ambient occlusion can be
   switched off (and the depth prepass taken away) in play.
+- `render/pbr_functions.wesl`: spot lights with a depth bias of 0.0201 / 0.0202 and directional ones with 0.0202 are left out of surface lighting (see the
+  comment there).
+- `volumetric_fog/volumetric_fog.wesl`: no shadow map is read where the fog's density is zero or outside a light's reach
+  or cone. The result is the same.

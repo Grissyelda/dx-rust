@@ -1,6 +1,6 @@
 // shadowlight.rs's shadow lights as seen from one fragment: the spot lights marked by their depth bias (SHADOW_MARK)
-// in the fragment's cluster, inside their cone and range, with the Unreal light's colour decoded and the shadow
-// map's verdict (1 lit, 0 blocked). Shared by the BSP (bsp_shadow.wesl) and the people (actor_lit.wesl,
+// in the fragment's cluster, inside their cone and range, with the Unreal light's colour decoded. `shadow_of` then asks
+// the shadow map (1 lit, 0 blocked): only for a light the caller knows to matter here, as that's the costly part. Shared by the BSP (bsp_shadow.wesl) and the people (actor_lit.wesl,
 // anim_frag.wesl), which each take their own light away where it's blocked.
 
 import bevy_pbr::render::{
@@ -14,14 +14,16 @@ struct Spot {
     pos: vec3<f32>,
     range: f32,
     colour: vec3<f32>,
-    shadow: f32,
+    /// How far inside the cone (0 at its rim).
+    rim: f32,
+    id: u32,
 }
 
 const DECODE: f32 = 10000.0;
 
 var<private> spots: array<Spot, 4>;
 
-fn gather(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec4<f32>, ortho: bool) -> u32 {
+fn gather(world_position: vec4<f32>, frag_coord: vec4<f32>, ortho: bool) -> u32 {
     let view_z = dot(vec4<f32>(
         view_bindings::view.view_from_world[0].z,
         view_bindings::view.view_from_world[1].z,
@@ -65,12 +67,17 @@ fn gather(world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec4<f32>, ortho:
         s.pos = (*light).position_radius.xyz;
         s.range = r;
         s.colour = (*light).color_inverse_square_range.rgb * DECODE;
-        s.shadow = shadows::fetch_spot_shadow(light_id, world_position, n, (*light).shadow_map_near_z, frag_coord.xy);
         // Soft at the cone's rim (the spot narrows and widens as it follows its casters).
-        let rim = clamp((c * c * (1.0 + t * t) - 1.0) * 40.0, 0.0, 1.0);
-        s.shadow = mix(1.0, s.shadow, rim);
+        s.rim = clamp((c * c * (1.0 + t * t) - 1.0) * 40.0, 0.0, 1.0);
+        s.id = light_id;
         spots[count] = s;
         count = count + 1u;
     }
     return count;
+}
+
+fn shadow_of(i: u32, world_position: vec4<f32>, n: vec3<f32>, frag_coord: vec4<f32>) -> f32 {
+    let id = spots[i].id;
+    let near_z = view_bindings::clustered_lights.data[id].shadow_map_near_z;
+    return mix(1.0, shadows::fetch_spot_shadow(id, world_position, n, near_z, frag_coord.xy), spots[i].rim);
 }

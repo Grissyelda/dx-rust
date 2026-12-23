@@ -133,7 +133,7 @@ pub fn postfx_system(
             cam.remove::<DepthPrepass>();
         }
     }
-    // Anti-Aliasing off (perf.rs) leaves the edges alone; SSAO's SMAA still comes with Ambient Occlusion, and
+    // Anti-Aliasing (perf.rs) is SMAA or 4x MSAA; off leaves the edges alone; SSAO's SMAA still comes with Ambient Occlusion, and
     // Upscaling brings its own antialiasing (TAA).
     let aa_off = ssao || crate::upscale::mode() > 0;
     let want_msaa = if aa_off || !crate::perf::msaa() { Msaa::Off } else { Msaa::Sample4 };
@@ -149,10 +149,10 @@ pub fn postfx_system(
         if *msaa != want_msaa {
             commands.entity(e).insert(want_msaa);
         }
-        // SMAA only where an edge filter is wanted: with Ambient Occlusion, or upscaling with Anti-Aliasing on. The
+        // SMAA only where an edge filter is wanted: with Ambient Occlusion, or Anti-Aliasing on and no MSAA. The
         // phones' render-resolution path counts as upscaling, and SMAA there was the single costliest GPU pass of a
         // phone frame with Anti-Aliasing off.
-        let want_smaa = ssao || (aa_off && crate::perf::msaa());
+        let want_smaa = ssao || (crate::perf::antialiasing() && want_msaa == Msaa::Off);
         if last && want_smaa && !smaa {
             // Medium preset: shorter edge searches than High, about two thirds of its cost.
             commands.entity(e).insert(Smaa { preset: bevy::anti_alias::smaa::SmaaPreset::Medium });

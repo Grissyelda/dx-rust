@@ -1059,7 +1059,14 @@ fn letter(font: &UiFont, ch: char, scale: i32) -> Option<Letter> {
     let from = font.master.as_ref().and_then(|m| ink(m, ch));
     let src = from.as_ref().unwrap_or(&own);
     let (ob, sb) = (own.b, src.b);
-    let (kx, ky) = ((sb.2 - sb.0) / (ob.2 - ob.0), (sb.3 - sb.1) / (ob.3 - ob.1));
+    let (mut kx, ky) = ((sb.2 - sb.0) / (ob.2 - ob.0), (sb.3 - sb.1) / (ob.3 - ob.1));
+    // The small r is a stem and a dot. The large one squashed into that had half a stem, and its curled end hanging
+    // beside it: its proportions are kept and its arm is cut short instead (a little past the dot, into the gap).
+    let mut end = f32::MAX;
+    if ch == 'r' && kx > ky * 1.15 {
+        kx = ky;
+        end = ob.2 + 0.4;
+    }
     // Source pixels per canvas pixel: how sharp the edge can be made.
     let step = (kx.max(ky) / s).max(0.02);
     let (w, h) = ((own.w as f32 * s).ceil() as usize + PAD as usize * 2, (own.h as f32 * s).ceil() as usize + PAD as usize * 2);
@@ -1073,7 +1080,8 @@ fn letter(font: &UiFont, ch: char, scale: i32) -> Option<Letter> {
                 for i in 0..SUB {
                     let x = (px as f32 + (i as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
                     let y = (py as f32 + (j as f32 + 0.5) / SUB as f32 - PAD as f32) / s;
-                    at.push(src.at(sb.0 + (x - ob.0) * kx, sb.1 + (y - ob.1) * ky) - 0.5);
+                    let q = if x > end { 0.0 } else { src.at(sb.0 + (x - ob.0) * kx, sb.1 + (y - ob.1) * ky) };
+                    at.push(q - 0.5);
                 }
             }
         }
