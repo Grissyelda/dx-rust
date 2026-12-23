@@ -616,6 +616,16 @@ pub fn rebuild(e: Entity) {
     }
 }
 
+impl SkelBody {
+    /// The bones move on their own from here (a ragdoll): the sections' bounds follow them.
+    pub fn limp(&mut self, commands: &mut Commands) {
+        self.ragdoll = true;
+        for m in &self.meshes {
+            commands.entity(*m).insert(bevy::camera::visibility::DynamicSkinnedMeshBounds);
+        }
+    }
+}
+
 /// Weapon frame for a pawn with a rebuilt body (pawn-local Unreal space, before DrawScale).
 pub fn weapon_coords(q: &Query<&SkelBody>, e: Entity) -> Option<Option<[[f32; 3]; 4]>> {
     q.get(e).ok().map(|s| s.weapon)
@@ -912,7 +922,10 @@ fn build(
                     Mesh3d(mh),
                     MeshMaterial3d(mat.clone()),
                     SkinnedMesh { inverse_bindposes: ibm.clone(), joints: joints.clone() },
-                    bevy::camera::visibility::DynamicSkinnedMeshBounds,
+                    // One box that holds every pose (arms out, or lying dead), instead of one worked out from all
+                    // the bones each frame; a ragdoll can leave it, so limp() turns the measured one on.
+                    bevy::camera::primitives::Aabb { center: Vec3::ZERO.into(), half_extents: Vec3::new(2.1, 1.6, 2.1).into() },
+                    bevy::camera::visibility::NoAutoAabb,
                     Transform::default(),
                     Visibility::Inherited,
                     layer,

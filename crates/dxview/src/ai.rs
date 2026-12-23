@@ -10468,6 +10468,7 @@ pub fn npc_weapon_models(
         }
     }
     let dt = time.delta_secs();
+    let mut relit_now = 0usize;
     for (e, npc, an, tf, mut hm, spare) in &mut held {
         let mods_changed =
             npc.net_player.is_some_and(|p| crate::netplay::remote_wmods(p) != hm.wmods && hm.root != Entity::PLACEHOLDER);
@@ -10590,6 +10591,12 @@ pub fn npc_weapon_models(
         // Light it from the static lights near the pawn now and then.
         hm.relight -= dt;
         if hm.relight <= 0.0 {
+            // One gun a frame: the guards' timers all start together, and lighting a dozen dense models in the same
+            // frame was a 7 ms spike twice a second. (A model not lit yet doesn't wait.)
+            if hm.lit_at.is_some() && relit_now >= 1 {
+                hm.relight = 0.0;
+                continue;
+            }
             hm.relight = 0.5;
             let at = dx_level::bevy_to_ue(tf.translation.to_array());
             let d2 = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2);
@@ -10609,6 +10616,7 @@ pub fn npc_weapon_models(
                     return;
                 }
                 hm.lit_sig = Some(sig);
+                relit_now += 1;
                 for (pi, h) in hm.handles.iter().enumerate() {
                     if let Some(mut m) = meshes.get_mut(h) {
                         let c = dx_level::actors::light_part(&hm.parts[pi], at, [0, 0, 0], 1.0, lit_by);
@@ -10629,7 +10637,7 @@ pub struct HeldRoot;
 pub struct HeldSpare(pub Vec<HeldModel>);
 
 /// New weapon models built a frame at most (see npc_weapon_models).
-const HELD_BUILDS_PER_FRAME: usize = 3;
+const HELD_BUILDS_PER_FRAME: usize = 1;
 
 /// Models a pawn keeps put away at most (a gun, a fallback blade, a grenade).
 const HELD_SPARES: usize = 3;

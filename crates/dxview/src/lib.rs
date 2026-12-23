@@ -1007,12 +1007,12 @@ fn add_core_plugins(app: &mut App, level: Level, root: &String) {
             close_when_requested: !platform::android(),
             ..default()
         }))
-        // Behind other windows the game keeps to 60 frames a second (Bevy's own setting); DXVIEW_UNFOCUSED=1 lets it
-        // run flat out there too, for measuring.
-        .insert_resource(if env_on!("DXVIEW_UNFOCUSED") {
-            bevy::winit::WinitSettings::continuous()
-        } else {
+        // Bevy's own setting drops to 60 frames a second the moment the window loses focus; framecap.rs decides that
+        // here (phones: Bevy's, which also waits out a stopped activity).
+        .insert_resource(if platform::phone() {
             bevy::winit::WinitSettings::game()
+        } else {
+            bevy::winit::WinitSettings::continuous()
         })
         .insert_resource(ClearColor(Color::srgb(0.05, 0.07, 0.12)))
         // A command aimed at an entity that went away the same frame (a pawn destroyed by the mission script,
@@ -1576,7 +1576,7 @@ fn add_world_systems(app: &mut App) {
         .add_systems(First, save::save_first_system)
         .add_systems(Last, save::save_last_system)
         // The frame rate cap waits last of all (framecap.rs).
-        .add_systems(Last, framecap::frame_cap_system.after(save::save_last_system));
+        .add_systems(Last, (framecap::background_system, framecap::frame_cap_system).chain().after(save::save_last_system));
 }
 
 /// Menus, computers, splashes, fish, birds, info displays, sound, drugs and devices.

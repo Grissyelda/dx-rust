@@ -481,7 +481,7 @@ pub fn start_system(
         };
         let mut order: Vec<usize> = (0..count).filter(|n| !in_rider(*n)).collect();
         order.extend((0..count).filter(|n| in_rider(*n)));
-        s.ragdoll = true;
+        s.limp(&mut commands);
         if env_on!("DXVIEW_RAGLOG") {
             println!("RAGDOLL start blocker {} hit part {near} kick {kick:.1} run {run:?} hips {:?}", d.blocker, segs[0].0);
         }
