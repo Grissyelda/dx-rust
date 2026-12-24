@@ -7,7 +7,8 @@
   menu, a terminal or an InfoLink with HD Interface on no longer stops the game while its art is prepared, and the
   first frame of a map lost an 80 ms job. The game no longer drops to 60 fps the moment its window loses focus (an
   overlay or notification was enough); only after five seconds in the background without input. And guards' guns are
-  lit one a frame, not all at once twice a second.
+  lit one a frame, not all at once twice a second. Reading ahead the map behind a nearby exit no longer takes every
+  processor core (a 0.1 second hitch the first time a map was seen); it keeps to a few low-priority threads.
 - **FPS readouts agree**: the FPS Counter and the Debug Mode readout show the same half-second average, plus *low*: the
   rate of the longest frame in it.
 - **Lighter on the graphics card**: Real-Time Shadows and Light Shafts no longer look up lamps' shadows for every pixel

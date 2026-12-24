@@ -208,13 +208,17 @@ fn hash(mut x: u32) -> u32 {
 /// The bounce for every lit texel: (patch index, linear light per texel) - gathered on every other texel and
 /// blended, then smoothed over the patch (the ray noise).
 fn bake_patches(s: &Surfaces, col: &BspCollision, only: &[usize]) -> Vec<(usize, Vec<[f32; 3]>)> {
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 16);
+    let threads = crate::background::workers(16);
     let next = std::sync::atomic::AtomicUsize::new(0);
+    let next = &next;
     std::thread::scope(|sc| {
-        let jobs: Vec<_> = (0..threads)
-            .map(|_| {
-                sc.spawn(|| {
+        let jobs: Vec<_> = (0..threads.0)
+            .map(|k| {
+                sc.spawn(move || {
                     let mut out = Vec::new();
+                    if !crate::background::begin(k, threads, || next.load(std::sync::atomic::Ordering::Relaxed) >= only.len()) {
+                        return out;
+                    }
                     loop {
                         let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         let Some(&pi) = only.get(k) else { break };
@@ -442,7 +446,7 @@ pub fn add_to_bake(baked: &mut Baked, only: &[usize], albedo_of: &[[f32; 3]], co
 }
 
 fn probe_values(s: &Surfaces, col: &BspCollision, pts: &[[f32; 3]]) -> Vec<([f32; 3], [f32; 3])> {
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 16);
+    let threads = crate::background::workers(16).1;
     let chunk = pts.len().div_ceil(threads).max(1);
     std::thread::scope(|sc| {
         let jobs: Vec<_> = pts

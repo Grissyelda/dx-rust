@@ -88,6 +88,7 @@ fn start_prefetch(root: std::path::PathBuf, map: &str) {
         mm.push_str(".dx");
     }
     let _ = std::thread::Builder::new().name("level-prefetch".into()).spawn(move || {
+        dx_level::background::enter();
         crate::tnmmode::before_load();
         let r = dx_level::load_level(&root, &mm).map(|l| (crate::terminals::installed_in(l), crate::player_params(&root)));
         let _ = tx.send(r);
@@ -102,6 +103,7 @@ fn take_prefetched(map: &str) -> Option<Loaded> {
     let mut g = PREFETCH.lock().ok()?;
     let p = g.as_mut().filter(|p| p.map == m && !p.failed)?;
     if p.ready.is_none() {
+        dx_level::background::hurry();
         let r = p.rx.take()?.recv().ok()?.ok()?;
         p.ready = Some(r);
     }

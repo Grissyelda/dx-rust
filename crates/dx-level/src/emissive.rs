@@ -296,7 +296,7 @@ pub fn add_to_bake(baked: &mut Baked, em: &[Emitter], col: &BspCollision) -> usi
         return 0;
     }
     let patches = &baked.patches;
-    let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).clamp(1, 8);
+    let threads = crate::background::workers(8).1;
     let chunk = patches.len().div_ceil(threads).max(1);
     // Per patch: the light to add to each of its texels (u_clamp x v_clamp), only for patches that got some.
     let results: Vec<(usize, Vec<[f32; 3]>)> = std::thread::scope(|sc| {
