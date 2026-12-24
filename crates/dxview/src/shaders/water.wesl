@@ -86,6 +86,8 @@ const SECOND_TURN: vec2<f32> = vec2<f32>(0.766044, 0.642788);
 const SECOND_SCALE: f32 = 1.265625;
 const SECOND_PERIOD: f32 = 1.125;
 const TWICE: f32 = 0.72;
+// Where the wind blows (imsim-water's Sea).
+const WIND: vec2<f32> = vec2<f32>(0.7317, 0.6816);
 
 fn turn(p: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(p.x * SECOND_TURN.x - p.y * SECOND_TURN.y, p.x * SECOND_TURN.y + p.y * SECOND_TURN.x);
@@ -496,12 +498,38 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         // Round what stands or floats in the water.
         cover = max(cover, (1.0 - smoothstep(0.02, 0.35, path * max(v.y, 0.15))) * 0.5);
     }
+    // Whitecaps: in a rising sea the tallest crests spill over in ragged lines, and what they spill lies on their backs
+    // a while, drawn out into streaks by the wind (the surface's height here now, and a moment ago).
+    if (!indoor && storm > 0.1 && open > 0.3 && dist < 300.0) {
+        let w = vec2<f32>(dot(p, WIND), dot(p, vec2<f32>(-WIND.y, WIND.x)));
+        let wx = vec2<f32>(dot(dx, WIND), dot(dx, vec2<f32>(-WIND.y, WIND.x)));
+        let wy = vec2<f32>(dot(dy, WIND), dot(dy, vec2<f32>(-WIND.y, WIND.x)));
+        let fine = textureSampleGrad(foam_tex, ocean_sampler, w * vec2<f32>(0.9, 0.55), wx * vec2<f32>(0.9, 0.55), wy * vec2<f32>(0.9, 0.55)).r;
+        let long = textureSampleGrad(foam_tex, ocean_sampler, w * vec2<f32>(0.07, 0.42), wx * vec2<f32>(0.07, 0.42), wy * vec2<f32>(0.07, 0.42)).r;
+        let froth = textureSampleGrad(foam_tex, ocean_sampler, turn(p) * 2.7, turn(dx) * 2.7, turn(dy) * 2.7).r;
+        let speck = fine * 0.6 + froth * 0.4;
+        // Gusts choose which crests go; the small waves riding on them make the line ragged.
+        let gusty = 0.75 + 0.6 * vnoise(p * 0.05 - WIND * t * 0.25);
+        let limit = mix(0.21, 0.105, storm) / gusty;
+        let ragged = (vnoise(w * vec2<f32>(1.3, 0.6)) - 0.5) * 0.09 + (speck - 0.5) * 0.05 + dot(g, WIND) * 0.07;
+        let now = push(p, t).y + ragged;
+        let before = push(p, t - 1.1).y;
+        let thick = smoothstep(limit, limit + 0.08, now);
+        let line = smoothstep(1.0 - thick, 1.3 - thick * 0.75, speck) * (0.3 + 0.7 * froth) * smoothstep(0.0, 0.15, thick);
+        let trail = smoothstep(limit - 0.02, limit + 0.06, before) * smoothstep(0.42, 0.8, long) * (0.4 + 0.6 * froth) * 0.5;
+        // And in the thick of it, faint streaks everywhere along the wind.
+        let streaks = smoothstep(0.62, 0.9, long) * smoothstep(0.55, 1.0, storm) * 0.07;
+        let caps = max(max(line, trail), streaks) * open * (1.0 - smoothstep(200.0, 300.0, dist));
+        let white = water.tint.rgb * vec3<f32>(170.0, 46.0, 30.0) + light * 0.05;
+        col = mix(col, white, min(caps, 0.9));
+        alpha = max(alpha, min(caps, 0.9));
+    }
     if (cover > 0.004) {
         let fp = p + g * 0.5;
         let lace = textureSampleGrad(foam_tex, ocean_sampler, fp * 0.31, dx * 0.31, dy * 0.31).r * 0.62
             + textureSampleGrad(foam_tex, ocean_sampler, turn(fp) * 0.83 + t * 0.01, turn(dx) * 0.83, turn(dy) * 0.83).r * 0.38;
         let on = smoothstep(1.0 - cover, 1.0 - cover + 0.35, lace) * min(cover * 3.0, 1.0);
-        let white = water.tint.rgb * vec3<f32>(60.0, 21.0, 15.0) + light * 0.10;
+        let white = water.tint.rgb * vec3<f32>(60.0, 21.0, 15.0) * (0.5 + lace) + light * 0.035;
         col = mix(col, white, on * 0.8);
         alpha = max(alpha, on * 0.8);
     }

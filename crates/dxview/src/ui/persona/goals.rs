@@ -324,7 +324,7 @@ pub(super) fn draw_goals(
     }
     // Notes: each in its bracketed box; the selected one in the focus box.
     let boxes = note_boxes(f, &ui.search_applied);
-    *NOTE_HITS.lock().unwrap() = boxes.iter().map(|b| (b.0, b.1)).collect();
+    *NOTE_HITS.lock().unwrap_or_else(|e| e.into_inner()) = boxes.iter().map(|b| (b.0, b.1)).collect();
     let area = notes_area();
     let (nx, ny, nw, nh) = (cx + area.0, cy + area.1, area.2, area.3);
     c.set_clip(Some((nx, ny, nw, nh)));

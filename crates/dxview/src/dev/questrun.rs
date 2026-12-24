@@ -214,10 +214,10 @@ pub fn quest_system(
             crate::ai::GOD_MODE.store(true, std::sync::atomic::Ordering::Relaxed);
             let mut log = format!("QUEST RUN: {} maps, {secs} s each{}\n\n", maps.len(), if env_on!("DXVIEW_QUESTRUN_FLAGS") { ", earlier missions' flags set" } else { "" });
             log.push_str("map | mission | script | conversations | pawns | load s | new goals | new flags | notes\n");
-            *RUN.lock().unwrap() = Some(Run { maps, secs, with_flags: env_on!("DXVIEW_QUESTRUN_FLAGS"), log, last_mission: -1, ..Default::default() });
+            *RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Run { maps, secs, with_flags: env_on!("DXVIEW_QUESTRUN_FLAGS"), log, last_mission: -1, ..Default::default() });
         }
     }
-    let mut g = RUN.lock().unwrap();
+    let mut g = RUN.lock().unwrap_or_else(|e| e.into_inner());
     let Some(run) = g.as_mut() else { return };
     if crate::loader::busy() || crate::loader::settling() {
         return;

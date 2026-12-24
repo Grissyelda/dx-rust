@@ -443,6 +443,10 @@ where
         layout: I::Layout,
         settings: &SlabAllocatorSettings,
     ) {
+        // DX RUST: data of the same size and layout goes where the old data was.
+        if self.allocator.reuse_existing(key, data_byte_len, &layout) {
+            return;
+        }
         self.allocator
             .free_existing_allocation(key, &mut self.empty_slabs);
         self.allocator.allocate(
@@ -691,6 +695,40 @@ where
                 slabs_to_grow,
                 settings,
             );
+        }
+    }
+
+    /// DX RUST: keeps the place `key` already has when the new data takes exactly as much room, so that a mesh whose
+    /// contents change every frame isn't freed and allocated anew each time - and a slab holding nothing else isn't
+    /// thrown away and rebuilt, buffer and all. True: [`Self::copy_element_data`] will write over the old data.
+    fn reuse_existing(&mut self, key: &I::Key, data_byte_len: u64, layout: &I::Layout) -> bool {
+        let Some(slab) = self.key_to_slab.get(key).and_then(|id| self.slabs.get_mut(id)) else {
+            return false;
+        };
+        match slab {
+            Slab::General(slab) => {
+                if slab.element_layout != *layout || slab.buffer.is_none() {
+                    return false;
+                }
+                let elements = data_byte_len.div_ceil(layout.size()) as u32;
+                let slots = elements.div_ceil(layout.elements_per_slot());
+                let padding = slots * layout.elements_per_slot() - elements;
+                if !slab
+                    .resident_allocations
+                    .get(key)
+                    .is_some_and(|a| a.slot_count == slots && a.padding == padding)
+                {
+                    return false;
+                }
+                if let Some(a) = slab.resident_allocations.remove(key) {
+                    slab.pending_allocations.insert(key.clone(), a);
+                }
+                true
+            }
+            Slab::LargeObject(slab) => {
+                slab.element_layout == *layout
+                    && slab.buffer.as_ref().is_some_and(|b| b.size() == data_byte_len)
+            }
         }
     }
 
@@ -1049,7 +1087,16 @@ where
             }
 
             Slab::LargeObject(ref mut large_object_slab) => {
-                debug_assert!(large_object_slab.buffer.is_none());
+                // DX RUST: written over in place (see `reuse_existing`).
+                if let (Some(buffer), Some(size)) =
+                    (&large_object_slab.buffer, BufferSize::new(len as u64))
+                {
+                    render_queue.send();
+                    if let Some(mut buffer) = render_queue.write_buffer_with(buffer, 0, size) {
+                        fill_data(buffer.slice(..len));
+                    }
+                    return;
+                }
 
                 // Create the buffer and its data in one go.
                 let buffer_usages = large_object_slab.element_layout.buffer_usages()

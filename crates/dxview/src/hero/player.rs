@@ -589,7 +589,7 @@ pub(crate) fn ladder_step(cx: &FlyCx, w: &mut Walk, player: &mut ResMut<Player>,
                 (c.x * a.normal[0] + c.y * a.normal[1] + c.z * a.normal[2] - a.dist).abs();
             let db =
                 (c.x * b.normal[0] + c.y * b.normal[1] + c.z * b.normal[2] - b.dist).abs();
-            db.partial_cmp(&da).unwrap()
+            db.total_cmp(&da)
         });
     if env_on!("DXVIEW_LADDERLOG") {
         println!(

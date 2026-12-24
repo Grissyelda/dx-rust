@@ -643,7 +643,29 @@ impl MeshAllocator {
             .chain(extracted_meshes.modified.iter())
             .chain(extracted_meshes.added.iter());
 
+        // DX RUST: a mesh extracted again keeps its place for `allocate_meshes` to reuse (which frees it there if the
+        // new data is another size); only the kinds of data it no longer has go now.
+        let again: bevy_platform::collections::HashMap<AssetId<Mesh>, &Mesh> = extracted_meshes
+            .extracted
+            .iter()
+            .filter(|(_, m)| m.get_vertex_buffer_size() > 0)
+            .map(|(id, m)| (*id, m))
+            .collect();
+
         for mesh_id in meshes_to_free {
+            if let Some(mesh) = again.get(mesh_id) {
+                if mesh.final_aabb.is_none() && mesh.final_uv_ranges.iter().all(Option::is_none) {
+                    deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::Metadata));
+                }
+                if mesh.get_index_buffer_bytes().is_none() {
+                    deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::Index));
+                }
+                #[cfg(feature = "morph")]
+                if mesh.get_morph_targets().is_none() {
+                    deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::MorphTarget));
+                }
+                continue;
+            }
             deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::Metadata));
             deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::Vertex));
             deallocation_stage.free(&MeshAllocationKey::new(*mesh_id, ElementClass::Index));

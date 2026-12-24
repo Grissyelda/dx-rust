@@ -1242,6 +1242,18 @@ pub fn sound_system(
         }
     }
     // Music: UpdateDynamicMusic (The Nameless Mod: TNMOggMusicManager's Ogg tracks, started once decoded).
+    music_tick(st, dt, &ph, &player, &npcs, &blockers);
+}
+
+/// Music: UpdateDynamicMusic (The Nameless Mod: TNMOggMusicManager's Ogg tracks, started once decoded).
+fn music_tick(
+    st: &mut SoundState,
+    dt: f32,
+    ph: &PlayerHealth,
+    player: &Player,
+    npcs: &Query<&Npc>,
+    blockers: &crate::actors::Blockers,
+) {
     if let (Some((tr, t)), Some(ogg)) = (st.ogg_want, st.ogg.as_mut()) {
         if let Some((intro, main)) = ogg.ready(tr) {
             st.audio.play_music_clips(intro, main, t);

@@ -2253,7 +2253,7 @@ mod tests {
         assert!(c2.lines.last().is_some_and(|l| l.ends_with('>')), "admin reaches logs");
         assert!(c2.lines.len() > before);
         let _ = take_effects();
-        TAGS.lock().unwrap().push("DXEDispatchLocation".into());
+        TAGS.lock().unwrap_or_else(|e| e.into_inner()).push("DXEDispatchLocation".into());
         let mut d = Console::new("DXEGAME", &mut assets, 7, &cx).expect("dxeg");
         // The mod's own command words.
         let (summon, list) = match &d.prog {

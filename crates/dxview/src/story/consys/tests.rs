@@ -36,7 +36,7 @@ fn state() -> Option<ConState> {
             ..Default::default()
         },
     );
-    SIGHT.lock().unwrap().push(Who::Actor(7));
+    SIGHT.lock().unwrap_or_else(|e| e.into_inner()).push(Who::Actor(7));
     Some(st)
 }
 
@@ -78,7 +78,7 @@ fn meet_paul_runs_to_the_end() {
         }
     }
     assert!(st.link.is_none());
-    assert!(PLAYED.lock().unwrap().iter().any(|n| n == "DL_StartGame"));
+    assert!(PLAYED.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|n| n == "DL_StartGame"));
     assert_eq!(
         st.take_events(),
         vec![("PaulRunningToPlayer".to_string(), true)]
@@ -124,7 +124,7 @@ fn mole_sells_ammo_with_credits() {
     let Some(mut st) = state() else { return };
     st.by_bind.insert("mole".into(), Who::Actor(9));
     st.actors.insert(Who::Actor(9), Actor { bind: "Mole".into(), pos: DVec3::new(80.0, 0.0, 0.0), pawn: true, alive: true, height: 43.0, radius: 20.0, eye: 38.0, ..Default::default() });
-    SIGHT.lock().unwrap().push(Who::Actor(9));
+    SIGHT.lock().unwrap_or_else(|e| e.into_inner()).push(Who::Actor(9));
     st.credits = 500;
     let mut fl = FlagBase::default();
     assert!(st.start_conversation(&mut fl, Who::Actor(9), Invoke::Frob, None));

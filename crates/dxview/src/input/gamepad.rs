@@ -315,12 +315,12 @@ fn read_pad(mut g: NonSendMut<GilrsRes>, f: &mut PadFrame, any_event: &mut bool)
         if crate::dualsense::touch_click() {
             f.held.push(PadBtn::Touch);
         }
-        *ACTIVE.lock().unwrap() = None;
+        *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = None;
         return;
     }
     // SDL3 (sdl3pad.rs) when it's there: it knows the most controllers by name.
     if crate::sdl3pad::active() {
-        *ACTIVE.lock().unwrap() = None;
+        *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Some(r) = crate::sdl3pad::read() {
             f.connected = true;
             f.name = r.name;
@@ -345,7 +345,7 @@ fn read_pad(mut g: NonSendMut<GilrsRes>, f: &mut PadFrame, any_event: &mut bool)
     }
     // The active pad: the first connected one.
     let pad = g.0.gamepads().find(|(_, p)| p.is_connected()).map(|(id, _)| id);
-    *ACTIVE.lock().unwrap() = pad;
+    *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = pad;
     if let Some(id) = pad {
         let p = g.0.gamepad(id);
         f.connected = true;
@@ -490,7 +490,7 @@ pub fn defaults() -> Vec<Option<PadBtn>> {
 }
 
 pub fn bindings() -> Vec<Option<PadBtn>> {
-    let mut g = BINDS.lock().unwrap();
+    let mut g = BINDS.lock().unwrap_or_else(|e| e.into_inner());
     if g.is_none() {
         let mut map = defaults();
         if let Ok(t) = std::fs::read_to_string(save_path()) {
@@ -516,7 +516,7 @@ pub fn set_bindings(map: Vec<Option<PadBtn>>) {
     if let Err(e) = std::fs::write(save_path(), text) {
         warn!("could not save pad bindings: {e}");
     }
-    *BINDS.lock().unwrap() = Some(map);
+    *BINDS.lock().unwrap_or_else(|e| e.into_inner()) = Some(map);
 }
 
 /// The button bound to a pad action (for prompts), by action name.
@@ -588,7 +588,7 @@ pub fn outputs(key_map: &[Input], dt: f32, ui: bool, snap_ok: bool) -> PadOut {
     if !f.connected {
         return out;
     }
-    let mut g = HOLD.lock().unwrap();
+    let mut g = HOLD.lock().unwrap_or_else(|e| e.into_inner());
     let h = g.get_or_insert_with(HoldState::default);
     // Taps from last frame's releases are held one frame so the game sees a press and a release.
     h.taps.retain_mut(|t| {
@@ -925,7 +925,7 @@ pub fn rumble(low: f32, high: f32, secs: f32) {
     if !connected() || secs <= 0.0 {
         return;
     }
-    let mut g = RUMBLE.lock().unwrap();
+    let mut g = RUMBLE.lock().unwrap_or_else(|e| e.into_inner());
     if g.len() < 16 {
         g.push((low.clamp(0.0, 1.0), high.clamp(0.0, 1.0), secs, secs));
     }
@@ -933,7 +933,7 @@ pub fn rumble(low: f32, high: f32, secs: f32) {
 
 /// The motors' strength now.
 pub fn rumble_now() -> (f32, f32) {
-    let g = RUMBLE.lock().unwrap();
+    let g = RUMBLE.lock().unwrap_or_else(|e| e.into_inner());
     let (mut lo, mut hi) = (0.0f32, 0.0f32);
     for &(l, h, left, len) in g.iter() {
         let k = (left / (len * 0.5)).min(1.0);
@@ -951,7 +951,7 @@ pub fn rumble_system(
 ) {
     let dt = time.delta_secs();
     {
-        let mut g = RUMBLE.lock().unwrap();
+        let mut g = RUMBLE.lock().unwrap_or_else(|e| e.into_inner());
         for r in g.iter_mut() {
             r.2 -= dt;
         }
@@ -964,7 +964,7 @@ pub fn rumble_system(
         return;
     }
     let Some(mut g) = gilrs else { return };
-    let Some(id) = *ACTIVE.lock().unwrap() else {
+    let Some(id) = *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) else {
         *effect = None;
         return;
     };

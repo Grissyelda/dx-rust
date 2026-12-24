@@ -701,80 +701,7 @@ pub fn gore_system(
             }
         }
     }
-    // Trickles run: slowing as they spend themselves, following the face; one that runs off the wall's lower
-    // edge drips off it, one that meets the floor ends in a small splat.
-    let mut ends: Vec<(DVec3, DVec3, f32, bool)> = Vec::new();
-    for (mut r, mut t) in &mut runs {
-        if r.done {
-            continue;
-        }
-        let step = r.speed * dt as f64;
-        r.len += step;
-        // Running dry: the speed falls off as the trickle uses itself up (a little faster near the end).
-        let spent = (r.len / r.max).min(1.0);
-        r.speed = (r.speed - dt as f64 * (6.0 + 30.0 * spent * spent)).max(0.0);
-        let mut stop = r.speed <= 0.5 || r.len >= r.max;
-        if r.len - r.checked > 3.0 {
-            r.checked = r.len;
-            let tip = r.base + r.down * r.len;
-            let h = lvl.collision.trace(tip + r.n * 4.0, tip - r.n * 6.0, DVec3::ZERO);
-            // How far in the face is at the tip (4 = where it was): much deeper = the face ended (an edge, a
-            // recess under it) and the bead drops off; much shallower = something sticks out (the trickle stops).
-            let depth = h.fraction * 10.0;
-            if h.fraction >= 1.0 || depth > 5.5 {
-                ends.push((tip + r.n * 1.5, DVec3::ZERO, r.width * 2.2, true));
-                stop = true;
-            } else if h.fraction <= 0.02 {
-                // Under the floor (the probe starts in solid): it ran down onto it - a small splat there.
-                ends.push((tip + r.n * 2.0 + DVec3::Z * 2.0, DVec3::Z, r.width * 3.0, false));
-                stop = true;
-            } else if depth < 2.5 && h.normal.z <= 0.6 {
-                stop = true;
-            } else if h.normal.z > 0.6 {
-                // Down onto a floor.
-                ends.push((tip, h.normal, r.width * 3.0, false));
-                stop = true;
-            } else if h.normal.dot(r.n) < 0.95 {
-                // The face bends: keep to it.
-                let n = h.normal;
-                let down = (DVec3::NEG_Z - n * DVec3::NEG_Z.dot(n)).normalize_or(r.down);
-                r.base = r.base + r.down * r.len - down * r.len;
-                r.down = down;
-                r.n = n;
-            }
-        }
-        if stop {
-            r.done = true;
-        }
-        let (base, down, nb) = (bv(r.base + r.n * 0.35), bv(r.down).normalize_or(Vec3::NEG_Y), bv(r.n).normalize_or(Vec3::X));
-        let wm = r.width * dx_level::METERS_PER_UNIT;
-        let len = (r.len as f32).max(0.5) * dx_level::METERS_PER_UNIT;
-        // Quad Y up the trickle, Z out of the wall, X = Y x Z (a right-handed frame).
-        let rot = Quat::from_mat3(&Mat3::from_cols((-down).cross(nb).normalize_or(Vec3::X), -down, nb));
-        t.translation = base + down * (len * 0.5);
-        t.rotation = rot;
-        t.scale = Vec3::new(wm, len, 1.0);
-        if let Some(b) = r.bead {
-            bead_moves.push((b, base + down * len + nb * 0.0005, rot, wm * 1.7));
-        }
-    }
-    for (b, at, rot, w) in bead_moves.drain(..) {
-        if let Ok(mut t) = beads.get_mut(b) {
-            t.translation = at;
-            t.rotation = rot;
-            t.scale = Vec3::new(w, w * 1.25, 1.0);
-        }
-    }
-    for (p, n, size, falls) in ends {
-        if falls {
-            st.drops.push(Drop::new(p, DVec3::ZERO, size));
-        } else {
-            // Onto the floor under the tip.
-            let h = lvl.collision.trace(p + DVec3::Z * 8.0, p - DVec3::Z * 16.0, DVec3::ZERO);
-            let (p, n) = if h.fraction < 1.0 { (p + DVec3::Z * 8.0 - DVec3::Z * 24.0 * h.fraction, h.normal) } else { (p, n) };
-            let _ = decal(lvl, &mut commands, &mut assets, &mut images, &mut materials, &mut meshes, st, p, n, size, None::<()>);
-        }
-    }
+    run_trickles(&mut commands, st, lvl, dt, &mut runs, &mut beads, &mut bead_moves, &mut assets, &mut images, &mut meshes, &mut materials);
     // The dead bleed out: a pool spreads under each killed body (not robots, not the knocked out), where its
     // ragdoll came to rest or where it lies.
     let mut rest_at: std::collections::HashMap<usize, DVec3> = rested.into_iter().collect();
@@ -932,6 +859,96 @@ pub fn gore_system(
                 let side = dir.cross((eye - head).normalize_or(Vec3::Z)).normalize_or(Vec3::X) * (d.size * 0.08).max(0.4) * dx_level::METERS_PER_UNIT;
                 quad.copy_from_slice(&[(head - side).into(), (head + side).into(), (tail + side).into(), (tail - side).into()]);
             }
+        }
+    }
+}
+
+/// Trickles run: slowing as they spend themselves, following the face; one that runs off the wall's lower
+/// edge drips off it, one that meets the floor ends in a small splat.
+#[allow(clippy::too_many_arguments)]
+fn run_trickles(
+    commands: &mut Commands,
+    st: &mut GoreState,
+    lvl: &dx_level::Level,
+    dt: f32,
+    runs: &mut Query<(&mut Run, &mut Transform), (Without<Pool>, Without<Bead>)>,
+    beads: &mut Query<&mut Transform, (With<Bead>, Without<Run>, Without<Pool>)>,
+    bead_moves: &mut Vec<(Entity, Vec3, Quat, f32)>,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    let mut ends: Vec<(DVec3, DVec3, f32, bool)> = Vec::new();
+    for (mut r, mut t) in runs.iter_mut() {
+        if r.done {
+            continue;
+        }
+        let step = r.speed * dt as f64;
+        r.len += step;
+        // Running dry: the speed falls off as the trickle uses itself up (a little faster near the end).
+        let spent = (r.len / r.max).min(1.0);
+        r.speed = (r.speed - dt as f64 * (6.0 + 30.0 * spent * spent)).max(0.0);
+        let mut stop = r.speed <= 0.5 || r.len >= r.max;
+        if r.len - r.checked > 3.0 {
+            r.checked = r.len;
+            let tip = r.base + r.down * r.len;
+            let h = lvl.collision.trace(tip + r.n * 4.0, tip - r.n * 6.0, DVec3::ZERO);
+            // How far in the face is at the tip (4 = where it was): much deeper = the face ended (an edge, a
+            // recess under it) and the bead drops off; much shallower = something sticks out (the trickle stops).
+            let depth = h.fraction * 10.0;
+            if h.fraction >= 1.0 || depth > 5.5 {
+                ends.push((tip + r.n * 1.5, DVec3::ZERO, r.width * 2.2, true));
+                stop = true;
+            } else if h.fraction <= 0.02 {
+                // Under the floor (the probe starts in solid): it ran down onto it - a small splat there.
+                ends.push((tip + r.n * 2.0 + DVec3::Z * 2.0, DVec3::Z, r.width * 3.0, false));
+                stop = true;
+            } else if depth < 2.5 && h.normal.z <= 0.6 {
+                stop = true;
+            } else if h.normal.z > 0.6 {
+                // Down onto a floor.
+                ends.push((tip, h.normal, r.width * 3.0, false));
+                stop = true;
+            } else if h.normal.dot(r.n) < 0.95 {
+                // The face bends: keep to it.
+                let n = h.normal;
+                let down = (DVec3::NEG_Z - n * DVec3::NEG_Z.dot(n)).normalize_or(r.down);
+                r.base = r.base + r.down * r.len - down * r.len;
+                r.down = down;
+                r.n = n;
+            }
+        }
+        if stop {
+            r.done = true;
+        }
+        let (base, down, nb) = (bv(r.base + r.n * 0.35), bv(r.down).normalize_or(Vec3::NEG_Y), bv(r.n).normalize_or(Vec3::X));
+        let wm = r.width * dx_level::METERS_PER_UNIT;
+        let len = (r.len as f32).max(0.5) * dx_level::METERS_PER_UNIT;
+        // Quad Y up the trickle, Z out of the wall, X = Y x Z (a right-handed frame).
+        let rot = Quat::from_mat3(&Mat3::from_cols((-down).cross(nb).normalize_or(Vec3::X), -down, nb));
+        t.translation = base + down * (len * 0.5);
+        t.rotation = rot;
+        t.scale = Vec3::new(wm, len, 1.0);
+        if let Some(b) = r.bead {
+            bead_moves.push((b, base + down * len + nb * 0.0005, rot, wm * 1.7));
+        }
+    }
+    for (b, at, rot, w) in bead_moves.drain(..) {
+        if let Ok(mut t) = beads.get_mut(b) {
+            t.translation = at;
+            t.rotation = rot;
+            t.scale = Vec3::new(w, w * 1.25, 1.0);
+        }
+    }
+    for (p, n, size, falls) in ends {
+        if falls {
+            st.drops.push(Drop::new(p, DVec3::ZERO, size));
+        } else {
+            // Onto the floor under the tip.
+            let h = lvl.collision.trace(p + DVec3::Z * 8.0, p - DVec3::Z * 16.0, DVec3::ZERO);
+            let (p, n) = if h.fraction < 1.0 { (p + DVec3::Z * 8.0 - DVec3::Z * 24.0 * h.fraction, h.normal) } else { (p, n) };
+            let _ = decal(lvl, commands, assets, images, materials, meshes, st, p, n, size, None::<()>);
         }
     }
 }

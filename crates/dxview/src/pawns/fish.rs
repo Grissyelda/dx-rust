@@ -195,59 +195,7 @@ pub fn fish_system(
     let lvl = &level.0;
     let dt = time.delta_secs().min(0.1);
     let dtd = dt as f64;
-    if !st.init {
-        st.init = true;
-        st.seed = 0xF15B_0A75;
-        for a in &lvl.actors {
-            let Some((class, coast_extra)) = fish_class(&a.class) else {
-                continue;
-            };
-            let Some(Value::Vector(l)) = find(&a.props, "Location") else {
-                continue;
-            };
-            let yaw = match find(&a.props, "Rotation") {
-                Some(Value::Rotator(r)) => r[1] as f64 * UNR,
-                _ => 0.0,
-            };
-            let pool = crate::critters::pool_count(&a.props);
-            let max = (fprop(&a.props, "MaxCount", 0.0) as usize).min(32);
-            let radius = fprop(&a.props, "Radius", 70.0);
-            let phe = fprop(&a.props, "PawnHomeExtent", 0.0);
-            let pos = DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64);
-            let home_extent = if bprop(&a.props, "bGeneratorIsHome", false) {
-                if phe > 0.0 {
-                    phe
-                } else {
-                    radius
-                }
-            } else {
-                0.0
-            };
-            let t = 0.25 + st.rand() as f32 * 0.75;
-            st.gens.push(Gen {
-                class,
-                coast_extra,
-                pos,
-                yaw,
-                active_area: fprop(&a.props, "ActiveArea", 1200.0),
-                radius,
-                home_extent,
-                turn_period: fprop(&a.props, "TurnPeriod", 0.8),
-                focus: fprop(&a.props, "Focus", 0.6),
-                max: if max == 0 { pool } else { max.min(pool.max(1)) },
-                pool,
-                fish: Vec::new(),
-                try_timer: t,
-                status_timer: 0.0,
-                velocity_timer: 0.0,
-                coast_timer: 0.0,
-                random_velocity: DVec3::ZERO,
-                sum_velocities: DVec3::ZERO,
-                flock_center: pos,
-            });
-        }
-        println!("fish: {} fish generators", st.gens.len());
-    }
+    build(&mut st, lvl);
 
     // Hits: Health 10, no carcass.
     for (e, dmg) in HITS
@@ -274,169 +222,8 @@ pub fn fish_system(
 
     // Generators.
     let mut to_spawn: Vec<(usize, DVec3, f64, f64)> = Vec::new();
-    for gi in 0..st.gens.len() {
-        // CheckPawnStatus once a second: transient fish far away and unseen for 5 s go back to the pool.
-        st.gens[gi].status_timer += dt;
-        if st.gens[gi].status_timer > 1.0 {
-            st.gens[gi].status_timer = 0.0;
-            let area = st.gens[gi].active_area;
-            let list = std::mem::take(&mut st.gens[gi].fish);
-            let mut keep = Vec::new();
-            for e in list {
-                if let Ok((_, f, _)) = fishes.get(e) {
-                    if f.pos.distance(me) >= area && f.unseen > 5.0 {
-                        commands.entity(e).despawn();
-                        st.gens[gi].pool += 1;
-                    } else {
-                        keep.push(e);
-                    }
-                }
-            }
-            st.gens[gi].fish = keep;
-        }
-        // UpdateSumVelocities every 0.5 s.
-        if !st.gens[gi].fish.is_empty() {
-            st.gens[gi].velocity_timer += dtd;
-            if st.gens[gi].velocity_timer >= 0.5 {
-                let mut sum = DVec3::ZERO;
-                let mut center = DVec3::ZERO;
-                let mut n = 0;
-                for &e in &st.gens[gi].fish {
-                    if let Ok((_, f, _)) = fishes.get(e) {
-                        sum += f.vel;
-                        center += f.pos;
-                        n += 1;
-                    }
-                }
-                let center = if n > 0 { center / n as f64 } else { st.gens[gi].pos };
-                let vt = st.gens[gi].velocity_timer;
-                let coast = st.gens[gi].coast_timer;
-                let new_coast = coast - vt;
-                if new_coast < -st.gens[gi].turn_period {
-                    // GenerateCoastPeriod
-                    let extra = st.gens[gi].coast_extra;
-                    let c = st.rand() * extra + 3.0;
-                    st.gens[gi].coast_timer = c;
-                    st.gens[gi].random_velocity = DVec3::ZERO;
-                } else {
-                    if coast >= 0.0 && new_coast < 0.0 {
-                        // GenerateRandomVelocity: a random yaw, 1.1 x the school's summed speed.
-                        let mag = sum.length().max(0.01);
-                        let a = (st.rand() * 32768.0).floor() * 2.0 * UNR;
-                        st.gens[gi].random_velocity = DVec3::new(a.cos(), a.sin(), 0.0) * mag * 1.1;
-                    }
-                    st.gens[gi].coast_timer = new_coast;
-                }
-                let g = &mut st.gens[gi];
-                g.sum_velocities = sum + g.random_velocity;
-                g.flock_center = center;
-                g.velocity_timer = 0.0;
-            }
-        }
-        // GeneratePawn every 0.25 s while the generator matters.
-        let g = &st.gens[gi];
-        if g.pos.distance(me) >= g.active_area || g.fish.len() >= g.max || g.pool == 0 {
-            continue;
-        }
-        st.gens[gi].try_timer -= dt;
-        if st.gens[gi].try_timer >= 0.0 {
-            continue;
-        }
-        st.gens[gi].try_timer = 0.25;
-        let class = st.gens[gi].class;
-        let d = assets.classes.defaults(class);
-        let cr = fprop(&d, "CollisionRadius", 7.0);
-        let ch = fprop(&d, "CollisionHeight", 4.0);
-        let (r1, r2, r3) = (st.rand(), st.rand(), st.rand());
-        let g = &st.gens[gi];
-        let dist = (r1.sqrt() * g.radius).max(cr * 2.0 + 1.0);
-        let a = r2 * TAU;
-        let p = (r3 - 0.5) * 0.6;
-        let want = g.pos + dir_of(a, p) * dist;
-        let h = lvl.collision.trace(g.pos, want, DVec3::new(cr, cr, ch));
-        let at = g.pos + (want - g.pos) * (h.fraction - 0.02).max(0.0);
-        if !swimmable(lvl, at, ch)
-            || at.distance(me) >= g.active_area
-            || crate::critters::player_sees(lvl, eye, fwd, at)
-        {
-            continue;
-        }
-        // RandomBiasedRotation(Rotation.Yaw, Focus, Rotation.Pitch, Focus).
-        let (r4, r5) = (st.rand(), st.rand());
-        let g = &st.gens[gi];
-        let yaw = g.yaw + (r4 * 2.0 - 1.0) * (1.0 - g.focus) * std::f64::consts::PI;
-        let pitch = (r5 * 2.0 - 1.0) * (1.0 - g.focus) * 0.25;
-        to_spawn.push((gi, at, yaw, pitch));
-    }
-    for (gi, at, yaw, pitch) in to_spawn {
-        let class = st.gens[gi].class;
-        let d = assets.classes.defaults(class);
-        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
-            continue;
-        };
-        let root = commands
-            .spawn((
-                Transform::from_translation(Vec3::from(ue_to_bevy(at.as_vec3().to_array()))),
-                Visibility::default(),
-            ))
-            .id();
-        let map = |p: [f32; 3]| ue_to_bevy(p);
-        let Some((m, parts, handles)) = spawn_mesh_parts(
-            &mesh_path,
-            fprop(&d, "DrawScale", 1.0) as f32,
-            &d,
-            &mut assets,
-            &mut images,
-            &mut meshes,
-            &mut materials,
-            &mut commands,
-            root,
-            &map,
-            None,
-        ) else {
-            commands.entity(root).despawn();
-            continue;
-        };
-        let am = Arc::new(anim_mesh(&m));
-        let mut clip = Clip::named(&am, "Swim", true).unwrap_or(Clip {
-            start: 0,
-            frames: 1,
-            rate: 1.0,
-            looping: true,
-            t: 0.0,
-        });
-        clip.t = st.rand() as f32 * 2.0;
-        let radius = fprop(&d, "CollisionRadius", 7.0);
-        let leader = st.rand() * 10.0 + 5.0;
-        let f = Fish {
-            gen: gi,
-            pos: at,
-            vel: DVec3::ZERO,
-            yaw,
-            pitch,
-            accel_dir: dir_of(yaw, pitch),
-            phase: Phase::Start(at + dir_of(yaw, pitch) * (radius + 5.0)),
-            leader_timer: leader,
-            forward_timer: -1.0,
-            bump_timer: 0.0,
-            abort_timer: 0.0,
-            unseen: 0.0,
-            radius,
-            height: fprop(&d, "CollisionHeight", 4.0),
-            water_speed: fprop(&d, "WaterSpeed", 50.0),
-            accel_rate: fprop(&d, "AccelRate", 500.0),
-            health: fprop(&d, "Health", 10.0) as f32,
-            mesh: am,
-            parts,
-            handles,
-            clip,
-            lit_at: DVec3::splat(1.0e9),
-        };
-        commands.entity(root).insert(f);
-        let g = &mut st.gens[gi];
-        g.fish.push(root);
-        g.pool -= 1;
-    }
+    generate(&mut commands, &mut st, &mut fishes, &mut assets, lvl, dt, dtd, eye, fwd, me, &mut to_spawn);
+    hatch(&mut commands, &mut st, to_spawn, &mut assets, &mut images, &mut meshes, &mut materials);
 
     // Per-generator flock data for PickDirection.
     let flock: Vec<(DVec3, DVec3, f64, DVec3, f64)> = st
@@ -618,6 +405,255 @@ pub fn fish_system(
         for (e, f, _) in &fishes {
             t.push((e, f.pos, f.radius, f.height));
         }
+    }
+}
+
+/// The map's fish generators, once.
+fn build(st: &mut FishState, lvl: &dx_level::Level) {
+    if !st.init {
+        st.init = true;
+        st.seed = 0xF15B_0A75;
+        for a in &lvl.actors {
+            let Some((class, coast_extra)) = fish_class(&a.class) else {
+                continue;
+            };
+            let Some(Value::Vector(l)) = find(&a.props, "Location") else {
+                continue;
+            };
+            let yaw = match find(&a.props, "Rotation") {
+                Some(Value::Rotator(r)) => r[1] as f64 * UNR,
+                _ => 0.0,
+            };
+            let pool = crate::critters::pool_count(&a.props);
+            let max = (fprop(&a.props, "MaxCount", 0.0) as usize).min(32);
+            let radius = fprop(&a.props, "Radius", 70.0);
+            let phe = fprop(&a.props, "PawnHomeExtent", 0.0);
+            let pos = DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64);
+            let home_extent = if bprop(&a.props, "bGeneratorIsHome", false) {
+                if phe > 0.0 {
+                    phe
+                } else {
+                    radius
+                }
+            } else {
+                0.0
+            };
+            let t = 0.25 + st.rand() as f32 * 0.75;
+            st.gens.push(Gen {
+                class,
+                coast_extra,
+                pos,
+                yaw,
+                active_area: fprop(&a.props, "ActiveArea", 1200.0),
+                radius,
+                home_extent,
+                turn_period: fprop(&a.props, "TurnPeriod", 0.8),
+                focus: fprop(&a.props, "Focus", 0.6),
+                max: if max == 0 { pool } else { max.min(pool.max(1)) },
+                pool,
+                fish: Vec::new(),
+                try_timer: t,
+                status_timer: 0.0,
+                velocity_timer: 0.0,
+                coast_timer: 0.0,
+                random_velocity: DVec3::ZERO,
+                sum_velocities: DVec3::ZERO,
+                flock_center: pos,
+            });
+        }
+        println!("fish: {} fish generators", st.gens.len());
+    }
+}
+
+/// FishGenerator: pools topped up out of sight, strays taken back, each school's sums made.
+#[allow(clippy::too_many_arguments)]
+fn generate(
+    commands: &mut Commands,
+    st: &mut FishState,
+    fishes: &mut Query<(Entity, &mut Fish, &mut Transform), Without<FlyCam>>,
+    assets: &mut RuntimeAssets,
+    lvl: &dx_level::Level,
+    dt: f32,
+    dtd: f64,
+    eye: DVec3,
+    fwd: DVec3,
+    me: DVec3,
+    to_spawn: &mut Vec<(usize, DVec3, f64, f64)>,
+) {
+    for gi in 0..st.gens.len() {
+        // CheckPawnStatus once a second: transient fish far away and unseen for 5 s go back to the pool.
+        st.gens[gi].status_timer += dt;
+        if st.gens[gi].status_timer > 1.0 {
+            st.gens[gi].status_timer = 0.0;
+            let area = st.gens[gi].active_area;
+            let list = std::mem::take(&mut st.gens[gi].fish);
+            let mut keep = Vec::new();
+            for e in list {
+                if let Ok((_, f, _)) = fishes.get(e) {
+                    if f.pos.distance(me) >= area && f.unseen > 5.0 {
+                        commands.entity(e).despawn();
+                        st.gens[gi].pool += 1;
+                    } else {
+                        keep.push(e);
+                    }
+                }
+            }
+            st.gens[gi].fish = keep;
+        }
+        // UpdateSumVelocities every 0.5 s.
+        if !st.gens[gi].fish.is_empty() {
+            st.gens[gi].velocity_timer += dtd;
+            if st.gens[gi].velocity_timer >= 0.5 {
+                let mut sum = DVec3::ZERO;
+                let mut center = DVec3::ZERO;
+                let mut n = 0;
+                for &e in &st.gens[gi].fish {
+                    if let Ok((_, f, _)) = fishes.get(e) {
+                        sum += f.vel;
+                        center += f.pos;
+                        n += 1;
+                    }
+                }
+                let center = if n > 0 { center / n as f64 } else { st.gens[gi].pos };
+                let vt = st.gens[gi].velocity_timer;
+                let coast = st.gens[gi].coast_timer;
+                let new_coast = coast - vt;
+                if new_coast < -st.gens[gi].turn_period {
+                    // GenerateCoastPeriod
+                    let extra = st.gens[gi].coast_extra;
+                    let c = st.rand() * extra + 3.0;
+                    st.gens[gi].coast_timer = c;
+                    st.gens[gi].random_velocity = DVec3::ZERO;
+                } else {
+                    if coast >= 0.0 && new_coast < 0.0 {
+                        // GenerateRandomVelocity: a random yaw, 1.1 x the school's summed speed.
+                        let mag = sum.length().max(0.01);
+                        let a = (st.rand() * 32768.0).floor() * 2.0 * UNR;
+                        st.gens[gi].random_velocity = DVec3::new(a.cos(), a.sin(), 0.0) * mag * 1.1;
+                    }
+                    st.gens[gi].coast_timer = new_coast;
+                }
+                let g = &mut st.gens[gi];
+                g.sum_velocities = sum + g.random_velocity;
+                g.flock_center = center;
+                g.velocity_timer = 0.0;
+            }
+        }
+        // GeneratePawn every 0.25 s while the generator matters.
+        let g = &st.gens[gi];
+        if g.pos.distance(me) >= g.active_area || g.fish.len() >= g.max || g.pool == 0 {
+            continue;
+        }
+        st.gens[gi].try_timer -= dt;
+        if st.gens[gi].try_timer >= 0.0 {
+            continue;
+        }
+        st.gens[gi].try_timer = 0.25;
+        let class = st.gens[gi].class;
+        let d = assets.classes.defaults(class);
+        let cr = fprop(&d, "CollisionRadius", 7.0);
+        let ch = fprop(&d, "CollisionHeight", 4.0);
+        let (r1, r2, r3) = (st.rand(), st.rand(), st.rand());
+        let g = &st.gens[gi];
+        let dist = (r1.sqrt() * g.radius).max(cr * 2.0 + 1.0);
+        let a = r2 * TAU;
+        let p = (r3 - 0.5) * 0.6;
+        let want = g.pos + dir_of(a, p) * dist;
+        let h = lvl.collision.trace(g.pos, want, DVec3::new(cr, cr, ch));
+        let at = g.pos + (want - g.pos) * (h.fraction - 0.02).max(0.0);
+        if !swimmable(lvl, at, ch)
+            || at.distance(me) >= g.active_area
+            || crate::critters::player_sees(lvl, eye, fwd, at)
+        {
+            continue;
+        }
+        // RandomBiasedRotation(Rotation.Yaw, Focus, Rotation.Pitch, Focus).
+        let (r4, r5) = (st.rand(), st.rand());
+        let g = &st.gens[gi];
+        let yaw = g.yaw + (r4 * 2.0 - 1.0) * (1.0 - g.focus) * std::f64::consts::PI;
+        let pitch = (r5 * 2.0 - 1.0) * (1.0 - g.focus) * 0.25;
+        to_spawn.push((gi, at, yaw, pitch));
+    }
+}
+
+/// The fish just decided on.
+fn hatch(
+    commands: &mut Commands,
+    st: &mut FishState,
+    to_spawn: Vec<(usize, DVec3, f64, f64)>,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for (gi, at, yaw, pitch) in to_spawn {
+        let class = st.gens[gi].class;
+        let d = assets.classes.defaults(class);
+        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
+            continue;
+        };
+        let root = commands
+            .spawn((
+                Transform::from_translation(Vec3::from(ue_to_bevy(at.as_vec3().to_array()))),
+                Visibility::default(),
+            ))
+            .id();
+        let map = |p: [f32; 3]| ue_to_bevy(p);
+        let Some((m, parts, handles)) = spawn_mesh_parts(
+            &mesh_path,
+            fprop(&d, "DrawScale", 1.0) as f32,
+            &d,
+            assets,
+            images,
+            meshes,
+            materials,
+            commands,
+            root,
+            &map,
+            None,
+        ) else {
+            commands.entity(root).despawn();
+            continue;
+        };
+        let am = Arc::new(anim_mesh(&m));
+        let mut clip = Clip::named(&am, "Swim", true).unwrap_or(Clip {
+            start: 0,
+            frames: 1,
+            rate: 1.0,
+            looping: true,
+            t: 0.0,
+        });
+        clip.t = st.rand() as f32 * 2.0;
+        let radius = fprop(&d, "CollisionRadius", 7.0);
+        let leader = st.rand() * 10.0 + 5.0;
+        let f = Fish {
+            gen: gi,
+            pos: at,
+            vel: DVec3::ZERO,
+            yaw,
+            pitch,
+            accel_dir: dir_of(yaw, pitch),
+            phase: Phase::Start(at + dir_of(yaw, pitch) * (radius + 5.0)),
+            leader_timer: leader,
+            forward_timer: -1.0,
+            bump_timer: 0.0,
+            abort_timer: 0.0,
+            unseen: 0.0,
+            radius,
+            height: fprop(&d, "CollisionHeight", 4.0),
+            water_speed: fprop(&d, "WaterSpeed", 50.0),
+            accel_rate: fprop(&d, "AccelRate", 500.0),
+            health: fprop(&d, "Health", 10.0) as f32,
+            mesh: am,
+            parts,
+            handles,
+            clip,
+            lit_at: DVec3::splat(1.0e9),
+        };
+        commands.entity(root).insert(f);
+        let g = &mut st.gens[gi];
+        g.fish.push(root);
+        g.pool -= 1;
     }
 }
 

@@ -29,7 +29,7 @@ struct WheelState {
 static STATE: Mutex<Option<WheelState>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut WheelState) -> R) -> R {
-    let mut g = STATE.lock().unwrap();
+    let mut g = STATE.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(WheelState::default))
 }
 

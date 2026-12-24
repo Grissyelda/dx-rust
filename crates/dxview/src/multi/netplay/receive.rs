@@ -88,40 +88,8 @@ pub fn net_in_system(
     // The playing map isn't ready (loading, title): wait.
     let playable = !crate::loader::busy() && !crate::menus::intro_map();
     // Joiner: travel with the host.
-    if role == Role::Client {
-        let (travel, reset) = with(|n| (n.travel_in.take(), n.reset_t.is_some())).unwrap_or((None, false));
-        if let (Some(map), true) = (travel.as_ref(), reset) {
-            // Everyone was down: the map again, with what this character had at its last save (not what he died with).
-            let id = CHARACTER.lock().ok().and_then(|c| c.as_ref().map(|c| c.id.clone()));
-            let carry = id.as_deref().and_then(crate::save::read_mp);
-            if let Ok(mut c) = CHARACTER.lock() {
-                if let Some(c) = c.as_mut() {
-                    c.carry = carry;
-                }
-            }
-            println!("NET reset: reloading {map} from the character's last save");
-            ALLOW_TRAVEL.store(true, std::sync::atomic::Ordering::Relaxed);
-            let ng = crate::travel::session().unwrap_or_default();
-            crate::loader::request(map, crate::loader::Goal::NewGame(ng));
-            ALLOW_TRAVEL.store(false, std::sync::atomic::Ordering::Relaxed);
-            return;
-        }
-        if let Some(map) = travel {
-            save_character_soon();
-            if !map.eq_ignore_ascii_case(&lvl.name) || !playable {
-                ALLOW_TRAVEL.store(true, std::sync::atomic::Ordering::Relaxed);
-                let first = with(|n| !n.placed_near_host && n.map_gen <= 1).unwrap_or(false);
-                let goal = if first || !playable {
-                    let ng = crate::travel::session().unwrap_or_default();
-                    crate::loader::Goal::NewGame(ng)
-                } else {
-                    crate::loader::Goal::Travel(None)
-                };
-                crate::loader::request(&map, goal);
-                ALLOW_TRAVEL.store(false, std::sync::atomic::Ordering::Relaxed);
-            }
-            return;
-        }
+    if joiner_travels(role, lvl, playable) {
+        return;
     }
     if !playable {
         return;
@@ -183,130 +151,13 @@ pub fn net_in_system(
         }
     }
     // Flags: the host's are everyone's.
-    if role == Role::Client {
-        if let Some(f) = with(|n| n.flags_in.take()).flatten() {
-            flags.0 = f;
-        }
-        if let Some(g) = with(|n| n.goals_in.take()).flatten() {
-            if let Some(st) = crate::consys::lock().as_mut() {
-                st.goals = g;
-            }
-        }
-    }
+    take_flags(role, &mut flags);
     // Movers.
-    let mv_in = with(|n| std::mem::take(&mut n.movers_in)).unwrap_or_default();
-    for m in mv_in {
-        let i = m.idx as usize;
-        let Some(rt) = movers.rt.get_mut(i) else { continue };
-        rt.location = DVec3::new(m.loc[0] as f64, m.loc[1] as f64, m.loc[2] as f64);
-        rt.rotation = m.rot;
-        rt.key_num = m.key;
-        rt.prev_key_num = m.prev;
-        rt.interpolating = m.interp;
-        rt.alpha = m.alpha as f64;
-        rt.rate = m.rate as f64;
-        rt.old_pos = DVec3::new(m.old_pos[0] as f64, m.old_pos[1] as f64, m.old_pos[2] as f64);
-        rt.old_rot = m.old_rot;
-        rt.opening = m.opening;
-        rt.locked = m.locked;
-        rt.destroyed = m.destroyed;
-        rt.close_timer = (m.close >= 0.0).then_some(m.close as f64);
-        rt.moved_since_lit = true;
-        if let Some(e) = movers.entities.get(i) {
-            if let Ok(mut tf) = tfs.get_mut(*e) {
-                tf.translation = Vec3::from(dx_level::ue_to_bevy(m.loc));
-                tf.rotation = crate::movers::bevy_rotation(m.rot);
-            }
-        }
-    }
+    take_movers(&mut movers, &mut tfs);
     // Host: a joiner's door, switch or lock.
-    if role == Role::Host {
-        let (fm, ff, lk) = with(|n| (std::mem::take(&mut n.frob_movers), std::mem::take(&mut n.frob_fixtures), std::mem::take(&mut n.locks))).unwrap_or_default();
-        for (who, i) in fm {
-            let i = i as usize;
-            if i < movers.rt.len() {
-                let at = with(|n| n.remotes.iter().find(|r| r.id == who).map(|r| DVec3::new(r.st.pos[0] as f64, r.st.pos[1] as f64, r.st.pos[2] as f64))).flatten().unwrap_or(player.body.location);
-                let _ = crate::movers::frob(lvl, &mut movers, i, at, false);
-            }
-        }
-        for a in ff {
-            if let Some(b) = blockers.list.iter().position(|c| c.actor == a as usize) {
-                crate::fixtures::frob(b);
-            }
-        }
-        for (i, l) in lk {
-            let i = i as usize;
-            if i < movers.rt.len() {
-                let tag = lvl.movers[i].tag.clone();
-                for (j, info) in lvl.movers.iter().enumerate() {
-                    if j == i || (!tag.is_empty() && !tag.eq_ignore_ascii_case("DeusExMover") && info.tag.eq_ignore_ascii_case(&tag)) {
-                        movers.rt[j].locked = l;
-                    }
-                }
-            }
-        }
-        // Joiners' dispatched events go through the host's devices (and so back to everyone).
-        let ev = with(|n| std::mem::take(&mut n.events_in)).unwrap_or_default();
-        events.0.extend(ev);
-        let ns = with(|n| {
-            std::mem::take(&mut n.noises_in)
-                .into_iter()
-                .map(|(p, at, r)| (n.remotes.iter().find(|x| x.id == p).and_then(|x| x.blocker), at, r))
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
-        for (body, at, r) in ns {
-            let who = body.map(crate::ai::Target::Pawn);
-            noises.0.push(crate::stealth::Noise {
-                pos: DVec3::new(at[0] as f64, at[1] as f64, at[2] as f64),
-                volume: 1.0,
-                radius: r,
-                maker: who,
-                instigator: who,
-                kind: crate::stealth::NoiseKind::WeaponFire,
-            });
-        }
-    }
+    joiner_uses(role, lvl, &mut movers, &player, &mut events, &mut noises, &blockers);
     // Hits a joiner's shots made.
-    if role == Role::Host {
-        let hs = with(|n| std::mem::take(&mut n.hits_in)).unwrap_or_default();
-        for (from_peer, on, dmg, kind, at, from) in hs {
-            let body = with(|n| n.remotes.iter().find(|r| r.id == from_peer).and_then(|r| r.blocker)).flatten();
-            match on {
-                HitOn::Pawn(a) => {
-                    let Some(b) = npcs.iter().find(|(_, n, ..)| n.actor == a as usize && n.net.is_none()).map(|(_, n, ..)| n.blocker) else { continue };
-                    hits.0.push(crate::damage::PawnHit { world: false,
-                        blocker: b,
-                        damage: dmg,
-                        damage_type: crate::util::intern(&kind),
-                        hit_loc: DVec3::new(at[0] as f64, at[1] as f64, at[2] as f64),
-                        attacker: body,
-                        attacker_pos: DVec3::new(from[0] as f64, from[1] as f64, from[2] as f64),
-                    });
-                }
-                HitOn::Player(p) => {
-                    let ff = with(|n| n.rules.friendly_fire || !n.rules.coop).unwrap_or(false);
-                    if !ff {
-                        continue;
-                    }
-                    // The shooter's weapon, and where it hit (from the victim's centre).
-                    let (weapon, scoped) = with(|n| n.remotes.iter().find(|r| r.id == from_peer).map(|r| (r.st.weapon.clone(), r.st.scoped))).flatten().unwrap_or_default();
-                    crate::deathmatch::note_damage(p, from_peer);
-                    if p == 0 {
-                        with(|n| n.last_by = Some(from_peer));
-                        let c = player.body.location;
-                        let local = [at[0] - c.x as f32, at[1] - c.y as f32, at[2] - c.z as f32];
-                        take_hit(&mut ph, &player, dmg, &kind, from, Some(from_peer), Some(local), &weapon, scoped);
-                    } else {
-                        with(|n| {
-                            let local = n.remotes.iter().find(|r| r.id == p).map(|r| [at[0] - r.st.pos[0], at[1] - r.st.pos[1], at[2] - r.st.pos[2]]);
-                            send_to(n, p, &Msg::Damage { damage: dmg, kind, from, by: Some(from_peer), at: local, weapon, scoped }, true)
-                        });
-                    }
-                }
-            }
-        }
-    }
+    joiner_hits(role, &mut ph, &player, &mut hits, &mut npcs);
     // Damage the host sent us (pawns' shots at our body there).
     let dmg = with(|n| std::mem::take(&mut n.damage_in)).unwrap_or_default();
     for (d, kind, from, by, at, weapon, scoped) in dmg {
@@ -401,6 +252,240 @@ pub fn net_in_system(
     for (id, look, st) in spawn_reqs {
         spawn_body(id, &look, &st);
     }
+    pose_bodies(lvl, my_map, &mut npcs);
+
+    // Joiner: every placed pawn is the host's.
+    host_pawns(&mut commands, role, lvl, placed, my_map, &mut player, &mut blockers, &mut npcs, &mut cams);
+
+    // DXVIEW_NETLOG: what this side has, every 5 s.
+    if env_on!("DXVIEW_NETLOG") {
+        static T: Mutex<f32> = Mutex::new(0.0);
+        let mut t = T.lock().unwrap_or_else(|e| e.into_inner());
+        *t += dt;
+        if *t >= 5.0 {
+            *t = 0.0;
+            let puppets = npcs.iter().filter(|(_, n, ..)| n.net.is_some() && n.net_player.is_none()).count();
+            let bodies: Vec<String> = npcs
+                .iter()
+                .filter_map(|(_, n, d, ..)| n.net_player.map(|p| format!("{p}@{:.0},{:.0},{:.0} {}", d.body.location.x, d.body.location.y, d.body.location.z, n.anim)))
+                .collect();
+            let me = player.body.location;
+            with(|n| {
+                println!(
+                    "NETLOG {:?} id {} welcomed {} remotes {:?} puppets {puppets} bodies {bodies:?} me {:.0},{:.0},{:.0} hp {:.0}",
+                    n.role,
+                    n.my_id,
+                    n.welcomed,
+                    n.remotes.iter().map(|r| (r.id, r.look.name.clone(), r.ping as i32)).collect::<Vec<_>>(),
+                    me.x,
+                    me.y,
+                    me.z,
+                    ph.hp
+                )
+            });
+        }
+    }
+    // Death and getting up again near the host.
+    respawn_tick(&mut ph, &mut player, &mut inv, lvl, &blockers, dt, my_map);
+}
+
+/// Joiner: travels with the host. True when a map change was asked for.
+fn joiner_travels(role: Role, lvl: &dx_level::Level, playable: bool) -> bool {
+    if role == Role::Client {
+        let (travel, reset) = with(|n| (n.travel_in.take(), n.reset_t.is_some())).unwrap_or((None, false));
+        if let (Some(map), true) = (travel.as_ref(), reset) {
+            // Everyone was down: the map again, with what this character had at its last save (not what he died with).
+            let id = CHARACTER.lock().ok().and_then(|c| c.as_ref().map(|c| c.id.clone()));
+            let carry = id.as_deref().and_then(crate::save::read_mp);
+            if let Ok(mut c) = CHARACTER.lock() {
+                if let Some(c) = c.as_mut() {
+                    c.carry = carry;
+                }
+            }
+            println!("NET reset: reloading {map} from the character's last save");
+            ALLOW_TRAVEL.store(true, std::sync::atomic::Ordering::Relaxed);
+            let ng = crate::travel::session().unwrap_or_default();
+            crate::loader::request(map, crate::loader::Goal::NewGame(ng));
+            ALLOW_TRAVEL.store(false, std::sync::atomic::Ordering::Relaxed);
+            return true;
+        }
+        if let Some(map) = travel {
+            save_character_soon();
+            if !map.eq_ignore_ascii_case(&lvl.name) || !playable {
+                ALLOW_TRAVEL.store(true, std::sync::atomic::Ordering::Relaxed);
+                let first = with(|n| !n.placed_near_host && n.map_gen <= 1).unwrap_or(false);
+                let goal = if first || !playable {
+                    let ng = crate::travel::session().unwrap_or_default();
+                    crate::loader::Goal::NewGame(ng)
+                } else {
+                    crate::loader::Goal::Travel(None)
+                };
+                crate::loader::request(&map, goal);
+                ALLOW_TRAVEL.store(false, std::sync::atomic::Ordering::Relaxed);
+            }
+            return true;
+        }
+    }
+    false
+}
+
+/// Flags: the host's are everyone's.
+fn take_flags(role: Role, flags: &mut crate::ai::GameFlags) {
+    if role == Role::Client {
+        if let Some(f) = with(|n| n.flags_in.take()).flatten() {
+            flags.0 = f;
+        }
+        if let Some(g) = with(|n| n.goals_in.take()).flatten() {
+            if let Some(st) = crate::consys::lock().as_mut() {
+                st.goals = g;
+            }
+        }
+    }
+}
+
+/// Doors and lifts as the host has them.
+fn take_movers(movers: &mut crate::movers::Movers, tfs: &mut Query<&mut Transform, Without<Npc>>) {
+    let mv_in = with(|n| std::mem::take(&mut n.movers_in)).unwrap_or_default();
+    for m in mv_in {
+        let i = m.idx as usize;
+        let Some(rt) = movers.rt.get_mut(i) else { continue };
+        rt.location = DVec3::new(m.loc[0] as f64, m.loc[1] as f64, m.loc[2] as f64);
+        rt.rotation = m.rot;
+        rt.key_num = m.key;
+        rt.prev_key_num = m.prev;
+        rt.interpolating = m.interp;
+        rt.alpha = m.alpha as f64;
+        rt.rate = m.rate as f64;
+        rt.old_pos = DVec3::new(m.old_pos[0] as f64, m.old_pos[1] as f64, m.old_pos[2] as f64);
+        rt.old_rot = m.old_rot;
+        rt.opening = m.opening;
+        rt.locked = m.locked;
+        rt.destroyed = m.destroyed;
+        rt.close_timer = (m.close >= 0.0).then_some(m.close as f64);
+        rt.moved_since_lit = true;
+        if let Some(e) = movers.entities.get(i) {
+            if let Ok(mut tf) = tfs.get_mut(*e) {
+                tf.translation = Vec3::from(dx_level::ue_to_bevy(m.loc));
+                tf.rotation = crate::movers::bevy_rotation(m.rot);
+            }
+        }
+    }
+}
+
+/// Host: a joiner's door, switch or lock.
+fn joiner_uses(
+    role: Role,
+    lvl: &dx_level::Level,
+    movers: &mut crate::movers::Movers,
+    player: &crate::Player,
+    events: &mut crate::devices::GameEvents,
+    noises: &mut crate::stealth::Noises,
+    blockers: &crate::actors::Blockers,
+) {
+    if role == Role::Host {
+        let (fm, ff, lk) = with(|n| (std::mem::take(&mut n.frob_movers), std::mem::take(&mut n.frob_fixtures), std::mem::take(&mut n.locks))).unwrap_or_default();
+        for (who, i) in fm {
+            let i = i as usize;
+            if i < movers.rt.len() {
+                let at = with(|n| n.remotes.iter().find(|r| r.id == who).map(|r| DVec3::new(r.st.pos[0] as f64, r.st.pos[1] as f64, r.st.pos[2] as f64))).flatten().unwrap_or(player.body.location);
+                let _ = crate::movers::frob(lvl, movers, i, at, false);
+            }
+        }
+        for a in ff {
+            if let Some(b) = blockers.list.iter().position(|c| c.actor == a as usize) {
+                crate::fixtures::frob(b);
+            }
+        }
+        for (i, l) in lk {
+            let i = i as usize;
+            if i < movers.rt.len() {
+                let tag = lvl.movers[i].tag.clone();
+                for (j, info) in lvl.movers.iter().enumerate() {
+                    if j == i || (!tag.is_empty() && !tag.eq_ignore_ascii_case("DeusExMover") && info.tag.eq_ignore_ascii_case(&tag)) {
+                        movers.rt[j].locked = l;
+                    }
+                }
+            }
+        }
+        // Joiners' dispatched events go through the host's devices (and so back to everyone).
+        let ev = with(|n| std::mem::take(&mut n.events_in)).unwrap_or_default();
+        events.0.extend(ev);
+        let ns = with(|n| {
+            std::mem::take(&mut n.noises_in)
+                .into_iter()
+                .map(|(p, at, r)| (n.remotes.iter().find(|x| x.id == p).and_then(|x| x.blocker), at, r))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+        for (body, at, r) in ns {
+            let who = body.map(crate::ai::Target::Pawn);
+            noises.0.push(crate::stealth::Noise {
+                pos: DVec3::new(at[0] as f64, at[1] as f64, at[2] as f64),
+                volume: 1.0,
+                radius: r,
+                maker: who,
+                instigator: who,
+                kind: crate::stealth::NoiseKind::WeaponFire,
+            });
+        }
+    }
+}
+
+/// Hits a joiner's shots made.
+fn joiner_hits(
+    role: Role,
+    ph: &mut PlayerHealth,
+    player: &crate::Player,
+    hits: &mut crate::damage::PawnHits,
+    npcs: &mut Query<(Entity, &mut Npc, &crate::actors::Deco, &mut Visibility, Option<&OutOfWorld>)>,
+) {
+    if role == Role::Host {
+        let hs = with(|n| std::mem::take(&mut n.hits_in)).unwrap_or_default();
+        for (from_peer, on, dmg, kind, at, from) in hs {
+            let body = with(|n| n.remotes.iter().find(|r| r.id == from_peer).and_then(|r| r.blocker)).flatten();
+            match on {
+                HitOn::Pawn(a) => {
+                    let Some(b) = npcs.iter().find(|(_, n, ..)| n.actor == a as usize && n.net.is_none()).map(|(_, n, ..)| n.blocker) else { continue };
+                    hits.0.push(crate::damage::PawnHit { world: false,
+                        blocker: b,
+                        damage: dmg,
+                        damage_type: crate::util::intern(&kind),
+                        hit_loc: DVec3::new(at[0] as f64, at[1] as f64, at[2] as f64),
+                        attacker: body,
+                        attacker_pos: DVec3::new(from[0] as f64, from[1] as f64, from[2] as f64),
+                    });
+                }
+                HitOn::Player(p) => {
+                    let ff = with(|n| n.rules.friendly_fire || !n.rules.coop).unwrap_or(false);
+                    if !ff {
+                        continue;
+                    }
+                    // The shooter's weapon, and where it hit (from the victim's centre).
+                    let (weapon, scoped) = with(|n| n.remotes.iter().find(|r| r.id == from_peer).map(|r| (r.st.weapon.clone(), r.st.scoped))).flatten().unwrap_or_default();
+                    crate::deathmatch::note_damage(p, from_peer);
+                    if p == 0 {
+                        with(|n| n.last_by = Some(from_peer));
+                        let c = player.body.location;
+                        let local = [at[0] - c.x as f32, at[1] - c.y as f32, at[2] - c.z as f32];
+                        take_hit(ph, player, dmg, &kind, from, Some(from_peer), Some(local), &weapon, scoped);
+                    } else {
+                        with(|n| {
+                            let local = n.remotes.iter().find(|r| r.id == p).map(|r| [at[0] - r.st.pos[0], at[1] - r.st.pos[1], at[2] - r.st.pos[2]]);
+                            send_to(n, p, &Msg::Damage { damage: dmg, kind, from, by: Some(from_peer), at: local, weapon, scoped }, true)
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Other players' bodies as their games last said: place, pose, flashlight, running augmentations.
+fn pose_bodies(
+    lvl: &dx_level::Level,
+    my_map: u32,
+    npcs: &mut Query<(Entity, &mut Npc, &crate::actors::Deco, &mut Visibility, Option<&OutOfWorld>)>,
+) {
     let poses: Vec<(u8, NetPose)> = with(|n| {
         n.remotes
             .iter()
@@ -463,7 +548,7 @@ pub fn net_in_system(
         let hit = eye + dir * (900.0 * tr.fraction - 48.0).max(16.0);
         crate::dynlight::hold(0xF00D_0000_0000 | id as u64, hit, crate::dynlight::Spec::new(32, 32, 210, 5.0), 0.0);
     }
-    for (_, mut npc, ..) in &mut npcs {
+    for (_, mut npc, ..) in npcs.iter_mut() {
         if let Some(p) = npc.net_player {
             match poses.iter().find(|(id, _)| *id == p) {
                 Some((_, pose)) => {
@@ -478,12 +563,25 @@ pub fn net_in_system(
             }
         }
     }
+}
 
-    // Joiner: every placed pawn is the host's.
+/// Joiner: every placed pawn is the host's.
+#[allow(clippy::too_many_arguments)]
+fn host_pawns(
+    commands: &mut Commands,
+    role: Role,
+    lvl: &dx_level::Level,
+    placed: usize,
+    my_map: u32,
+    player: &mut crate::Player,
+    blockers: &mut crate::actors::Blockers,
+    npcs: &mut Query<(Entity, &mut Npc, &crate::actors::Deco, &mut Visibility, Option<&OutOfWorld>)>,
+    cams: &mut Query<&mut crate::FlyCam>,
+) {
     if role == Role::Client {
         let pin = with(|n| std::mem::take(&mut n.pawns_in)).unwrap_or_default();
         let mut net_hidden = with(|n| std::mem::take(&mut n.net_hidden)).unwrap_or_default();
-        for (e, mut npc, deco, mut vis, out) in &mut npcs {
+        for (e, mut npc, deco, mut vis, out) in npcs.iter_mut() {
             // (Bodies the map placed have no blocker: they lie where they are, searchable, on every machine.)
             if npc.net_player.is_some() || npc.actor >= placed || npc.blocker >= blockers.list.len() {
                 continue;
@@ -563,44 +661,13 @@ pub fn net_in_system(
             player.body.velocity = DVec3::ZERO;
             // Facing the host.
             let d = h - player.body.location;
-            for mut c in &mut cams {
+            for mut c in cams.iter_mut() {
                 c.yaw = -(d.y.atan2(d.x) as f32) - std::f32::consts::FRAC_PI_2;
                 c.pitch = 0.0;
             }
             with(|n| n.placed_near_host = true);
         }
     }
-
-    // DXVIEW_NETLOG: what this side has, every 5 s.
-    if env_on!("DXVIEW_NETLOG") {
-        static T: Mutex<f32> = Mutex::new(0.0);
-        let mut t = T.lock().unwrap_or_else(|e| e.into_inner());
-        *t += dt;
-        if *t >= 5.0 {
-            *t = 0.0;
-            let puppets = npcs.iter().filter(|(_, n, ..)| n.net.is_some() && n.net_player.is_none()).count();
-            let bodies: Vec<String> = npcs
-                .iter()
-                .filter_map(|(_, n, d, ..)| n.net_player.map(|p| format!("{p}@{:.0},{:.0},{:.0} {}", d.body.location.x, d.body.location.y, d.body.location.z, n.anim)))
-                .collect();
-            let me = player.body.location;
-            with(|n| {
-                println!(
-                    "NETLOG {:?} id {} welcomed {} remotes {:?} puppets {puppets} bodies {bodies:?} me {:.0},{:.0},{:.0} hp {:.0}",
-                    n.role,
-                    n.my_id,
-                    n.welcomed,
-                    n.remotes.iter().map(|r| (r.id, r.look.name.clone(), r.ping as i32)).collect::<Vec<_>>(),
-                    me.x,
-                    me.y,
-                    me.z,
-                    ph.hp
-                )
-            });
-        }
-    }
-    // Death and getting up again near the host.
-    respawn_tick(&mut ph, &mut player, &mut inv, lvl, &blockers, dt, my_map);
 }
 
 /// Turn one network event into work for the game.

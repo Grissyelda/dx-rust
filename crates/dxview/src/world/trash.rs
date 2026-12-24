@@ -198,75 +198,7 @@ pub fn trash_system(
     let _prof = crate::prof::scope("trash::trash_system");
     let lvl = &level.0;
     let dt = time.delta_secs().min(0.1);
-    if !st.init {
-        st.init = true;
-        st.seed = 0x7A5C_0FF1;
-        for a in &lvl.actors {
-            let Some(pos) = loc_of(&a.props) else {
-                continue;
-            };
-            if a.class == "TrashGenerator" {
-                let yaw = match find(&a.props, "Rotation") {
-                    Some(Value::Rotator(r)) => r[1] as f64 / 65536.0 * std::f64::consts::TAU,
-                    _ => 0.0,
-                };
-                let tumble = matches!(find(&a.props, "TrashType"), Some(Value::Byte(1)));
-                st.gens.push((
-                    pos,
-                    fprop(&a.props, "Frequency", 0.0),
-                    fprop(&a.props, "WindSpeed", 0.0),
-                    0.0,
-                    tumble,
-                ));
-                st.yaw_dirs.push(DVec3::new(yaw.cos(), yaw.sin(), 0.0));
-            }
-            // The Nameless Mod's MothGenerator: a placed PawnGenerator of Moths (a TNMFly); it stops in water.
-            // uc: MothGenerator.ZoneChange
-            if a.class.eq_ignore_ascii_case("MothGenerator") && crate::tnmmode::active() {
-                let pool = crate::critters::pool_count(&a.props);
-                let max = fprop(&a.props, "MaxCount", 0.0) as usize;
-                st.flies.push(FlyGen {
-                    class: "Moth".into(),
-                    pos,
-                    active_area: fprop(&a.props, "ActiveArea", 700.0),
-                    radius: fprop(&a.props, "Radius", 50.0),
-                    max: if max == 0 { pool } else { max },
-                    pool,
-                    flies: Vec::new(),
-                    try_timer: 0.0,
-                    stopped: crate::critters::in_water(lvl, pos),
-                    burst: 0,
-                });
-            }
-            // DeusExDecoration.BeginPlay: 10% of fly-generating decorations get flies.
-            if flag(&a.props, "bGenerateFlies") && a.class != "FlyGenerator" && st.rand() < 0.1 {
-                let d = assets.classes.defaults("FlyGenerator");
-                let pool = match find(&d, "PawnClasses") {
-                    Some(Value::Struct(_, b)) if b.len() >= 4 => {
-                        i32::from_le_bytes([b[0], b[1], b[2], b[3]]).max(0) as usize
-                    }
-                    _ => 8,
-                };
-                st.flies.push(FlyGen {
-                    class: "Fly".into(),
-                    pos,
-                    active_area: fprop(&d, "ActiveArea", 700.0),
-                    radius: fprop(&d, "Radius", 50.0),
-                    max: fprop(&d, "MaxCount", 3.0) as usize,
-                    pool,
-                    flies: Vec::new(),
-                    try_timer: 0.0,
-                    stopped: false,
-                    burst: 0,
-                });
-            }
-        }
-        println!(
-            "trash: {} trash generators, {} fly swarms",
-            st.gens.len(),
-            st.flies.len()
-        );
-    }
+    build(&mut st, lvl, &mut assets);
 
     // TrashGenerator.Tick: every 0.1 s, a sheet with probability Frequency.
     let mut new_trash: Vec<(&'static str, DVec3, DVec3)> = QUEUE
@@ -288,67 +220,7 @@ pub fn trash_system(
             new_trash.push((if tumble { "Tumbleweed" } else { "TrashPaper" }, pos, dir));
         }
     }
-    for (class, pos, dir) in new_trash {
-        let d = assets.classes.defaults(class);
-        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
-            continue;
-        };
-        let root = commands
-            .spawn((
-                Transform::from_translation(Vec3::from(ue_to_bevy(pos.as_vec3().to_array()))),
-                Visibility::default(),
-            ))
-            .id();
-        let map = |p: [f32; 3]| ue_to_bevy(p);
-        let Some((m, parts, handles)) = spawn_mesh_parts(
-            &mesh_path,
-            fprop(&d, "DrawScale", 1.0) as f32,
-            &d,
-            &mut assets,
-            &mut images,
-            &mut meshes,
-            &mut materials,
-            &mut commands,
-            root,
-            &map,
-            None,
-        ) else {
-            commands.entity(root).despawn();
-            continue;
-        };
-        let am = Arc::new(anim_mesh(&m));
-        let clip = Clip::named(&am, "Blowing", true)
-            .or_else(|| Clip::named(&am, "Still", true))
-            .unwrap_or(Clip {
-                start: 0,
-                frames: 1,
-                rate: 1.0,
-                looping: true,
-                t: 0.0,
-            });
-        // rot = RotRand(true) with Yaw 0: pitch and roll spin at up to a full turn a second.
-        let rot_rate = [st.rand() * 65536.0, st.rand() * 65536.0];
-        commands.entity(root).insert(Trash {
-            pos,
-            vz: 0.0,
-            dir,
-            rot_rate,
-            rot: [0.0; 3],
-            rnd: 1.0,
-            time: 0.0,
-            stopped: false,
-            posed_still: false,
-            life: fprop(&d, "LifeSpan", 30.0) as f32,
-            die_in: f32::MAX,
-            height: fprop(&d, "CollisionHeight", 6.0),
-            radius: fprop(&d, "CollisionRadius", 6.0),
-            mesh: am,
-            parts,
-            handles,
-            clip,
-            lit_at: DVec3::splat(1e9),
-        });
-    }
+    throw_out(&mut commands, &mut st, new_trash, &mut assets, &mut images, &mut meshes, &mut materials);
 
     for (e, mut t, mut tf) in &mut trash {
         let t = &mut *t;
@@ -479,61 +351,7 @@ pub fn trash_system(
         let at = st.flies[gi].pos + v * st.flies[gi].radius * st.rand();
         spawn_at.push((gi, at));
     }
-    for (gi, at) in spawn_at {
-        let d = assets.classes.defaults(&st.flies[gi].class);
-        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
-            continue;
-        };
-        let root = commands
-            .spawn((
-                Transform::from_translation(Vec3::from(ue_to_bevy(at.as_vec3().to_array()))),
-                Visibility::default(),
-            ))
-            .id();
-        let map = |p: [f32; 3]| ue_to_bevy(p);
-        let Some((m, parts, handles)) = spawn_mesh_parts(
-            &mesh_path,
-            fprop(&d, "DrawScale", 1.0) as f32,
-            &d,
-            &mut assets,
-            &mut images,
-            &mut meshes,
-            &mut materials,
-            &mut commands,
-            root,
-            &map,
-            None,
-        ) else {
-            commands.entity(root).despawn();
-            continue;
-        };
-        let am = Arc::new(anim_mesh(&m));
-        let clip = Clip::named(&am, "Still", true).unwrap_or(Clip {
-            start: 0,
-            frames: 1,
-            rate: 1.0,
-            looping: true,
-            t: 0.0,
-        });
-        let air = fprop(&d, "AirSpeed", 100.0);
-        let v0 = st.vrand() * air * 0.5;
-        st.flies[gi].pool = st.flies[gi].pool.saturating_sub(1);
-        st.flies[gi].flies.push(root);
-        let key = crate::sound::key_of(&format!("fly{}", root.to_bits()));
-        commands.entity(root).insert(Fly {
-            gen: gi,
-            pos: at,
-            vel: v0,
-            air_speed: air,
-            accel: fprop(&d, "AccelRate", 500.0),
-            key,
-            mesh: am,
-            parts,
-            handles,
-            clip,
-            lit_at: DVec3::splat(1e9),
-        });
-    }
+    hatch_flies(&mut commands, &mut st, spawn_at, &mut assets, &mut images, &mut meshes, &mut materials);
     for (e, mut f, mut tf) in &mut flies {
         let f = &mut *f;
         let Some(g) = st.flies.get(f.gen) else {
@@ -596,6 +414,223 @@ pub fn trash_system(
             25.0 * 7.0,
             1.0,
         );
+    }
+}
+
+/// The map's trash generators and fly swarms, once.
+fn build(
+    st: &mut TrashState,
+    lvl: &dx_level::Level,
+    assets: &mut RuntimeAssets,
+) {
+    if !st.init {
+        st.init = true;
+        st.seed = 0x7A5C_0FF1;
+        for a in &lvl.actors {
+            let Some(pos) = loc_of(&a.props) else {
+                continue;
+            };
+            if a.class == "TrashGenerator" {
+                let yaw = match find(&a.props, "Rotation") {
+                    Some(Value::Rotator(r)) => r[1] as f64 / 65536.0 * std::f64::consts::TAU,
+                    _ => 0.0,
+                };
+                let tumble = matches!(find(&a.props, "TrashType"), Some(Value::Byte(1)));
+                st.gens.push((
+                    pos,
+                    fprop(&a.props, "Frequency", 0.0),
+                    fprop(&a.props, "WindSpeed", 0.0),
+                    0.0,
+                    tumble,
+                ));
+                st.yaw_dirs.push(DVec3::new(yaw.cos(), yaw.sin(), 0.0));
+            }
+            // The Nameless Mod's MothGenerator: a placed PawnGenerator of Moths (a TNMFly); it stops in water.
+            // uc: MothGenerator.ZoneChange
+            if a.class.eq_ignore_ascii_case("MothGenerator") && crate::tnmmode::active() {
+                let pool = crate::critters::pool_count(&a.props);
+                let max = fprop(&a.props, "MaxCount", 0.0) as usize;
+                st.flies.push(FlyGen {
+                    class: "Moth".into(),
+                    pos,
+                    active_area: fprop(&a.props, "ActiveArea", 700.0),
+                    radius: fprop(&a.props, "Radius", 50.0),
+                    max: if max == 0 { pool } else { max },
+                    pool,
+                    flies: Vec::new(),
+                    try_timer: 0.0,
+                    stopped: crate::critters::in_water(lvl, pos),
+                    burst: 0,
+                });
+            }
+            // DeusExDecoration.BeginPlay: 10% of fly-generating decorations get flies.
+            if flag(&a.props, "bGenerateFlies") && a.class != "FlyGenerator" && st.rand() < 0.1 {
+                let d = assets.classes.defaults("FlyGenerator");
+                let pool = match find(&d, "PawnClasses") {
+                    Some(Value::Struct(_, b)) if b.len() >= 4 => {
+                        i32::from_le_bytes([b[0], b[1], b[2], b[3]]).max(0) as usize
+                    }
+                    _ => 8,
+                };
+                st.flies.push(FlyGen {
+                    class: "Fly".into(),
+                    pos,
+                    active_area: fprop(&d, "ActiveArea", 700.0),
+                    radius: fprop(&d, "Radius", 50.0),
+                    max: fprop(&d, "MaxCount", 3.0) as usize,
+                    pool,
+                    flies: Vec::new(),
+                    try_timer: 0.0,
+                    stopped: false,
+                    burst: 0,
+                });
+            }
+        }
+        println!(
+            "trash: {} trash generators, {} fly swarms",
+            st.gens.len(),
+            st.flies.len()
+        );
+    }
+}
+
+/// New sheets and tumbleweeds.
+fn throw_out(
+    commands: &mut Commands,
+    st: &mut TrashState,
+    new_trash: Vec<(&'static str, DVec3, DVec3)>,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for (class, pos, dir) in new_trash {
+        let d = assets.classes.defaults(class);
+        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
+            continue;
+        };
+        let root = commands
+            .spawn((
+                Transform::from_translation(Vec3::from(ue_to_bevy(pos.as_vec3().to_array()))),
+                Visibility::default(),
+            ))
+            .id();
+        let map = |p: [f32; 3]| ue_to_bevy(p);
+        let Some((m, parts, handles)) = spawn_mesh_parts(
+            &mesh_path,
+            fprop(&d, "DrawScale", 1.0) as f32,
+            &d,
+            assets,
+            images,
+            meshes,
+            materials,
+            commands,
+            root,
+            &map,
+            None,
+        ) else {
+            commands.entity(root).despawn();
+            continue;
+        };
+        let am = Arc::new(anim_mesh(&m));
+        let clip = Clip::named(&am, "Blowing", true)
+            .or_else(|| Clip::named(&am, "Still", true))
+            .unwrap_or(Clip {
+                start: 0,
+                frames: 1,
+                rate: 1.0,
+                looping: true,
+                t: 0.0,
+            });
+        // rot = RotRand(true) with Yaw 0: pitch and roll spin at up to a full turn a second.
+        let rot_rate = [st.rand() * 65536.0, st.rand() * 65536.0];
+        commands.entity(root).insert(Trash {
+            pos,
+            vz: 0.0,
+            dir,
+            rot_rate,
+            rot: [0.0; 3],
+            rnd: 1.0,
+            time: 0.0,
+            stopped: false,
+            posed_still: false,
+            life: fprop(&d, "LifeSpan", 30.0) as f32,
+            die_in: f32::MAX,
+            height: fprop(&d, "CollisionHeight", 6.0),
+            radius: fprop(&d, "CollisionRadius", 6.0),
+            mesh: am,
+            parts,
+            handles,
+            clip,
+            lit_at: DVec3::splat(1e9),
+        });
+    }
+}
+
+/// The flies just decided on.
+fn hatch_flies(
+    commands: &mut Commands,
+    st: &mut TrashState,
+    spawn_at: Vec<(usize, DVec3)>,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for (gi, at) in spawn_at {
+        let d = assets.classes.defaults(&st.flies[gi].class);
+        let Some(Value::Path(mesh_path)) = find(&d, "Mesh").cloned() else {
+            continue;
+        };
+        let root = commands
+            .spawn((
+                Transform::from_translation(Vec3::from(ue_to_bevy(at.as_vec3().to_array()))),
+                Visibility::default(),
+            ))
+            .id();
+        let map = |p: [f32; 3]| ue_to_bevy(p);
+        let Some((m, parts, handles)) = spawn_mesh_parts(
+            &mesh_path,
+            fprop(&d, "DrawScale", 1.0) as f32,
+            &d,
+            assets,
+            images,
+            meshes,
+            materials,
+            commands,
+            root,
+            &map,
+            None,
+        ) else {
+            commands.entity(root).despawn();
+            continue;
+        };
+        let am = Arc::new(anim_mesh(&m));
+        let clip = Clip::named(&am, "Still", true).unwrap_or(Clip {
+            start: 0,
+            frames: 1,
+            rate: 1.0,
+            looping: true,
+            t: 0.0,
+        });
+        let air = fprop(&d, "AirSpeed", 100.0);
+        let v0 = st.vrand() * air * 0.5;
+        st.flies[gi].pool = st.flies[gi].pool.saturating_sub(1);
+        st.flies[gi].flies.push(root);
+        let key = crate::sound::key_of(&format!("fly{}", root.to_bits()));
+        commands.entity(root).insert(Fly {
+            gen: gi,
+            pos: at,
+            vel: v0,
+            air_speed: air,
+            accel: fprop(&d, "AccelRate", 500.0),
+            key,
+            mesh: am,
+            parts,
+            handles,
+            clip,
+            lit_at: DVec3::splat(1e9),
+        });
     }
 }
 

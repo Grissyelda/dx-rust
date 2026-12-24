@@ -135,6 +135,7 @@ pub fn run() {
     // already installed it once the data folder was known.
     #[cfg(not(target_os = "android"))]
     crash::install();
+    watchdog::start();
     // This run's log file (logs/ in the data folder): everything printed from here on goes there too.
     runlog::start();
     // RecompLauncher's achievement channel (only when it started us).

@@ -41,7 +41,7 @@ pub fn page_map() -> Option<Map> {
 
 /// Offer clickable rects (x, y, w, h in UI units).
 pub fn offer(layer: u8, m: Map, rects: impl IntoIterator<Item = (i32, i32, i32, i32)>) {
-    let mut g = NEXT.lock().unwrap();
+    let mut g = NEXT.lock().unwrap_or_else(|e| e.into_inner());
     for (x, y, w, h) in rects {
         if w <= 0 || h <= 0 {
             continue;
@@ -53,18 +53,18 @@ pub fn offer(layer: u8, m: Map, rects: impl IntoIterator<Item = (i32, i32, i32, 
 
 /// PreUpdate (keybinds): last frame's offers become the targets; the topmost layer only.
 pub fn swap_frame() -> bool {
-    let mut n = NEXT.lock().unwrap();
+    let mut n = NEXT.lock().unwrap_or_else(|e| e.into_inner());
     let top = n.iter().map(|r| r.0).max().unwrap_or(0);
     let cur: Vec<[f32; 4]> = n.iter().filter(|r| r.0 == top).map(|r| r.1).collect();
     n.clear();
     let any = !cur.is_empty();
-    *CUR.lock().unwrap() = cur;
+    *CUR.lock().unwrap_or_else(|e| e.into_inner()) = cur;
     any
 }
 
 /// The centre of the widget to snap to from `at` going `dir` (unit, screen y down).
 pub fn pick(at: Vec2, dir: Vec2) -> Option<Vec2> {
-    let rects = CUR.lock().unwrap().clone();
+    let rects = CUR.lock().unwrap_or_else(|e| e.into_inner()).clone();
     pick_in(&rects, at, dir)
 }
 

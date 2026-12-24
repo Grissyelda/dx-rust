@@ -370,10 +370,31 @@ pub fn lens_system(
     }
 }
 
+/// The water materials with some water under a roof: the only ones Modern Water still shows the original's moving
+/// picture on (the open sea never samples it, so its simulation needn't run: fire_textures.rs).
+static INDOOR: Mutex<Vec<AssetId<WaterMaterial>>> = Mutex::new(Vec::new());
+
+pub fn note_indoor(id: AssetId<WaterMaterial>) {
+    if let Ok(mut v) = INDOOR.lock() {
+        v.push(id);
+    }
+}
+
+/// Another map: its own water materials come next.
+pub fn reset_level() {
+    if let Ok(mut v) = INDOOR.lock() {
+        v.clear();
+    }
+}
+
+pub fn shows_picture(id: AssetId<WaterMaterial>) -> bool {
+    !modern() || INDOOR.lock().is_ok_and(|v| v.contains(&id))
+}
+
 /// How high each band of waves stands: 1 = the calm harbour, rising with the storm (the long waves most).
 pub fn sea_heights() -> [f32; 3] {
     let s = storm();
-    [1.0 + 2.2 * s, 1.0 + 0.9 * s, 1.0 + 0.5 * s]
+    [1.0 + 2.6 * s, 1.0 + 1.0 * s, 1.0 + 0.5 * s]
 }
 
 /// The surface's height (metres) at a Bevy-space x, z, at time t: the long waves the shader moves the grid by.

@@ -21,3 +21,5 @@ Used through `[patch.crates-io]` in the workspace Cargo.toml.
   readback to make.
 - `renderer/frame_times.rs` (new), `renderer/mod.rs`, `view/window/mod.rs`, `pipelined_rendering.rs`: clocks for the waits
   of a frame (swapchain image, present, the main thread waiting for the render thread), for the profiler and hitch.log.
+- `slab_allocator.rs`, `mesh/allocator.rs`: a mesh uploaded again at the same size is written over in place (upstream frees
+  and allocates it anew, and rebuilds the whole buffer when nothing else is in it).

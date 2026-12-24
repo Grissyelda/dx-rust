@@ -622,6 +622,13 @@ pub(crate) fn spawn_batch_entity<'c>(
             let wm = ast.water_mats.add(water::material(base, b.water_opaque, ph, bs.mask_ph.clone()));
             lb.water_list.mats.push(wm.clone());
             lb.water_list.opaque.push(b.water_opaque);
+            let roofed = b.indices.chunks_exact(3).any(|t| {
+                let u = bevy_to_ue(b.positions[t[0] as usize]);
+                !water_under_sky(level, glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64 + 8.0))
+            });
+            if roofed {
+                water::note_indoor(wm.id());
+            }
             mirror::add_water(&mut lb.mirrors, &wm, &b.positions, &b.indices);
             // Flat sheets get a dark backing under their moving surface (see water::WaterBacking).
             let (lo, hi) = b.positions.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));

@@ -29,6 +29,8 @@ pub mod skincolor;
 pub mod dds;
 pub mod relief;
 pub mod tjunc;
+mod faces;
+mod zones;
 
 pub const METERS_PER_UNIT: f32 = 1.0 / 52.5;
 
@@ -1078,717 +1080,24 @@ pub fn build_level(
     tex_dir: &Path,
     classes: &mut unreal_pkg::classes::ClassDb,
 ) -> Result<Level, String> {
-    // The level's own BSP is the Model with the most nodes.
-    let mut best: Option<objects::Model> = None;
-    for e in &pkg.exports {
-        if pkg.class_name(e.class_index) != "Model" {
-            continue;
-        }
-        if let Ok(m) = objects::read_model(pkg, e) {
-            if best.as_ref().map(|b| m.nodes.len() > b.nodes.len()).unwrap_or(true) {
-                best = Some(m);
-            }
-        }
-    }
-    let model = best.ok_or_else(|| "map contains no BSP model".to_string())?;
-
-    let sky_loc = find_sky_location(pkg);
-    // The BSP zones whose ZoneInfo is a SkyZoneInfo: faces seen from inside them are the sky room.
-    let sky_zones: Vec<usize> = model
-        .zone_actors
-        .iter()
-        .enumerate()
-        .filter(|(_, &za)| za > 0 && pkg.exports.get(za as usize - 1).is_some_and(|e| pkg.class_name(e.class_index) == "SkyZoneInfo"))
-        .map(|(i, _)| i)
-        .collect();
-    // Several sky rooms: each SkyZoneInfo zone's actor location; the room of the first SkyZoneInfo (sky_loc) first.
-    let actor_props = |za: i32| -> Vec<props::Property> {
-        let Some(e) = pkg.exports.get(za as usize - 1) else { return Vec::new() };
-        let mut r = Reader::new(pkg.export_data(e), 0);
-        if e.flags & props::RF_HAS_STACK != 0 && props::skip_state_frame(&mut r).is_err() {
-            return Vec::new();
-        }
-        props::read_properties(pkg, &mut r).unwrap_or_default()
-    };
-    let mut sky_room_list: Vec<(usize, [f32; 3])> = sky_zones
-        .iter()
-        .map(|&z| {
-            let loc = match props::find(&actor_props(model.zone_actors[z]), "Location") {
-                Some(Value::Vector(l)) => *l,
-                _ => [0.0; 3],
-            };
-            (z, loc)
-        })
-        .collect();
-    if let Some(c) = sky_loc {
-        sky_room_list.sort_by_key(|r| r.1 != c);
-    }
-    let room_of_zone = |z: usize| sky_room_list.iter().position(|r| r.0 == z).unwrap_or(0) as u8;
-    let zone_sky_room: Vec<u8> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 || sky_room_list.len() < 2 {
-                return 0;
-            }
-            let Some(e) = pkg.exports.get(za as usize - 1) else { return 0 };
-            if !pkg.class_name(e.class_index).eq_ignore_ascii_case("MultiSkyZoneInfo") {
-                return 0;
-            }
-            match props::find(&actor_props(za), "MasterSkyZoneInfo") {
-                Some(Value::Object(m)) if *m > 0 => model
-                    .zone_actors
-                    .iter()
-                    .position(|&x| x == *m)
-                    .map_or(0, room_of_zone),
-                _ => 0,
-            }
-        })
-        .collect();
-    // Per-zone texture pan speeds (zone 0 / no actor: ZoneInfo defaults of 1.0).
-    let zone_pan: Vec<[f32; 2]> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 {
-                return [1.0, 1.0];
-            }
-            let Some(e) = pkg.exports.get(za as usize - 1) else { return [1.0, 1.0] };
-            let ps = classes.actor_properties(pkg, e).unwrap_or_default();
-            let g = |n: &str| match props::find(&ps, n) {
-                Some(Value::Float(v)) => *v,
-                _ => 1.0,
-            };
-            [g("TexUPanSpeed"), g("TexVPanSpeed")]
-        })
-        .collect();
-    let mut zone_sky: Vec<bool> = vec![false; model.zone_actors.len().max(1)];
-    let mut sky_area = 0.0f32;
-    let zone_water: Vec<Option<f32>> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 {
-                return None;
-            }
-            let e = pkg.exports.get(za as usize - 1)?;
-            let ps = classes.actor_properties(pkg, e).unwrap_or_default();
-            let water = pkg.class_name(e.class_index) == "WaterZone" || matches!(props::find(&ps, "bWaterZone"), Some(Value::Bool(true)));
-            if !water {
-                return None;
-            }
-            Some(match props::find(&ps, "ZoneFluidFriction") {
-                Some(Value::Float(v)) => *v,
-                _ => 1.2,
-            })
-        })
-        .collect();
-    let zone_pain: Vec<Option<(f32, String)>> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 {
-                return None;
-            }
-            let e = pkg.exports.get(za as usize - 1)?;
-            let ps = classes.actor_properties(pkg, e).unwrap_or_default();
-            if !matches!(props::find(&ps, "bPainZone"), Some(Value::Bool(true))) {
-                return None;
-            }
-            let dps = match props::find(&ps, "DamagePerSec") {
-                Some(Value::Int(v)) => *v as f32,
-                _ => 0.0,
-            };
-            let ty = match props::find(&ps, "DamageType") {
-                Some(Value::Name(n)) => n.clone(),
-                _ => String::new(),
-            };
-            Some((dps, ty))
-        })
-        .collect();
-    let zone_rules: Vec<ZoneRule> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 {
-                return ZoneRule::default();
-            }
-            let Some(e) = pkg.exports.get(za as usize - 1) else { return ZoneRule::default() };
-            let ps = classes.actor_properties(pkg, e).unwrap_or_default();
-            let b = |k: &str| matches!(props::find(&ps, k), Some(Value::Bool(true)));
-            let name = |k: &str| match props::find(&ps, k) {
-                Some(Value::Name(n)) if !n.eq_ignore_ascii_case("None") => n.clone(),
-                _ => String::new(),
-            };
-            let vel = match props::find(&ps, "ZoneVelocity") {
-                Some(Value::Vector(v)) => *v,
-                _ => [0.0; 3],
-            };
-            ZoneRule {
-                tag: name("Tag"),
-                pain: b("bPainZone"),
-                dps: match props::find(&ps, "DamagePerSec") {
-                    Some(Value::Int(v)) => *v as f32,
-                    _ => 0.0,
-                },
-                damage_type: name("DamageType"),
-                kill: b("bKillZone"),
-                neutral: b("bNeutralZone"),
-                velocity: vel,
-                player_event: name("ZonePlayerEvent"),
-                no_inventory: b("bNoInventory"),
-                no_oxygen: b("bNoOxygen"),
-                class: pkg.class_name(e.class_index).to_string(),
-                gravity: match props::find(&ps, "ZoneGravity") {
-                    Some(Value::Vector(v)) => *v,
-                    _ => [0.0, 0.0, -950.0],
-                },
-                props: if matches!(pkg.class_name(e.class_index), "ZoneInfo" | "WaterZone" | "SkyZoneInfo" | "LevelInfo" | "DeusExLevelInfo" | "WarpZoneInfo") {
-                    Vec::new()
-                } else {
-                    ps.clone()
-                },
-                warp: (pkg.class_name(e.class_index) == "WarpZoneInfo"
-                    || matches!(props::find(&ps, "OtherSideURL"), Some(Value::Str(_))))
-                .then(|| {
-                    let other = match props::find(&ps, "OtherSideURL") {
-                        Some(Value::Str(v)) => v.clone(),
-                        _ => String::new(),
-                    };
-                    let mut f = [0.0f32; 12];
-                    if let Some(Value::Struct(_, bytes)) = props::find(&ps, "WarpCoords") {
-                        for (k, c) in bytes.chunks_exact(4).take(12).enumerate() {
-                            f[k] = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
-                        }
-                    }
-                    let mut destinations: Vec<(u32, String)> = ps
-                        .iter()
-                        .filter(|p| p.name.eq_ignore_ascii_case("Destinations"))
-                        .filter_map(|p| match &p.value {
-                            Value::Str(s) => Some((p.index, s.clone())),
-                            _ => None,
-                        })
-                        .collect();
-                    destinations.sort_by_key(|x| x.0);
-                    WarpZone {
-                        tag: name("Tag"),
-                        destinations: destinations.into_iter().map(|x| x.1).collect(),
-                        this_tag: name("ThisTag"),
-                        other,
-                        origin: [f[0], f[1], f[2]],
-                        axes: [[f[3], f[4], f[5]], [f[6], f[7], f[8]], [f[9], f[10], f[11]]],
-                    }
-                }),
-            }
-        })
-        .collect();
-    // Zone ambient light (ZoneInfo AmbientBrightness / Hue / Saturation; the level's own LevelInfo for zone 0),
-    // which the engine starts every lightmap texel from.
-    let level_info = pkg.exports.iter().find(|e| pkg.class_name(e.class_index) == "LevelInfo");
-    let ambient_of = |ps: &[props::Property]| -> [f32; 3] {
-        let b = |n: &str| match props::find(ps, n) {
-            Some(Value::Byte(v)) => Some(*v),
-            _ => None,
-        };
-        let br = b("AmbientBrightness").unwrap_or(0) as f32 / 255.0;
-        let c = lighting::hsv_white(b("AmbientHue").unwrap_or(0), b("AmbientSaturation").unwrap_or(255));
-        [c[0] * br, c[1] * br, c[2] * br]
-    };
-    let level_ambient = level_info.and_then(|e| classes.actor_properties(pkg, e)).map(|ps| ambient_of(&ps)).unwrap_or([0.0; 3]);
-    let zone_ambient: Vec<[f32; 3]> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            if za <= 0 {
-                return level_ambient;
-            }
-            pkg.exports.get(za as usize - 1).and_then(|e| classes.actor_properties(pkg, e)).map(|ps| ambient_of(&ps)).unwrap_or(level_ambient)
-        })
-        .collect();
-    // Reverb zones (ZoneInfo bReverbZone): Delay / Gain taps, MasterGain, CutoffHz.
-    let zone_echo: Vec<Option<ZoneEcho>> = model
-        .zone_actors
-        .iter()
-        .map(|&za| {
-            let ps = if za <= 0 {
-                level_info.and_then(|e| classes.actor_properties(pkg, e))?
-            } else {
-                pkg.exports.get(za as usize - 1).and_then(|e| classes.actor_properties(pkg, e))?
-            };
-            if !matches!(props::find(&ps, "bReverbZone"), Some(Value::Bool(true))) {
-                return None;
-            }
-            let mut e = ZoneEcho { delays: [0; 6], gains: [0; 6], master: 100, cutoff_hz: 6000 };
-            for p in &ps {
-                let i = p.index as usize;
-                match (p.name.as_str(), &p.value) {
-                    ("Delay", Value::Byte(v)) if i < 6 => e.delays[i] = *v,
-                    ("Gain", Value::Byte(v)) if i < 6 => e.gains[i] = *v,
-                    ("MasterGain", Value::Byte(v)) => e.master = *v,
-                    ("CutoffHz", Value::Int(v)) => e.cutoff_hz = *v,
-                    _ => {}
-                }
-            }
-            Some(e)
-        })
-        .collect();
-    let mut baked = lighting::bake(pkg, &model, classes, &zone_ambient);
+    let model = level_model(pkg)?;
+    let zones = zones::Zones::read(pkg, &model, classes);
+    let mut baked = lighting::bake(pkg, &model, classes, &zones.ambient);
     // Actors lit while this level is built start from their zone's ambient light too.
     let bsp_collision = collision::BspCollision::new(&model);
-    actors::set_building_ambient(Some((bsp_collision.zone_tree(), zone_ambient.clone())));
-    let mut stats = LevelStats { nodes: model.nodes.len(), ..Default::default() };
+    actors::set_building_ambient(Some((bsp_collision.zone_tree(), zones.ambient.clone())));
     let sys_dir = tex_dir.parent().map(|p| p.join("System")).unwrap_or_default();
     let mut lib = TexLib { dir: tex_dir.to_path_buf(), sys_dir, pkgs: HashMap::new(), hd_pkgs: HashMap::new(), hd_scope: false, hd_used: 0, dds_used: 0, info: HashMap::new() };
-    let mut textures: Vec<TextureImage> = Vec::new();
-    // material object ref -> (texture index, masked)
-    let mut tex_cache: HashMap<i32, Option<(usize, bool)>> = HashMap::new();
-    let mut detail_paths: Vec<(usize, String, f32)> = Vec::new();
-    // The game's texel size of each level texture (UVs use it; an HD texture has more pixels).
-    let mut logical: HashMap<usize, (f32, f32)> = HashMap::new();
     lib.hd_scope = true;
-    let mut batch_index: HashMap<(Option<usize>, SurfaceClass, bool, [i32; 2], Option<[i32; 4]>, bool, bool, u8), usize> = HashMap::new();
-    let mut batches: Vec<Batch> = Vec::new();
-    let mut bmin = [f32::MAX; 3];
-    let mut bmax = [f32::MIN; 3];
-
-    let mut ladders: Vec<LadderFace> = Vec::new();
-    let mut ladder_mat: HashMap<i32, bool> = HashMap::new();
-    let mut floors: Vec<FloorFace> = Vec::new();
-    let mut walls: Vec<WallFace> = Vec::new();
-    let mut floor_groups: Vec<String> = Vec::new();
-    let mut floor_mat: HashMap<i32, u16> = HashMap::new();
-    // The surfaces drawn lit outside the sky room: the atlas patches that dynamic lights can reach (lmlights.rs).
-    let mut lit_surfs: std::collections::HashSet<usize> = std::collections::HashSet::new();
-    // Emissive Surfaces: the faces that glow (emissive.rs), and each glowing texture's average colour.
-    let emit_on = emissive::on();
-    let mut glow_faces: Vec<emissive::GlowFace> = Vec::new();
-    let mut glow_color: HashMap<usize, Option<[f32; 3]>> = HashMap::new();
-    let tjunctions = tjunc::TJunctions::new(&model);
-    for node in &model.nodes {
-        if node.num_vertices < 3 {
-            continue;
-        }
-        let Some(surf) = model.surfaces.get(node.surf as usize) else { continue };
-        // Ladders: any face whose texture sits in a group called "Ladder" (CoreTexMetal.Ladder.ladder_a ...).
-        let is_ladder = *ladder_mat.entry(surf.material).or_insert_with(|| {
-            surf.material != 0 && pkg.object_path(surf.material).split('.').rev().nth(1).is_some_and(|g| g.eq_ignore_ascii_case("Ladder"))
-        });
-        if is_ladder {
-            let pts: Vec<[f64; 3]> = (0..node.num_vertices as usize)
-                .filter_map(|k| model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)))
-                .map(|q| [q[0] as f64, q[1] as f64, q[2] as f64])
-                .collect();
-            let n = [node.plane[0] as f64, node.plane[1] as f64, node.plane[2] as f64];
-            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
-            if pts.len() >= 3 && (n[2] / l).abs() < 0.7 {
-                let n = [n[0] / l, n[1] / l, n[2] / l];
-                let dist = pts[0][0] * n[0] + pts[0][1] * n[1] + pts[0][2] * n[2];
-                ladders.push(LadderFace { normal: n, dist, points: pts });
-            }
-        }
-        // Floors (for footstep sounds): solid faces pointing up, tagged with their texture's group.
-        {
-            let n = [node.plane[0] as f64, node.plane[1] as f64, node.plane[2] as f64];
-            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
-            if n[2] / l <= 0.5 && surf.poly_flags & (pf::NOT_SOLID | pf::PORTAL) == 0 && surf.material != 0 {
-                let pts: Vec<[f64; 3]> = (0..node.num_vertices as usize)
-                    .filter_map(|k| model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)))
-                    .map(|q| [q[0] as f64, q[1] as f64, q[2] as f64])
-                    .collect();
-                if pts.len() >= 3 {
-                    let group = *floor_mat.entry(surf.material).or_insert_with(|| {
-                        let g = pkg.object_path(surf.material).split('.').rev().nth(1).unwrap_or("").to_string();
-                        match floor_groups.iter().position(|x| *x == g) {
-                            Some(i) => i as u16,
-                            None => {
-                                floor_groups.push(g);
-                                (floor_groups.len() - 1) as u16
-                            }
-                        }
-                    });
-                    let nn = [n[0] / l, n[1] / l, n[2] / l];
-                    let dist = pts[0][0] * nn[0] + pts[0][1] * nn[1] + pts[0][2] * nn[2];
-                    let mut min = [f64::MAX; 3];
-                    let mut max = [f64::MIN; 3];
-                    for p in &pts {
-                        for a in 0..3 {
-                            min[a] = min[a].min(p[a]);
-                            max[a] = max[a].max(p[a]);
-                        }
-                    }
-                    walls.push(WallFace { normal: nn, dist, group, min, max });
-                }
-            }
-            if n[2] / l > 0.5 && surf.poly_flags & (pf::NOT_SOLID | pf::PORTAL) == 0 {
-                let pts: Vec<[f64; 3]> = (0..node.num_vertices as usize)
-                    .filter_map(|k| model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)))
-                    .map(|q| [q[0] as f64, q[1] as f64, q[2] as f64])
-                    .collect();
-                if pts.len() >= 3 {
-                    let group = *floor_mat.entry(surf.material).or_insert_with(|| {
-                        let g = if surf.material == 0 { String::new() } else { pkg.object_path(surf.material).split('.').rev().nth(1).unwrap_or("").to_string() };
-                        match floor_groups.iter().position(|x| *x == g) {
-                            Some(i) => i as u16,
-                            None => {
-                                floor_groups.push(g);
-                                (floor_groups.len() - 1) as u16
-                            }
-                        }
-                    });
-                    let nn = [n[0] / l, n[1] / l, n[2] / l];
-                    let dist = pts[0][0] * nn[0] + pts[0][1] * nn[1] + pts[0][2] * nn[2];
-                    let min = [pts.iter().map(|p| p[0]).fold(f64::MAX, f64::min), pts.iter().map(|p| p[1]).fold(f64::MAX, f64::min)];
-                    let max = [pts.iter().map(|p| p[0]).fold(f64::MIN, f64::max), pts.iter().map(|p| p[1]).fold(f64::MIN, f64::max)];
-                    floors.push(FloorFace { normal: nn, dist, points: pts, group, min, max });
-                }
-            }
-        }
-        // Zone portals are normally invisible, but water surfaces sit on zone borders and carry the
-        // portal bit as well as the translucent bit, so keep portal faces that are translucent.
-        // Some maps' water sheets are portals without PF_Translucent (Battery Park): drawn solid. A portal face
-        // with a WetTexture / water material is water either way.
-        let water_mat = surf.poly_flags & pf::PORTAL != 0 && surf.material != 0 && pkg.object_path(surf.material).to_ascii_lowercase().contains("water");
-        let water_portal = surf.poly_flags & pf::PORTAL != 0 && (surf.poly_flags & pf::TRANSLUCENT != 0 || water_mat);
-        if surf.poly_flags & pf::INVISIBLE != 0 || (surf.poly_flags & pf::PORTAL != 0 && !water_portal) {
-            stats.skipped_invisible += 1;
-            continue;
-        }
-        if surf.poly_flags & pf::FAKE_BACKDROP != 0 {
-            // How much sky the map shows (fan area of the face): a whole sky overhead outdoors, a few window panes
-            // indoors.
-            let pts: Vec<glam::Vec3> = (0..node.num_vertices as usize)
-                .filter_map(|k| model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)))
-                .map(|q| glam::Vec3::new(q[0], q[1], q[2]))
-                .collect();
-            for k in 1..pts.len().saturating_sub(1) {
-                sky_area += 0.5 * (pts[k] - pts[0]).cross(pts[k + 1] - pts[0]).length();
-            }
-            for z in node.zone {
-                if z > 0 && !sky_zones.contains(&(z as usize)) {
-                    if let Some(f) = zone_sky.get_mut(z as usize) {
-                        *f = true;
-                    }
-                }
-            }
-        }
-        if surf.poly_flags & pf::FAKE_BACKDROP != 0 && std::env::var("DXL_SHOW_BACKDROP").is_err() {
-            stats.skipped_backdrop += 1;
-            continue;
-        }
-        // Faces in the sky zone belong to the sky room (by the node's zones when the map has them; by distance
-        // from the SkyZoneInfo otherwise - that guess put walls of compact maps like the training course in
-        // the sky room).
-        let is_sky = if !sky_zones.is_empty() {
-            let z = node.zone;
-            let zi = |v: i32| (v > 0).then_some(v as usize);
-            match (zi(z[1]), zi(z[0])) {
-                (Some(f), _) => sky_zones.contains(&f),
-                (None, Some(b)) => sky_zones.contains(&b),
-                _ => false,
-            }
-        } else { match sky_loc {
-            Some(c) => {
-                let mut cen = [0f32; 3];
-                let nv = node.num_vertices as usize;
-                for k in 0..nv {
-                    if let Some(q) = model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)) {
-                        for a in 0..3 {
-                            cen[a] += q[a] / nv as f32;
-                        }
-                    }
-                }
-                let d = ((cen[0] - c[0]).powi(2) + (cen[1] - c[1]).powi(2) + (cen[2] - c[2]).powi(2)).sqrt();
-                d < 5000.0
-            }
-            None => false,
-        } };
-        if !is_sky && surf.poly_flags & 0x0040_0000 == 0 {
-            lit_surfs.insert(node.surf as usize);
-        }
-
-        let cached = *tex_cache
-            .entry(surf.material)
-            .or_insert_with(|| {
-                let path = pkg.object_path(surf.material);
-                let Some((t, mips)) = lib.load_gpu(&path, surf.poly_flags & pf::MASKED != 0) else {
-                    // Procedural textures (water, fire, wet) have no pixel data in the package: the original
-                    // engine animates them at runtime. A WetTexture (the water surfaces) is its SourceTexture
-                    // rippled; the viewer's water shader does the rippling, so take the source picture.
-                    if let Some(img) = lib.load_wet(&path) {
-                        let idx = textures.len();
-                        textures.push(img);
-                        return Some((idx, false));
-                    }
-                    if let Some(img) = lib.load_scripted(&path) {
-                        let idx = textures.len();
-                        textures.push(img);
-                        return Some((idx, false));
-                    }
-                    // A FireTexture on the BSP (the training's hologram tubes, BobPage.BP_FX_03): a warmed-up frame
-                    // stands in, and dxview animates it by name (as on meshes).
-                    if let Some(mut f) = lib.load_fire(&path) {
-                        for _ in 0..40 {
-                            f.step();
-                        }
-                        let mut data = Vec::new();
-                        f.rgba(&mut data);
-                        let idx = textures.len();
-                        textures.push(TextureImage { name: path.clone(), width: f.width as u32, height: f.height as u32, mips: vec![data], bc1: false, bc3: false });
-                        return Some((idx, false));
-                    }
-                    if path.to_ascii_lowercase().contains("water") {
-                        let idx = textures.len();
-                        textures.push(synth_water(&path));
-                        return Some((idx, false));
-                    }
-                    return None;
-                };
-                let idx = textures.len();
-                let (lw, lh) = TexLib::logical_size(&t);
-                logical.insert(idx, (lw as f32, lh as f32));
-                if let Some(d) = lib.detail_of(&t, &path) {
-                    detail_paths.push((idx, d, lw as f32));
-                }
-                textures.push(TextureImage { name: path.clone(), width: t.width(), height: t.height(), mips: mips.mips, bc1: mips.bc1, bc3: mips.bc3 });
-                Some((idx, t.masked))
-            });
-        // A PF_Masked face on a texture first loaded for an unmasked one (or not flagged bMasked): load it again
-        // masked, in place, so its holes show (chain-link vent grates drew solid).
-        let cached = match cached {
-            Some((i, false)) if surf.poly_flags & pf::MASKED != 0 => {
-                let path = pkg.object_path(surf.material);
-                match lib.load_gpu(&path, true) {
-                    Some((_, mips)) if mips.width == textures[i].width && mips.height == textures[i].height => {
-                        textures[i] = TextureImage { name: path, width: mips.width, height: mips.height, mips: mips.mips, bc1: mips.bc1, bc3: mips.bc3 };
-                        tex_cache.insert(surf.material, Some((i, true)));
-                        Some((i, true))
-                    }
-                    _ => cached,
-                }
-            }
-            c => c,
-        };
-        let (tex_idx, tex_masked) = match cached {
-            Some((i, m)) => (Some(i), m),
-            None => {
-                stats.missing_textures += 1;
-                if std::env::var_os("DXL_MISSINGLOG").is_some() {
-                    eprintln!("MISSING texture {} (surface {}, flags {:#x})", pkg.object_path(surf.material), node.surf, surf.poly_flags);
-                }
-                (None, false)
-            }
-        };
-        let (tw, th) = tex_idx
-            .map(|i| logical.get(&i).copied().unwrap_or((textures[i].width as f32, textures[i].height as f32)))
-            .unwrap_or((256.0, 256.0));
-
-        // Water sheets lie flat: a water-textured wall (the intro's clone tank is a cylinder of translucent
-        // bluewater_a) is an ordinary translucent face, not a water surface to swell and reflect.
-        let flat = {
-            let n = [node.plane[0] as f64, node.plane[1] as f64, node.plane[2] as f64];
-            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-9);
-            (n[2] / l).abs() > 0.7
-        };
-        let is_water = flat && tex_idx.map(|i| textures[i].name.to_ascii_lowercase().contains("water")).unwrap_or(false);
-        let water_opaque = is_water && surf.poly_flags & pf::PORTAL != 0 && surf.poly_flags & pf::TRANSLUCENT == 0;
-        let class = if is_water && (surf.poly_flags & pf::TRANSLUCENT != 0 || water_opaque) {
-            SurfaceClass::Water
-        } else if surf.poly_flags & (pf::TRANSLUCENT | pf::MODULATED) != 0 {
-            SurfaceClass::Translucent
-        } else if surf.poly_flags & pf::MASKED != 0 || tex_masked {
-            SurfaceClass::Masked
-        } else {
-            SurfaceClass::Opaque
-        };
-
-        // A glowing face (drawn full bright, or a texture named as glowing), solid or masked, not in the sky room.
-        if emit_on && !is_sky && matches!(class, SurfaceClass::Opaque | SurfaceClass::Masked) {
-            if let Some(ti) = tex_idx {
-                let unlit = surf.poly_flags & pf::UNLIT != 0;
-                if emissive::glows(&textures[ti].name, unlit) {
-                    let col = *glow_color.entry(ti).or_insert_with(|| emissive::average_color(&textures[ti]));
-                    let points: Vec<[f32; 3]> = (0..node.num_vertices as usize)
-                        .filter_map(|k| model.vertices.get(node.vert_pool as usize + k).and_then(|v| model.points.get(v.vertex as usize)).copied())
-                        .collect();
-                    // The surface's own normal (a node's plane can face the other way for a poly sharing it).
-                    let nv = model.vectors.get(surf.v_normal as usize).copied().unwrap_or([node.plane[0], node.plane[1], node.plane[2]]);
-                    let l = (nv[0].powi(2) + nv[1].powi(2) + nv[2].powi(2)).sqrt().max(1e-9);
-                    if let (Some(color), true) = (col, points.len() >= 3) {
-                        glow_faces.push(emissive::GlowFace {
-                            surf: node.surf as usize,
-                            points,
-                            normal: [nv[0] / l, nv[1] / l, nv[2] / l],
-                            color,
-                            two_sided: surf.poly_flags & pf::TWO_SIDED != 0,
-                        });
-                    }
-                }
-            }
-        }
-        // Auto-panning (e.g. drifting clouds): Unreal pans 64 texels per second times the zone's speed.
-        let zone_speed = zone_pan.get(node.zone[1].max(0) as usize).copied().unwrap_or([1.0, 1.0]);
-        let uv_scroll = [
-            if surf.poly_flags & 0x200 != 0 { -64.0 * zone_speed[0] / tw } else { 0.0 },
-            if surf.poly_flags & 0x400 != 0 { -64.0 * zone_speed[1] / th } else { 0.0 },
-        ];
-        let scroll_key = [(uv_scroll[0] * 10000.0) as i32, (uv_scroll[1] * 10000.0) as i32];
-        let mirror = (surf.poly_flags & 0x0800_0000 != 0 && !is_sky).then(|| {
-            let v = [node.plane[0], node.plane[2], node.plane[1]];
-            let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9);
-            [v[0] / l, v[1] / l, v[2] / l, node.plane[3] / l * METERS_PER_UNIT]
-        });
-        let mirror_key = mirror.map(|m| [(m[0] * 1000.0) as i32, (m[1] * 1000.0) as i32, (m[2] * 1000.0) as i32, (m[3] * 100.0) as i32]);
-        let one_sided = matches!(class, SurfaceClass::Translucent | SurfaceClass::Modulated) && surf.poly_flags & 0x100 == 0;
-        let sky_room = if is_sky && sky_room_list.len() > 1 {
-            let zi = |v: i32| (v > 0).then_some(v as usize).filter(|z| sky_zones.contains(z));
-            zi(node.zone[1]).or(zi(node.zone[0])).map_or(0, room_of_zone)
-        } else {
-            0
-        };
-        let bi = *batch_index.entry((tex_idx, class, is_sky, scroll_key, mirror_key, water_opaque, one_sided, sky_room)).or_insert_with(|| {
-            batches.push(Batch {
-                texture: tex_idx,
-                class,
-                sky: is_sky,
-                sky_room,
-                uv_scroll,
-                mirror,
-                water_opaque,
-                one_sided,
-                positions: Vec::new(),
-                normals: Vec::new(),
-                uvs: Vec::new(),
-                uvs1: Vec::new(),
-                colors: Vec::new(),
-                light_ids: Vec::new(),
-                indices: Vec::new(),
-            });
-            batches.len() - 1
-        });
-        let b = &mut batches[bi];
-
-        let (Some(base), Some(tu), Some(tv)) = (
-            model.points.get(surf.p_base as usize).copied(),
-            model.vectors.get(surf.v_texture_u as usize).copied(),
-            model.vectors.get(surf.v_texture_v as usize).copied(),
-        ) else {
-            continue;
-        };
-        let n = {
-            let v = ue_to_bevy([node.plane[0], node.plane[1], node.plane[2]]);
-            // ue_to_bevy scales by meters; renormalize to a unit vector.
-            let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-9);
-            [v[0] / l, v[1] / l, v[2] / l]
-        };
-
-        let first = b.positions.len() as u32;
-        let mut ok = true;
-        // The outline as point indices, with neighbours' vertices on its edges put in (tjunc.rs); such a face gets
-        // its centre as one more vertex and is drawn as a fan around it.
-        let outline: Vec<u32> = (0..node.num_vertices as usize)
-            .map_while(|k| model.vertices.get(node.vert_pool as usize + k).map(|v| v.vertex.max(0) as u32))
-            .collect();
-        let split = if is_sky || outline.len() < node.num_vertices as usize { None } else { tjunctions.split(&outline) };
-        if split.is_some() {
-            stats.tjunction_faces += 1;
-        }
-        let centre: Option<[f32; 3]> = split.as_ref().map(|_| {
-            let mut c = [0f32; 3];
-            for &i in &outline {
-                let p = model.points.get(i as usize).copied().unwrap_or_default();
-                for a in 0..3 {
-                    c[a] += p[a] / outline.len() as f32;
-                }
-            }
-            c
-        });
-        let loop_pts: Vec<Option<[f32; 3]>> = split
-            .as_deref()
-            .unwrap_or(&outline)
-            .iter()
-            .map(|&i| model.points.get(i as usize).copied())
-            .chain(centre.map(Some))
-            .collect();
-        for p in &loop_pts {
-            let Some(p) = *p else { ok = false; break };
-            let d = [p[0] - base[0], p[1] - base[1], p[2] - base[2]];
-            let u = (d[0] * tu[0] + d[1] * tu[1] + d[2] * tu[2] + surf.pan_u as f32) / tw;
-            let vv = (d[0] * tv[0] + d[1] * tv[1] + d[2] * tv[2] + surf.pan_v as f32) / th;
-            let bp = ue_to_bevy(p);
-            if !is_sky {
-                for a in 0..3 {
-                    bmin[a] = bmin[a].min(bp[a]);
-                    bmax[a] = bmax[a].max(bp[a]);
-                }
-            }
-            b.positions.push(bp);
-            b.normals.push(n);
-            b.uvs.push([u, vv]);
-            b.uvs1.push(baked.uv1(&model, node.surf as usize, p));
-            b.light_ids.push(baked.light_ids(node.surf as usize));
-        }
-        if !ok {
-            b.positions.truncate(first as usize);
-            b.normals.truncate(first as usize);
-            b.uvs.truncate(first as usize);
-            b.uvs1.truncate(first as usize);
-            b.light_ids.truncate(first as usize);
-            continue;
-        }
-        // Bevy front faces are counter-clockwise around the normal; Unreal's polys mostly run the other way.
-        let flip = {
-            // Newell's normal over the whole polygon (BSP splits leave collinear vertices).
-            let cnt = loop_pts.len() as u32 - centre.is_some() as u32;
-            let mut w = [0.0f32; 3];
-            for k in 0..cnt {
-                let a = b.positions[(first + k) as usize];
-                let c = b.positions[(first + (k + 1) % cnt) as usize];
-                w[0] += (a[1] - c[1]) * (a[2] + c[2]);
-                w[1] += (a[2] - c[2]) * (a[0] + c[0]);
-                w[2] += (a[0] - c[0]) * (a[1] + c[1]);
-            }
-            w[0] * n[0] + w[1] * n[1] + w[2] * n[2] < 0.0
-        };
-        if centre.is_some() {
-            // Fan around the centre (the last vertex).
-            let ring = loop_pts.len() as u32 - 1;
-            let c = first + ring;
-            for k in 0..ring {
-                let (x, y) = (first + k, first + (k + 1) % ring);
-                b.indices.extend_from_slice(&if flip { [c, y, x] } else { [c, x, y] });
-                stats.triangles += 1;
-            }
-        } else {
-            for k in 1..node.num_vertices as u32 - 1 {
-                b.indices.extend_from_slice(&if flip { [first, first + k + 1, first + k] } else { [first, first + k, first + k + 1] });
-                stats.triangles += 1;
-            }
-        }
-    }
-    // Detail textures: loaded beside the level's own; each surface texture knows its detail's index and how many of
-    // its own widths one detail tile spans (the detail repeats every its own USize texels of the surface).
-    let mut texture_detail: Vec<Option<(usize, f32)>> = Vec::new();
+    let mut faces = faces::Faces::new(&model);
     {
-        let mut loaded: HashMap<String, Option<(usize, f32)>> = HashMap::new();
-        for (idx, d, base_w) in std::mem::take(&mut detail_paths) {
-            let got = *loaded.entry(d.to_ascii_lowercase()).or_insert_with(|| {
-                let (t, mips) = lib.load_gpu(&d, false)?;
-                let di = textures.len();
-                let (dw, _) = TexLib::logical_size(&t);
-                textures.push(TextureImage { name: d.clone(), width: t.width(), height: t.height(), mips: mips.mips, bc1: mips.bc1, bc3: mips.bc3 });
-                Some((di, dw as f32))
-            });
-            if let Some((di, dw)) = got {
-                if texture_detail.len() <= idx {
-                    texture_detail.resize(idx + 1, None);
-                }
-                texture_detail[idx] = Some((di, base_w / dw.max(1.0)));
-            }
+        let cx = faces::FaceCx { pkg, model: &model, zones: &zones, tjunctions: tjunc::TJunctions::new(&model), emit_on: emissive::on() };
+        for node in &model.nodes {
+            faces.add(&cx, &mut lib, &baked, node);
         }
     }
-    if std::env::var_os("DXL_DETAILLOG").is_some() {
-        eprintln!("DETAIL {} surface textures with a detail texture", texture_detail.iter().flatten().count());
-    }
+    let texture_detail = faces.load_details(&mut lib);
+    let faces::Faces { mut stats, mut textures, mut tex_cache, mut logical, batches, bmin, bmax, zone_sky, sky_area, ladders, floors, walls, floor_groups, lit_surfs, glow_faces, .. } = faces;
     let mut lights = lighting::collect_lights(pkg, &model, classes);
     // Emissive Surfaces: the glowing faces' light into the lightmap, and their lights for meshes.
     if !glow_faces.is_empty() {
@@ -1815,32 +1124,7 @@ pub fn build_level(
         lights.extend(mesh_lights);
     }
     let nav = nav::NavGraph::build(pkg, classes);
-    // Bounce Light: one bounce of the baked light (and its colour) into the lightmap, and probes for actors.
-    let bounce_probes = {
-        let only: Vec<usize> = baked.patches.iter().enumerate().filter(|(_, p)| lit_surfs.contains(&p.surf)).map(|(i, _)| i).collect();
-        if bounce::strength() > 0.0 && !only.is_empty() {
-            let mut albedo_by_tex: HashMap<usize, [f32; 3]> = HashMap::new();
-            let albedo: Vec<[f32; 3]> = baked
-                .patches
-                .iter()
-                .map(|p| {
-                    let Some(s) = model.surfaces.get(p.surf) else { return [0.3; 3] };
-                    match tex_cache.get(&s.material).copied().flatten() {
-                        Some((ti, _)) => *albedo_by_tex.entry(ti).or_insert_with(|| textures.get(ti).and_then(bounce::average_albedo).unwrap_or([0.3; 3])),
-                        None => [0.3; 3],
-                    }
-                })
-                .collect();
-            let extra: Vec<[f32; 3]> = nav.points.iter().map(|n| [n.pos[0] as f32, n.pos[1] as f32, n.pos[2] as f32]).collect();
-            let (_, probes) = bounce::add_to_bake(&mut baked, &only, &albedo, &bsp_collision, &extra, name);
-            let probes = std::sync::Arc::new(probes);
-            bounce::set_building(Some(probes.clone()));
-            Some(probes)
-        } else {
-            bounce::set_building(None);
-            None
-        }
-    };
+    let bounce_probes = bounce_light(name, &model, &mut baked, &lit_surfs, &tex_cache, &textures, &bsp_collision, &nav);
     let (mesh_actors, actor_list) = actors::build(pkg, classes, &mut lib, &mut textures);
     let movers = {
         let mut resolve = |material: i32, masked_face: bool| -> Option<(usize, bool, f32, f32)> {
@@ -1875,11 +1159,124 @@ pub fn build_level(
     };
     stats.textures = textures.len();
 
-    // Actors: find the player start and count placed actors.
-    // Spec (our words): with several player starts and no portal in the URL, the one used is the last PlayerStart
-    // met along the level's navigation chain (LevelInfo.NavigationPointList, then each point's nextNavigationPoint),
-    // not the first one stored in the file (traced: 15_Area51_Bunker starts at PlayerStart2). A level without the
-    // chain uses the first stored one.
+    let player_start = find_player_start(pkg);
+    stats.actors = pkg.exports.len();
+
+    if batches.is_empty() {
+        return Err("level produced no geometry".to_string());
+    }
+    let coronas = find_coronas(pkg, classes);
+    let (ambient_sounds, song) = actors::sound_actors(pkg, classes);
+    let nano_keys = distributed_keys(pkg, &actor_list);
+    if lib.hd_used > 0 {
+        println!("level: {} HD textures", lib.hd_used);
+    }
+    actors::set_building_ambient(None);
+    bounce::set_building(None);
+    Ok(Level {
+        texture_detail,
+        zone_ambient: zones.ambient,
+        zone_echo: zones.echo,
+        nano_keys,
+        name: name.to_string(),
+        coronas,
+        ladders,
+        floors,
+        walls,
+        floor_groups,
+        ambient_sounds,
+        song,
+        textures,
+        batches,
+        player_start,
+        lightmap: Some({
+            let mut atlas = baked.into_atlas();
+            atlas.patches.retain(|p| lit_surfs.contains(&p.surf));
+            atlas
+        }),
+        collision: bsp_collision,
+        blockers: actors::blockers(&actor_list),
+        players_only: actors::players_only(&actor_list),
+        monster_blocks: actors::monster_blocks(&actor_list),
+        mesh_actors,
+        movers,
+        nav,
+        bounce_probes,
+        zone_water: zones.water,
+        zone_pain: zones.pain,
+        zone_rules: zones.rules,
+        zone_sky,
+        sky_area,
+        lights,
+        actors: actor_list,
+        sky_origin: zones.sky_loc.map(ue_to_bevy),
+        sky_rooms: zones.sky_rooms.iter().map(|r| ue_to_bevy(r.1)).collect(),
+        zone_sky_room: zones.sky_room,
+        bounds_min: bmin,
+        bounds_max: bmax,
+        stats,
+        names: pkg.names.clone(),
+    })
+}
+
+/// The level's own BSP is the Model with the most nodes.
+fn level_model(pkg: &Package) -> Result<objects::Model, String> {
+    let mut best: Option<objects::Model> = None;
+    for e in &pkg.exports {
+        if pkg.class_name(e.class_index) != "Model" {
+            continue;
+        }
+        if let Ok(m) = objects::read_model(pkg, e) {
+            if best.as_ref().map(|b| m.nodes.len() > b.nodes.len()).unwrap_or(true) {
+                best = Some(m);
+            }
+        }
+    }
+    best.ok_or_else(|| "map contains no BSP model".to_string())
+}
+
+/// Bounce Light: one bounce of the baked light (and its colour) into the lightmap, and probes for actors.
+#[allow(clippy::too_many_arguments)]
+fn bounce_light(
+    name: &str,
+    model: &objects::Model,
+    baked: &mut lighting::Baked,
+    lit_surfs: &std::collections::HashSet<usize>,
+    tex_cache: &HashMap<i32, Option<(usize, bool)>>,
+    textures: &[TextureImage],
+    bsp_collision: &collision::BspCollision,
+    nav: &nav::NavGraph,
+) -> Option<std::sync::Arc<bounce::Probes>> {
+    let only: Vec<usize> = baked.patches.iter().enumerate().filter(|(_, p)| lit_surfs.contains(&p.surf)).map(|(i, _)| i).collect();
+    if bounce::strength() > 0.0 && !only.is_empty() {
+        let mut albedo_by_tex: HashMap<usize, [f32; 3]> = HashMap::new();
+        let albedo: Vec<[f32; 3]> = baked
+            .patches
+            .iter()
+            .map(|p| {
+                let Some(s) = model.surfaces.get(p.surf) else { return [0.3; 3] };
+                match tex_cache.get(&s.material).copied().flatten() {
+                    Some((ti, _)) => *albedo_by_tex.entry(ti).or_insert_with(|| textures.get(ti).and_then(bounce::average_albedo).unwrap_or([0.3; 3])),
+                    None => [0.3; 3],
+                }
+            })
+            .collect();
+        let extra: Vec<[f32; 3]> = nav.points.iter().map(|n| [n.pos[0] as f32, n.pos[1] as f32, n.pos[2] as f32]).collect();
+        let (_, probes) = bounce::add_to_bake(baked, &only, &albedo, bsp_collision, &extra, name);
+        let probes = std::sync::Arc::new(probes);
+        bounce::set_building(Some(probes.clone()));
+        Some(probes)
+    } else {
+        bounce::set_building(None);
+        None
+    }
+}
+
+/// Spec (our words): with several player starts and no portal in the URL, the one used is the last PlayerStart
+/// met along the level's navigation chain (LevelInfo.NavigationPointList, then each point's nextNavigationPoint),
+/// not the first one stored in the file (traced: 15_Area51_Bunker starts at PlayerStart2). A level without the
+/// chain uses the first stored one.
+fn find_player_start(pkg: &Package) -> Option<PlayerStart> {
     let read = |i: usize| -> Option<Vec<props::Property>> {
         let e = &pkg.exports[i];
         let mut r = Reader::new(pkg.export_data(e), 0);
@@ -1929,13 +1326,11 @@ pub fn build_level(
             }
         }
     }
-    stats.actors = pkg.exports.len();
+    player_start
+}
 
-    if batches.is_empty() {
-        return Err("level produced no geometry".to_string());
-    }
-    let coronas = find_coronas(pkg, classes);
-    let (ambient_sounds, song) = actors::sound_actors(pkg, classes);
+/// The NanoKeys the map hands to its pawns (PickupDistributor): pawn tag, key code, description.
+fn distributed_keys(pkg: &Package, actor_list: &[actors::ActorInfo]) -> Vec<(String, String, String)> {
     let mut nano_keys = Vec::new();
     for a in actor_list.iter().filter(|a| a.class == "PickupDistributor") {
         for p in &a.props {
@@ -1956,55 +1351,7 @@ pub fn build_level(
             }
         }
     }
-    if lib.hd_used > 0 {
-        println!("level: {} HD textures", lib.hd_used);
-    }
-    actors::set_building_ambient(None);
-    bounce::set_building(None);
-    Ok(Level {
-        texture_detail,
-        zone_ambient,
-        zone_echo,
-        nano_keys,
-        name: name.to_string(),
-        coronas,
-        ladders,
-        floors,
-        walls,
-        floor_groups,
-        ambient_sounds,
-        song,
-        textures,
-        batches,
-        player_start,
-        lightmap: Some({
-            let mut atlas = baked.into_atlas();
-            atlas.patches.retain(|p| lit_surfs.contains(&p.surf));
-            atlas
-        }),
-        collision: bsp_collision,
-        blockers: actors::blockers(&actor_list),
-        players_only: actors::players_only(&actor_list),
-        monster_blocks: actors::monster_blocks(&actor_list),
-        mesh_actors,
-        movers,
-        nav,
-        bounce_probes,
-        zone_water,
-        zone_pain,
-        zone_rules,
-        zone_sky,
-        sky_area,
-        lights,
-        actors: actor_list,
-        sky_origin: sky_loc.map(ue_to_bevy),
-        sky_rooms: sky_room_list.iter().map(|r| ue_to_bevy(r.1)).collect(),
-        zone_sky_room,
-        bounds_min: bmin,
-        bounds_max: bmax,
-        stats,
-        names: pkg.names.clone(),
-    })
+    nano_keys
 }
 
 /// Tileable 256x256 water texture with a full mip chain (sum of periodic sines).

@@ -52,7 +52,7 @@ impl PartialOrd for Open {
 }
 impl Ord for Open {
     fn cmp(&self, o: &Self) -> std::cmp::Ordering {
-        o.0.partial_cmp(&self.0).unwrap_or(std::cmp::Ordering::Equal)
+        o.0.total_cmp(&self.0)
     }
 }
 
@@ -175,7 +175,7 @@ impl NavGraph {
             .map(|(i, p)| ((p.pos[0] - pos[0]).powi(2) + (p.pos[1] - pos[1]).powi(2) + ((p.pos[2] - pos[2]) * 2.0).powi(2), i))
             .filter(|(d, _)| *d <= max_dist * max_dist)
             .collect();
-        v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
         v.into_iter().map(|x| x.1).collect()
     }
 

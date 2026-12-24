@@ -228,6 +228,133 @@ pub fn projgen_system(
         *st = State::default();
     }
     let lvl = &level.0;
+    build(&mut st, lvl, &blockers);
+    let dt = time.delta_secs().min(0.1);
+    let inbox: Vec<(String, bool)> = INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
+    let pc = player.body.location;
+
+    // ---- events
+    take_events(&mut commands, &mut st, lvl, &mut decos, &inbox);
+
+    // ---- Barrel1
+    barrels_hit(&mut st, lvl, &blockers, &mut launches);
+    // Radioactive barrels: every second, 5 Radiation to what they can see within 128.
+    radiate(&mut st, lvl, dt, pc, &blockers, &npcs, &mut ph, &mut pawn_hits);
+
+    // ---- ProjectileGenerator.Tick
+    let mut spawns = Vec::new();
+    let mut sounds = Vec::new();
+    for gi in 0..st.gens.len() {
+        if st.gens[gi].gone {
+            continue;
+        }
+        if let Some((b, off)) = st.gens[gi].follow {
+            match blockers.list.get(b).filter(|c| c.radius > 0.0) {
+                Some(c) => st.gens[gi].pos = c.center + off,
+                None => {
+                    st.gens[gi].gone = true;
+                    continue;
+                }
+            }
+        }
+        let g = &mut st.gens[gi];
+        g.time += dt;
+        g.period += dt;
+        if g.spewing {
+            if g.spew_time > 0.0 {
+                if g.period >= g.spew_time {
+                    g.period = 0.0;
+                    g.time = 0.0;
+                    g.spewing = false;
+                }
+            } else {
+                g.period = 0.0;
+            }
+        } else if !g.only_once {
+            if g.wait_time > 0.0 {
+                if g.period >= g.wait_time {
+                    g.period = 0.0;
+                    g.time = 0.0;
+                    g.spewing = true;
+                }
+            } else {
+                g.period = 0.0;
+            }
+        }
+        if !g.spewing || g.time < g.check {
+            continue;
+        }
+        let mut count = if g.check > 0.0 {
+            let c = (g.time / g.check) as i32;
+            g.time -= c as f32 * g.check;
+            c
+        } else {
+            g.time = 0.0;
+            1
+        };
+        count = count.min(5);
+        let (time_val, check) = (g.time, g.check);
+        spawns.push((gi, count, time_val, check));
+        if let Some(s) = &g.spawn_sound {
+            sounds.push((s.clone(), g.pos, g.sound_radius));
+        }
+    }
+    for (gi, count, time_val, check) in spawns {
+        if st.rand() as f32 > st.gens[gi].frequency {
+            continue;
+        }
+        if let Some((s, at, r)) = sounds.iter().find(|x| x.1 == st.gens[gi].pos) {
+            crate::sound::play(s, *at, 1.0, *r, 1.0);
+        }
+        let mut tv = time_val;
+        for _ in 0..count {
+            for _ in 0..st.gens[gi].num.max(0) {
+                let (dir, speed) = if st.gens[gi].lava {
+                    // LavaSpitter.Tick: bRandomEject = VRand(), else the pitch +-8192; speed x (FRand() + 0.5).
+                    let d = if st.gens[gi].random {
+                        st.vrand()
+                    } else {
+                        let d0 = st.gens[gi].dir;
+                        let yaw = d0.y.atan2(d0.x);
+                        let pitch = d0.z.atan2(d0.truncate().length()) + (st.rand() - 0.5) * std::f64::consts::FRAC_PI_2;
+                        DVec3::new(pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), pitch.sin())
+                    };
+                    (d, st.gens[gi].eject * (st.rand() + 0.5))
+                } else if st.gens[gi].random {
+                    let d = st.vrand();
+                    (d, st.gens[gi].eject * st.rand())
+                } else {
+                    (st.gens[gi].dir, st.gens[gi].eject)
+                };
+                let g = &st.gens[gi];
+                launches.0.push(crate::projectiles::Launch {
+                    class: g.class.clone(),
+                    pos: g.pos + dir * speed * tv as f64,
+                    dir,
+                    from: None,
+                    mult: 1.0,
+                    life: (g.life > 0.0).then_some(g.life),
+                    scale: None,
+                    still: false,
+                    track: None,
+                    track_at: None,
+                    speed: Some(speed),
+                    ownerless: true, legendary: 0 });
+            }
+            tv += check;
+        }
+    }
+    st.gens.retain(|g| !g.gone);
+
+    // ---- RandomSounds.Tick
+    random_sounds(&mut st, dt, pc);
+
+    // ---- SequenceEvents
+    sequence_events(&mut st, lvl, dt, pc);
+}
+
+/// The map's own, once.
+fn build(st: &mut State, lvl: &dx_level::Level, blockers: &crate::actors::Blockers) {
     if !st.built {
         st.built = true;
         st.seed = 0x7072_6F6A_6765_6E31;
@@ -338,17 +465,22 @@ pub fn projgen_system(
             }
         }
     }
-    let dt = time.delta_secs().min(0.1);
-    let inbox: Vec<(String, bool)> = INBOX.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
-    let pc = player.body.location;
+}
 
-    // ---- events
+/// Triggers and scripts switching them.
+fn take_events(
+    commands: &mut Commands,
+    st: &mut State,
+    lvl: &dx_level::Level,
+    decos: &mut Query<(Entity, &MeshActorRef, &Deco)>,
+    inbox: &[(String, bool)],
+) {
     for (tag, on) in SETS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
         for g in st.gens.iter_mut().filter(|g| g.tag.eq_ignore_ascii_case(&tag)) {
             g.spewing = on;
         }
     }
-    for (name, on) in &inbox {
+    for (name, on) in inbox.iter() {
         for g in st.gens.iter_mut().filter(|g| !g.tag.is_empty() && g.tag.eq_ignore_ascii_case(name)) {
             // ProjectileGenerator.Trigger (UnTrigger does nothing).
             if !*on {
@@ -401,8 +533,15 @@ pub fn projgen_system(
             }
         }
     }
+}
 
-    // ---- Barrel1
+/// Barrel1: what a hit or broken barrel lets out.
+fn barrels_hit(
+    st: &mut State,
+    lvl: &dx_level::Level,
+    blockers: &crate::actors::Blockers,
+    launches: &mut crate::projectiles::Launches,
+) {
     for (b, ai, destroyed) in BARREL_HITS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
         let p = lvl.actors[ai].props.clone();
         let skin = byte_at(&p, "SkinColor", 0);
@@ -500,7 +639,20 @@ pub fn projgen_system(
             crate::sound::hold(0x4849_5353_0000 | b as u64, "Ambient.Ambient.SteamVent2", Some(c.center), 192.0 / 255.0, r, 1.0);
         }
     }
-    // Radioactive barrels: every second, 5 Radiation to what they can see within 128.
+}
+
+/// Radioactive barrels: every second, 5 Radiation to what they can see within 128.
+#[allow(clippy::too_many_arguments)]
+fn radiate(
+    st: &mut State,
+    lvl: &dx_level::Level,
+    dt: f32,
+    pc: DVec3,
+    blockers: &crate::actors::Blockers,
+    npcs: &Query<&crate::ai::Npc>,
+    ph: &mut crate::ai::PlayerHealth,
+    pawn_hits: &mut crate::damage::PawnHits,
+) {
     for k in 0..st.rad.len() {
         let (b, t) = st.rad[k];
         let Some(c) = blockers.list.get(b).filter(|c| c.radius > 0.0) else { continue };
@@ -525,113 +677,10 @@ pub fn projgen_system(
             }
         }
     }
+}
 
-    // ---- ProjectileGenerator.Tick
-    let mut spawns = Vec::new();
-    let mut sounds = Vec::new();
-    for gi in 0..st.gens.len() {
-        if st.gens[gi].gone {
-            continue;
-        }
-        if let Some((b, off)) = st.gens[gi].follow {
-            match blockers.list.get(b).filter(|c| c.radius > 0.0) {
-                Some(c) => st.gens[gi].pos = c.center + off,
-                None => {
-                    st.gens[gi].gone = true;
-                    continue;
-                }
-            }
-        }
-        let g = &mut st.gens[gi];
-        g.time += dt;
-        g.period += dt;
-        if g.spewing {
-            if g.spew_time > 0.0 {
-                if g.period >= g.spew_time {
-                    g.period = 0.0;
-                    g.time = 0.0;
-                    g.spewing = false;
-                }
-            } else {
-                g.period = 0.0;
-            }
-        } else if !g.only_once {
-            if g.wait_time > 0.0 {
-                if g.period >= g.wait_time {
-                    g.period = 0.0;
-                    g.time = 0.0;
-                    g.spewing = true;
-                }
-            } else {
-                g.period = 0.0;
-            }
-        }
-        if !g.spewing || g.time < g.check {
-            continue;
-        }
-        let mut count = if g.check > 0.0 {
-            let c = (g.time / g.check) as i32;
-            g.time -= c as f32 * g.check;
-            c
-        } else {
-            g.time = 0.0;
-            1
-        };
-        count = count.min(5);
-        let (time_val, check) = (g.time, g.check);
-        spawns.push((gi, count, time_val, check));
-        if let Some(s) = &g.spawn_sound {
-            sounds.push((s.clone(), g.pos, g.sound_radius));
-        }
-    }
-    for (gi, count, time_val, check) in spawns {
-        if st.rand() as f32 > st.gens[gi].frequency {
-            continue;
-        }
-        if let Some((s, at, r)) = sounds.iter().find(|x| x.1 == st.gens[gi].pos) {
-            crate::sound::play(s, *at, 1.0, *r, 1.0);
-        }
-        let mut tv = time_val;
-        for _ in 0..count {
-            for _ in 0..st.gens[gi].num.max(0) {
-                let (dir, speed) = if st.gens[gi].lava {
-                    // LavaSpitter.Tick: bRandomEject = VRand(), else the pitch +-8192; speed x (FRand() + 0.5).
-                    let d = if st.gens[gi].random {
-                        st.vrand()
-                    } else {
-                        let d0 = st.gens[gi].dir;
-                        let yaw = d0.y.atan2(d0.x);
-                        let pitch = d0.z.atan2(d0.truncate().length()) + (st.rand() - 0.5) * std::f64::consts::FRAC_PI_2;
-                        DVec3::new(pitch.cos() * yaw.cos(), pitch.cos() * yaw.sin(), pitch.sin())
-                    };
-                    (d, st.gens[gi].eject * (st.rand() + 0.5))
-                } else if st.gens[gi].random {
-                    let d = st.vrand();
-                    (d, st.gens[gi].eject * st.rand())
-                } else {
-                    (st.gens[gi].dir, st.gens[gi].eject)
-                };
-                let g = &st.gens[gi];
-                launches.0.push(crate::projectiles::Launch {
-                    class: g.class.clone(),
-                    pos: g.pos + dir * speed * tv as f64,
-                    dir,
-                    from: None,
-                    mult: 1.0,
-                    life: (g.life > 0.0).then_some(g.life),
-                    scale: None,
-                    still: false,
-                    track: None,
-                    track_at: None,
-                    speed: Some(speed),
-                    ownerless: true, legendary: 0 });
-            }
-            tv += check;
-        }
-    }
-    st.gens.retain(|g| !g.gone);
-
-    // ---- RandomSounds.Tick
+/// RandomSounds.Tick.
+fn random_sounds(st: &mut State, dt: f32, pc: DVec3) {
     for k in 0..st.rand.len() {
         let r = &mut st.rand[k];
         if r.playing {
@@ -692,8 +741,10 @@ pub fn projgen_system(
         }
         st.rand[k].timer += dt;
     }
+}
 
-    // ---- SequenceEvents
+/// SequenceEvents.
+fn sequence_events(st: &mut State, lvl: &dx_level::Level, dt: f32, pc: DVec3) {
     for s in st.seqs.iter_mut() {
         if s.events.is_empty() {
             continue;

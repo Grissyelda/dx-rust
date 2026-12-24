@@ -94,7 +94,7 @@ pub fn fire_texture_system(
             }
         }
         for (v, m) in &water_q {
-            if v.get() {
+            if v.get() && crate::water::shows_picture(m.0.id()) {
                 let k = *u.water.entry(m.0.id()).or_insert_with(|| water_mats.get(&m.0).and_then(|m| fire_of(&u.index, &m.base)));
                 if let Some(k) = k {
                     seen[k] = true;

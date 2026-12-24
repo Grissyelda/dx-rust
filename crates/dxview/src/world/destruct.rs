@@ -286,80 +286,7 @@ pub fn deco_damage_system(
     }
     // Fragment bursts (DeusExMover.BlowItUp): FragmentSpread x VRand() apart, each flying off at
     // Fragment.CalcVelocity (spread + 100..250); the last one just drops.
-    for bu in BURSTS
-        .lock()
-        .map(|mut q| std::mem::take(&mut *q))
-        .unwrap_or_default()
-    {
-        let fd = assets.classes.defaults(&bu.class);
-        let frag_meshes: Vec<String> = fd
-            .iter()
-            .filter(|x| x.name.eq_ignore_ascii_case("Fragments"))
-            .filter_map(|x| match &x.value {
-                Value::Path(s) if s != "None" => Some(s.clone()),
-                _ => None,
-            })
-            .collect();
-        if frag_meshes.is_empty() {
-            continue;
-        }
-        let num_types = (fv(&fd, "numFragmentTypes", frag_meshes.len() as f32) as usize)
-            .clamp(1, frag_meshes.len());
-        let frag_props: Vec<Property> = bu
-            .skin
-            .iter()
-            .map(|s| Property {
-                name: "Skin".into(),
-                index: 0,
-                value: Value::Path(s.clone()),
-            })
-            .collect();
-        let elasticity = fv(&fd, "Elasticity", 0.5) as f64;
-        let life = fv(&fd, "LifeSpan", 10.0);
-        let mut rng = Rng(&mut seed);
-        for i in 0..bu.count {
-            let mesh = &frag_meshes[((rng.f() * num_types as f64) as usize).min(num_types - 1)];
-            let vel = if i + 1 == bu.count {
-                DVec3::ZERO
-            } else {
-                rng.vrand() * (bu.spread + rng.f() * 150.0 + 100.0)
-            };
-            let loose = Loose {
-                pos: bu.pos + rng.vrand() * bu.spread,
-                vel,
-                rot: [rng.f() * 65536.0, rng.f() * 65536.0, rng.f() * 65536.0],
-                spin: [
-                    (rng.f() - 0.5) * 250000.0,
-                    (rng.f() - 0.5) * 250000.0,
-                    (rng.f() - 0.5) * 250000.0,
-                ],
-                elasticity,
-                extent: DVec3::new(2.0, 2.0, 1.0),
-                resting: false,
-                life: Some(life + rng.f() as f32 * 2.0),
-                parts: Vec::new(),
-                lit_at: DVec3::ZERO,
-                sig: 0,
-            };
-            if let Some(fe) = spawn_loose(
-                &mut commands,
-                &mut assets,
-                &mut images,
-                &mut meshes,
-                &mut materials,
-                lvl,
-                mesh,
-                &frag_props,
-                bu.scale,
-                loose,
-            ) {
-                commands.entity(fe).insert(LooseSound([
-                    crate::sound::prop(&fd, "ImpactSound"),
-                    crate::sound::prop(&fd, "MiscSound"),
-                ]));
-            }
-        }
-    }
+    burst_fragments(&mut commands, &mut seed, lvl, &mut assets, &mut images, &mut meshes, &mut materials);
     // Developer aid: DXVIEW_DEBUG_DECOHIT="ActorName" hits that decoration for 100 after about two seconds.
     if let Some(name) = env_val!("DXVIEW_DEBUG_DECOHIT") {
         *debug_frames += 1;
@@ -746,6 +673,93 @@ pub fn deco_damage_system(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// Fragment bursts (DeusExMover.BlowItUp): FragmentSpread x VRand() apart, each flying off at
+/// Fragment.CalcVelocity (spread + 100..250); the last one just drops.
+fn burst_fragments(
+    commands: &mut Commands,
+    seed: &mut u64,
+    lvl: &dx_level::Level,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for bu in BURSTS
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+    {
+        let fd = assets.classes.defaults(&bu.class);
+        let frag_meshes: Vec<String> = fd
+            .iter()
+            .filter(|x| x.name.eq_ignore_ascii_case("Fragments"))
+            .filter_map(|x| match &x.value {
+                Value::Path(s) if s != "None" => Some(s.clone()),
+                _ => None,
+            })
+            .collect();
+        if frag_meshes.is_empty() {
+            continue;
+        }
+        let num_types = (fv(&fd, "numFragmentTypes", frag_meshes.len() as f32) as usize)
+            .clamp(1, frag_meshes.len());
+        let frag_props: Vec<Property> = bu
+            .skin
+            .iter()
+            .map(|s| Property {
+                name: "Skin".into(),
+                index: 0,
+                value: Value::Path(s.clone()),
+            })
+            .collect();
+        let elasticity = fv(&fd, "Elasticity", 0.5) as f64;
+        let life = fv(&fd, "LifeSpan", 10.0);
+        let mut rng = Rng(seed);
+        for i in 0..bu.count {
+            let mesh = &frag_meshes[((rng.f() * num_types as f64) as usize).min(num_types - 1)];
+            let vel = if i + 1 == bu.count {
+                DVec3::ZERO
+            } else {
+                rng.vrand() * (bu.spread + rng.f() * 150.0 + 100.0)
+            };
+            let loose = Loose {
+                pos: bu.pos + rng.vrand() * bu.spread,
+                vel,
+                rot: [rng.f() * 65536.0, rng.f() * 65536.0, rng.f() * 65536.0],
+                spin: [
+                    (rng.f() - 0.5) * 250000.0,
+                    (rng.f() - 0.5) * 250000.0,
+                    (rng.f() - 0.5) * 250000.0,
+                ],
+                elasticity,
+                extent: DVec3::new(2.0, 2.0, 1.0),
+                resting: false,
+                life: Some(life + rng.f() as f32 * 2.0),
+                parts: Vec::new(),
+                lit_at: DVec3::ZERO,
+                sig: 0,
+            };
+            if let Some(fe) = spawn_loose(
+                commands,
+                assets,
+                images,
+                meshes,
+                materials,
+                lvl,
+                mesh,
+                &frag_props,
+                bu.scale,
+                loose,
+            ) {
+                commands.entity(fe).insert(LooseSound([
+                    crate::sound::prop(&fd, "ImpactSound"),
+                    crate::sound::prop(&fd, "MiscSound"),
+                ]));
             }
         }
     }

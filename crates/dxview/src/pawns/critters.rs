@@ -335,142 +335,8 @@ pub fn critter_system(
 
     // Generators: transient clean-up once a second, a new bird every 0.25 s while there's room.
     let mut to_spawn: Vec<(usize, DVec3)> = Vec::new();
-    for gi in 0..st.gens.len() {
-        st.gens[gi].status_timer += dt;
-        if st.gens[gi].status_timer > 1.0 {
-            st.gens[gi].status_timer = 0.0;
-            let area = st.gens[gi].active_area;
-            let list = std::mem::take(&mut st.gens[gi].birds);
-            let mut keep = Vec::new();
-            for e in list {
-                match birds.get(e) {
-                    Ok((_, b, _)) => {
-                        if b.pos.distance(me) >= area && !player_sees(lvl, eye, fwd, b.pos) {
-                            commands.entity(e).despawn();
-                            st.gens[gi].pool += 1;
-                        } else {
-                            keep.push(e);
-                        }
-                    }
-                    // Killed: it doesn't go back into the pool.
-                    Err(_) => {}
-                }
-            }
-            st.gens[gi].birds = keep;
-        }
-        let g = &st.gens[gi];
-        if g.pos.distance(me) >= g.active_area || g.birds.len() >= g.max || g.pool == 0 {
-            continue;
-        }
-        st.gens[gi].try_timer -= dt;
-        if st.gens[gi].try_timer >= 0.0 {
-            continue;
-        }
-        st.gens[gi].try_timer = 0.25;
-        // GeneratePawn: a random reachable spot within Radius (sqrt for an even spread), hidden from the player.
-        let r = st.rand();
-        let a = st.rand() * std::f64::consts::TAU;
-        let g = &st.gens[gi];
-        let dist = r.sqrt() * g.radius;
-        let start = g.ground + DVec3::new(0.0, 0.0, 20.0);
-        let want = start + DVec3::new(a.cos(), a.sin(), 0.0) * dist;
-        let h = lvl.collision.trace(start, want, DVec3::new(8.0, 8.0, 4.0));
-        let at = start + (want - start) * (h.fraction - 0.02).max(0.0);
-        let Some((floor, _)) = ground_below(lvl, at, 120.0) else {
-            continue;
-        };
-        if in_water(lvl, floor + DVec3::new(0.0, 0.0, 4.0))
-            || floor.distance(me) >= g.active_area
-            || player_sees(lvl, eye, fwd, floor + DVec3::new(0.0, 0.0, 6.0))
-        {
-            continue;
-        }
-        to_spawn.push((gi, floor));
-    }
-    for (gi, floor) in to_spawn {
-        let class = pawn_class_for(&st.gens[gi].class).unwrap_or("Pigeon");
-        let d = assets.classes.defaults(class);
-        let Some(Value::Path(mesh_path)) = find(&d, "Mesh") else {
-            continue;
-        };
-        let mesh_path = mesh_path.clone();
-        let height = fprop(&d, "CollisionHeight", 4.0);
-        let pos = floor + DVec3::new(0.0, 0.0, height);
-        let yaw = st.rand() * std::f64::consts::TAU;
-        let root = commands
-            .spawn((
-                Transform::from_translation(Vec3::from(ue_to_bevy(pos.as_vec3().to_array()))),
-                Visibility::default(),
-            ))
-            .id();
-        let map = |p: [f32; 3]| ue_to_bevy(p);
-        let Some((m, parts, handles)) = spawn_mesh_parts(
-            &mesh_path,
-            1.0,
-            &d,
-            &mut assets,
-            &mut images,
-            &mut meshes,
-            &mut materials,
-            &mut commands,
-            root,
-            &map,
-            None,
-        ) else {
-            commands.entity(root).despawn();
-            continue;
-        };
-        let am = Arc::new(anim_mesh(&m));
-        let clip = Clip::named(&am, "Idle1", true).unwrap_or(Clip {
-            start: 0,
-            frames: 1,
-            rate: 1.0,
-            looping: true,
-            t: 0.0,
-        });
-        let ground_speed = fprop(&d, "GroundSpeed", 24.0);
-        let b = Bird {
-            gen: gi,
-            pigeon: class == "Pigeon",
-            pos,
-            vel: DVec3::ZERO,
-            yaw,
-            pitch: 0.0,
-            dest: pos,
-            mode: Mode::Pausing(0.5),
-            fright: 0.0,
-            check_timer: st.rand() as f32 * 0.5,
-            coo_timer: st.rand() as f32 * 0.5,
-            unseen: 0.0,
-            hit_timer: 0.0,
-            stuck: 0.0,
-            height,
-            walk_speed: ground_speed * fprop(&d, "WalkingSpeed", 0.4),
-            air_speed: fprop(&d, "AirSpeed", 150.0),
-            likes_flying: fprop(&d, "LikesFlying", 0.25),
-            cowardice: fprop(&d, "Cowardice", 0.2) as f32,
-            restlessness: fprop(&d, "Restlessness", 1.0) as f32,
-            wanderlust: fprop(&d, "Wanderlust", 0.05),
-            mesh: am,
-            parts,
-            handles,
-            clip,
-            clip_name: "Idle1",
-            anim_rate: 1.0,
-            lit_at: DVec3::splat(1.0e9),
-            radius: fprop(&d, "CollisionRadius", 10.0),
-            health: fprop(&d, "Health", 20.0) as f32,
-            class: if class == "Pigeon" {
-                "Pigeon"
-            } else {
-                "Seagull"
-            },
-        };
-        commands.entity(root).insert(b);
-        let g = &mut st.gens[gi];
-        g.birds.push(root);
-        g.pool -= 1;
-    }
+    generate(&mut commands, &mut st, &mut birds, lvl, dt, eye, fwd, me, &mut to_spawn);
+    hatch(&mut commands, &mut st, to_spawn, &mut assets, &mut images, &mut meshes, &mut materials);
 
     // Who could startle a bird: the player and every live NPC (position, velocity).
     let mut movers = std::mem::take(&mut st.movers);
@@ -837,6 +703,169 @@ pub fn critter_system(
         }
     }
     st.movers = movers;
+}
+
+/// Generators: transient clean-up once a second, a new bird every 0.25 s while there is room.
+#[allow(clippy::too_many_arguments)]
+fn generate(
+    commands: &mut Commands,
+    st: &mut Critters,
+    birds: &mut Query<(Entity, &mut Bird, &mut Transform), Without<FlyCam>>,
+    lvl: &dx_level::Level,
+    dt: f32,
+    eye: DVec3,
+    fwd: DVec3,
+    me: DVec3,
+    to_spawn: &mut Vec<(usize, DVec3)>,
+) {
+    for gi in 0..st.gens.len() {
+        st.gens[gi].status_timer += dt;
+        if st.gens[gi].status_timer > 1.0 {
+            st.gens[gi].status_timer = 0.0;
+            let area = st.gens[gi].active_area;
+            let list = std::mem::take(&mut st.gens[gi].birds);
+            let mut keep = Vec::new();
+            for e in list {
+                match birds.get(e) {
+                    Ok((_, b, _)) => {
+                        if b.pos.distance(me) >= area && !player_sees(lvl, eye, fwd, b.pos) {
+                            commands.entity(e).despawn();
+                            st.gens[gi].pool += 1;
+                        } else {
+                            keep.push(e);
+                        }
+                    }
+                    // Killed: it doesn't go back into the pool.
+                    Err(_) => {}
+                }
+            }
+            st.gens[gi].birds = keep;
+        }
+        let g = &st.gens[gi];
+        if g.pos.distance(me) >= g.active_area || g.birds.len() >= g.max || g.pool == 0 {
+            continue;
+        }
+        st.gens[gi].try_timer -= dt;
+        if st.gens[gi].try_timer >= 0.0 {
+            continue;
+        }
+        st.gens[gi].try_timer = 0.25;
+        // GeneratePawn: a random reachable spot within Radius (sqrt for an even spread), hidden from the player.
+        let r = st.rand();
+        let a = st.rand() * std::f64::consts::TAU;
+        let g = &st.gens[gi];
+        let dist = r.sqrt() * g.radius;
+        let start = g.ground + DVec3::new(0.0, 0.0, 20.0);
+        let want = start + DVec3::new(a.cos(), a.sin(), 0.0) * dist;
+        let h = lvl.collision.trace(start, want, DVec3::new(8.0, 8.0, 4.0));
+        let at = start + (want - start) * (h.fraction - 0.02).max(0.0);
+        let Some((floor, _)) = ground_below(lvl, at, 120.0) else {
+            continue;
+        };
+        if in_water(lvl, floor + DVec3::new(0.0, 0.0, 4.0))
+            || floor.distance(me) >= g.active_area
+            || player_sees(lvl, eye, fwd, floor + DVec3::new(0.0, 0.0, 6.0))
+        {
+            continue;
+        }
+        to_spawn.push((gi, floor));
+    }
+}
+
+/// The birds just decided on.
+fn hatch(
+    commands: &mut Commands,
+    st: &mut Critters,
+    to_spawn: Vec<(usize, DVec3)>,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    for (gi, floor) in to_spawn {
+        let class = pawn_class_for(&st.gens[gi].class).unwrap_or("Pigeon");
+        let d = assets.classes.defaults(class);
+        let Some(Value::Path(mesh_path)) = find(&d, "Mesh") else {
+            continue;
+        };
+        let mesh_path = mesh_path.clone();
+        let height = fprop(&d, "CollisionHeight", 4.0);
+        let pos = floor + DVec3::new(0.0, 0.0, height);
+        let yaw = st.rand() * std::f64::consts::TAU;
+        let root = commands
+            .spawn((
+                Transform::from_translation(Vec3::from(ue_to_bevy(pos.as_vec3().to_array()))),
+                Visibility::default(),
+            ))
+            .id();
+        let map = |p: [f32; 3]| ue_to_bevy(p);
+        let Some((m, parts, handles)) = spawn_mesh_parts(
+            &mesh_path,
+            1.0,
+            &d,
+            assets,
+            images,
+            meshes,
+            materials,
+            commands,
+            root,
+            &map,
+            None,
+        ) else {
+            commands.entity(root).despawn();
+            continue;
+        };
+        let am = Arc::new(anim_mesh(&m));
+        let clip = Clip::named(&am, "Idle1", true).unwrap_or(Clip {
+            start: 0,
+            frames: 1,
+            rate: 1.0,
+            looping: true,
+            t: 0.0,
+        });
+        let ground_speed = fprop(&d, "GroundSpeed", 24.0);
+        let b = Bird {
+            gen: gi,
+            pigeon: class == "Pigeon",
+            pos,
+            vel: DVec3::ZERO,
+            yaw,
+            pitch: 0.0,
+            dest: pos,
+            mode: Mode::Pausing(0.5),
+            fright: 0.0,
+            check_timer: st.rand() as f32 * 0.5,
+            coo_timer: st.rand() as f32 * 0.5,
+            unseen: 0.0,
+            hit_timer: 0.0,
+            stuck: 0.0,
+            height,
+            walk_speed: ground_speed * fprop(&d, "WalkingSpeed", 0.4),
+            air_speed: fprop(&d, "AirSpeed", 150.0),
+            likes_flying: fprop(&d, "LikesFlying", 0.25),
+            cowardice: fprop(&d, "Cowardice", 0.2) as f32,
+            restlessness: fprop(&d, "Restlessness", 1.0) as f32,
+            wanderlust: fprop(&d, "Wanderlust", 0.05),
+            mesh: am,
+            parts,
+            handles,
+            clip,
+            clip_name: "Idle1",
+            anim_rate: 1.0,
+            lit_at: DVec3::splat(1.0e9),
+            radius: fprop(&d, "CollisionRadius", 10.0),
+            health: fprop(&d, "Health", 20.0) as f32,
+            class: if class == "Pigeon" {
+                "Pigeon"
+            } else {
+                "Seagull"
+            },
+        };
+        commands.entity(root).insert(b);
+        let g = &mut st.gens[gi];
+        g.birds.push(root);
+        g.pool -= 1;
+    }
 }
 
 /// Flying.PickDestination: ~1200 units in a random direction that's clear (halving down to 100), trying four

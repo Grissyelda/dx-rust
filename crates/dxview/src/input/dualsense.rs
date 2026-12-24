@@ -106,7 +106,7 @@ pub fn connected_usb() -> bool {
 
 /// The touchpad movement since the last call.
 pub fn take_touch() -> Touch {
-    let mut g = TOUCH.lock().unwrap();
+    let mut g = TOUCH.lock().unwrap_or_else(|e| e.into_inner());
     let t = g.get_or_insert_with(Touch::default);
     let out = t.clone();
     t.drag = Vec2::ZERO;
@@ -116,7 +116,7 @@ pub fn take_touch() -> Touch {
 }
 
 fn set_out(f: impl FnOnce(&mut DsOut)) {
-    let mut g = OUT.lock().unwrap();
+    let mut g = OUT.lock().unwrap_or_else(|e| e.into_inner());
     f(g.get_or_insert_with(DsOut::default));
 }
 
@@ -286,7 +286,7 @@ fn parse(d: &[u8], usb: bool, now: f64, fingers: &mut [Finger; 2]) {
     TOUCH_CLICK.store(b2 & 0x02 != 0, Ordering::Relaxed);
 
     // Touch points: contact byte (bit 7 set = no finger, low bits an id), then 12-bit x and y.
-    let mut t = TOUCH.lock().unwrap();
+    let mut t = TOUCH.lock().unwrap_or_else(|e| e.into_inner());
     let t = t.get_or_insert_with(Touch::default);
     let mut now_down = 0u8;
     let mut moves = [Vec2::ZERO; 2];
@@ -454,7 +454,7 @@ pub fn dualsense_system(
     *t += time.delta_secs();
     let on = |k: &str| crate::settings::get(k) as i32;
     let menu_up = crate::menus::open();
-    let mut o = OUT.lock().unwrap().clone().unwrap_or_default();
+    let mut o = OUT.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default();
 
     // Light bar: health on GetColorScaled's scale, pulsing below 25%; black when dead; dim blue on the menus.
     o.light = match (on("PadLightbar"), &ph) {

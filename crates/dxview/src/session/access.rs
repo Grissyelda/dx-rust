@@ -240,10 +240,10 @@ mod tests {
         assert_eq!(words("DeusExSounds.Generic.LargeExplosion1"), Some("Explosion"));
         assert_eq!(words("MoverSFX.Door.WoodDoorOpen"), Some("Door"));
         assert_eq!(words("DeusExSounds.UserInterface.Menu_Press"), None);
-        LINES.lock().unwrap().push(Line { text: "Door", from: DVec3::new(0.0, 500.0, 0.0), left: 1.0 });
+        LINES.lock().unwrap_or_else(|e| e.into_inner()).push(Line { text: "Door", from: DVec3::new(0.0, 500.0, 0.0), left: 1.0 });
         // Unreal's yaw 0 looks along +X with +Y on the right.
         assert_eq!(captions(0.0, DVec3::ZERO, 0.0)[0].0, "Door >>");
         assert_eq!(captions(0.0, DVec3::ZERO, std::f64::consts::PI)[0].0, "<< Door");
-        LINES.lock().unwrap().clear();
+        LINES.lock().unwrap_or_else(|e| e.into_inner()).clear();
     }
 }

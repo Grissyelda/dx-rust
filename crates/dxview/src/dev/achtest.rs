@@ -207,7 +207,7 @@ fn defaults(class: &str) -> String {
     let m = DB.get_or_init(|| {
         std::sync::Mutex::new(std::env::var_os("ACH_GAME").map(|r| unreal_pkg::classes::ClassDb::open(&Path::new(&r).join("System"))))
     });
-    let mut g = m.lock().unwrap();
+    let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
     g.as_mut().map(|db| format!("{:?}", db.defaults(class))).unwrap_or_default()
 }
 

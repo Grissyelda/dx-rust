@@ -181,6 +181,7 @@ pub struct Scope(&'static str, Instant, u64);
 
 impl Drop for Scope {
     fn drop(&mut self) {
+        crate::watchdog::leave(self.0);
         let ms = self.1.elapsed().as_secs_f64() * 1000.0;
         if HITCH.load(Ordering::Relaxed) && ms > 1.0 {
             if let Ok(mut f) = FRAME.lock() {
@@ -273,7 +274,10 @@ pub fn on() -> bool {
 }
 
 pub fn scope(name: &'static str) -> Option<Scope> {
-    (ON.load(Ordering::Relaxed) || HITCH.load(Ordering::Relaxed)).then(|| Scope(name, Instant::now(), crate::alloc::thread_count()))
+    (ON.load(Ordering::Relaxed) || HITCH.load(Ordering::Relaxed)).then(|| {
+        crate::watchdog::enter(name);
+        Scope(name, Instant::now(), crate::alloc::thread_count())
+    })
 }
 
 #[derive(Default)]
@@ -294,6 +298,7 @@ pub fn prof_report_system(
     mut st: bevy::prelude::Local<ProfState>,
     diags: Option<bevy::prelude::Res<bevy::diagnostic::DiagnosticsStore>>,
 ) {
+    crate::watchdog::beat();
     let now = Instant::now();
     let clocks = frame_clocks();
     // The hitch log: frames over 250 ms after the first 10 s (loading has its own lines).

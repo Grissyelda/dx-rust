@@ -480,7 +480,7 @@ pub fn frob_target_system(
             }
         }
     }
-    hits.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    hits.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut best: Option<Highlight> = None;
     let mut min_size = f64::MAX;
     for (i, (_, r, pawn, mover, h)) in hits.into_iter().enumerate() {

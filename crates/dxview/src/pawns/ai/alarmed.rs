@@ -363,9 +363,8 @@ pub(super) fn pick_flee_dest(
         cands.push((score, dist, pos));
     }
     cands.sort_by(|a, b| {
-        b.0.partial_cmp(&a.0)
-            .unwrap()
-            .then(a.1.partial_cmp(&b.1).unwrap())
+        b.0.total_cmp(&a.0)
+            .then(a.1.total_cmp(&b.1))
     });
     cands.truncate(3);
     let total: f64 = cands.iter().map(|c| c.0.max(0.0)).sum();

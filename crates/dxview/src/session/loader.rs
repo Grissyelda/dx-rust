@@ -314,7 +314,7 @@ pub fn loader_system(world: &mut World) {
         {
             static LAST: Mutex<String> = Mutex::new(String::new());
             let key = ["HDTextures", "HDModels", "HDCharacters", "DdsCharacters", "DdsItems", "DdsWorld", "EmissiveSurfaces"].map(|k| crate::settings::get(k).to_string()).join(",") + if unreal_pkg::mods::suspended() { ",suspended" } else { "" };
-            let mut last = LAST.lock().unwrap();
+            let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
             if !last.is_empty() && *last != key {
                 if let Ok(mut p) = PREFETCH.lock() {
                     *p = None;
@@ -513,6 +513,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
 /// Module-level state of the map being left (queues, per-map tables, open windows). What travels with the player
 /// is put back afterwards from the captured save.
 fn reset_modules() {
+    crate::water::reset_level();
     crate::access::reset_level();
     crate::flinch::reset_level();
     crate::touch::reset_level();
@@ -771,7 +772,7 @@ fn dev_goto(world: &mut World) {
     if let Ok(v) = std::env::var("DXVIEW_TIMED_SHOTS") {
         static T0: Mutex<Option<std::time::Instant>> = Mutex::new(None);
         static DONE: AtomicUsize = AtomicUsize::new(0);
-        let t0 = *T0.lock().unwrap().get_or_insert_with(std::time::Instant::now);
+        let t0 = *T0.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(std::time::Instant::now);
         if let Some((prefix, list)) = v.split_once(';') {
             let times: Vec<f32> = list.split(',').filter_map(|x| x.parse().ok()).collect();
             let d = DONE.load(Ordering::Relaxed);
@@ -790,12 +791,12 @@ fn dev_goto(world: &mut World) {
     static SHOT_AT: Mutex<Option<(std::time::Instant, usize)>> = Mutex::new(None);
     let Ok(v) = std::env::var("DXVIEW_GOTO") else { return };
     let now = std::time::Instant::now();
-    let since = *SINCE.lock().unwrap().get_or_insert(now);
+    let since = *SINCE.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(now);
     if let Ok(prefix) = std::env::var("DXVIEW_GOTO_SHOT") {
         let due = SHOT_AT.lock().ok().and_then(|s| *s);
         if let Some((t, n)) = due {
             if now >= t {
-                *SHOT_AT.lock().unwrap() = None;
+                *SHOT_AT.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 let path = format!("{prefix}{n}.png");
                 world
                     .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
@@ -815,13 +816,13 @@ fn dev_goto(world: &mut World) {
         return;
     }
     STEP.store(i + 1, Ordering::Relaxed);
-    *SINCE.lock().unwrap() = Some(now);
+    *SINCE.lock().unwrap_or_else(|e| e.into_inner()) = Some(now);
     let map = p.get(1).copied().unwrap_or("01_NYC_UNATCOIsland.dx");
     // "secs;<save file>;save" / "secs;<save file>;load": save or load a game there.
     match p.get(2).copied() {
         Some("event") => {
             world.resource_mut::<crate::devices::GameEvents>().0.push((map.to_string(), true));
-            *SHOT_AT.lock().unwrap() = Some((now + std::time::Duration::from_secs_f32(
+            *SHOT_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((now + std::time::Duration::from_secs_f32(
                 env_val!("DXVIEW_GOTO_SHOT_DELAY").map(str::to_owned).and_then(|d| d.parse().ok()).unwrap_or(6.0f32)), i + 1));
             return;
         }
@@ -850,7 +851,7 @@ fn dev_goto(world: &mut World) {
                 let vel = if v.len() == 3 { glam::DVec3::new(v[0], v[1], v[2]) } else { glam::DVec3::new(300.0, 0.0, 220.0) };
                 let flat = glam::DVec3::new(vel.x, vel.y, 0.0).normalize_or_zero();
                 world.resource_mut::<crate::weapons::CorpseDrops>().0.push((e, ploc + flat * 16.0 + glam::DVec3::new(0.0, 0.0, 40.0), vel, flat.y.atan2(flat.x)));
-                *crate::actors::BODY_LOG.lock().unwrap() = Some(name.clone());
+                *crate::actors::BODY_LOG.lock().unwrap_or_else(|e| e.into_inner()) = Some(name.clone());
                 println!("GOTO threw {name}");
             }
             return;
@@ -1044,7 +1045,7 @@ fn dev_goto(world: &mut World) {
                 } else if seat {
                     // An Overwatch seat: through the player's Use (pickups.rs), as at the computer.
                     if let Some(b) = world.resource::<crate::actors::Blockers>().list.iter().position(|c| c.actor == i) {
-                        *crate::pickups::FORCE_DEVICE.lock().unwrap() = Some(b);
+                        *crate::pickups::FORCE_DEVICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(b);
                         world.resource_mut::<crate::pickups::FrobRequest>().0 = true;
                     }
                 } else if class.starts_with("Keypad") {
@@ -1064,7 +1065,7 @@ fn dev_goto(world: &mut World) {
                             || crate::devices::is_reader(&class)
                         {
                             // Readables go through the player's frob (pickups.rs) with this one as the target.
-                            *crate::pickups::FORCE_DEVICE.lock().unwrap() = Some(b);
+                            *crate::pickups::FORCE_DEVICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(b);
                             world.resource_mut::<crate::pickups::FrobRequest>().0 = true;
                         } else {
                             // A pawn: talk to it (consys finds its conversation, if it has one).
@@ -1077,7 +1078,7 @@ fn dev_goto(world: &mut World) {
                 }
                 println!("GOTO frob {map} ({class})");
             }
-            *SHOT_AT.lock().unwrap() = Some((now + std::time::Duration::from_secs_f32(
+            *SHOT_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((now + std::time::Duration::from_secs_f32(
                 env_val!("DXVIEW_GOTO_SHOT_DELAY").map(str::to_owned).and_then(|d| d.parse().ok()).unwrap_or(6.0f32)), i + 1));
             return;
         }
@@ -1111,7 +1112,7 @@ fn dev_goto(world: &mut World) {
         Some("load") => {
             let root = world.resource::<crate::pickups::GameRoot>().0.clone();
             crate::save::load(&root, std::path::Path::new(map));
-            *SHOT_AT.lock().unwrap() = Some((now + std::time::Duration::from_secs_f32(
+            *SHOT_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((now + std::time::Duration::from_secs_f32(
                 env_val!("DXVIEW_GOTO_SHOT_DELAY").map(str::to_owned).and_then(|d| d.parse().ok()).unwrap_or(6.0f32)), i + 1));
             return;
         }
@@ -1126,5 +1127,5 @@ fn dev_goto(world: &mut World) {
     };
     request(map, goal);
     let delay = env_val!("DXVIEW_GOTO_SHOT_DELAY").map(str::to_owned).and_then(|d| d.parse().ok()).unwrap_or(6.0f32);
-    *SHOT_AT.lock().unwrap() = Some((now + std::time::Duration::from_secs_f32(delay), i + 1));
+    *SHOT_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some((now + std::time::Duration::from_secs_f32(delay), i + 1));
 }
