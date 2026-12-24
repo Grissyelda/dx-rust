@@ -102,7 +102,7 @@ Windows release ships the official `SDL3.dll` beside `dxview.exe` with its `LICE
 the system's copy is used if there is one. DX RUST loads it at run time for controller input only.
 
 ## Recomp Achievements
-`tools/recomp-achievements/dx-rust.json` and `crates/dxview/src/rlach.rs` follow the Recomp Achievements channel
+`tools/recomp-achievements/dx-rust.json` and `crates/dxview/src/system/rlach.rs` follow the Recomp Achievements channel
 specification (RecompLauncher). No code of theirs is included.
 
 ## bevy_pbr (modified copy in `vendor/bevy_pbr`)

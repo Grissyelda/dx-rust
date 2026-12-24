@@ -6,10 +6,10 @@
 //! Once the folder is known the launcher draws itself as one of the original's menu screens - the Display
 //! Settings window's art, title bar, action buttons, value boxes and bitmap fonts, in the menu colour theme the game
 //! last saved - read from the player's own DeusExUI.u (nothing of the game ships with it) and drawn with the game's
-//! own software UI canvas (dxview/src/uicanvas.rs). Before that it shows a plain folder picker.
+//! own software UI canvas (dxview/src/ui/uicanvas.rs). Before that it shows a plain folder picker.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[path = "../../dxview/src/uicanvas.rs"]
+#[path = "../../dxview/src/ui/uicanvas.rs"]
 #[allow(dead_code)]
 mod uicanvas;
 mod art;

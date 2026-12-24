@@ -1,0 +1,35 @@
+//! The Nameless Mod: its player, pawns, weapons, triggers, menus and games.
+
+pub(crate) mod breath;
+pub(crate) mod fade;
+pub(crate) mod jukebox;
+pub(crate) mod legendary;
+pub(crate) mod newgame_view;
+pub(crate) mod radish;
+pub(crate) mod reskin;
+pub(crate) mod scripted_tv;
+pub(crate) mod staring;
+pub(crate) mod texctl;
+pub(crate) mod tnmach;
+pub(crate) mod tnmaugs;
+pub(crate) mod tnmban;
+pub(crate) mod tnmbonus;
+pub(crate) mod tnmcheats;
+pub(crate) mod tnmclicker;
+pub(crate) mod tnmconsole;
+pub(crate) mod tnmeggs;
+pub(crate) mod tnmgames;
+pub(crate) mod tnminvasion;
+pub(crate) mod tnmitems;
+pub(crate) mod tnmlook;
+pub(crate) mod tnmmode;
+pub(crate) mod tnmpawn;
+pub(crate) mod tnmpc;
+pub(crate) mod tnmpower;
+pub(crate) mod tnmpuzzle;
+pub(crate) mod tnmtriggers;
+pub(crate) mod tnmweapon;
+pub(crate) mod tnmweb;
+pub(crate) mod tnmworld;
+pub(crate) mod trestkon;
+pub(crate) mod warpzone;
