@@ -926,6 +926,12 @@ pub struct Brightness {
     pub exposure: f32,
     pub pad0: f32,
     pub pad1: f32,
+    /// Where the water's surface cuts through the lens (water::lens_system): x 1 = near it or under, y the eye's height
+    /// over it (m), z the clock, w how far under (0..1); and the view's right, up (each to the picture's edge) and ahead.
+    pub lens: Vec4,
+    pub lens_right: Vec4,
+    pub lens_up: Vec4,
+    pub lens_ahead: Vec4,
 }
 
 pub const GAMMA_SHADER: Handle<Shader> =

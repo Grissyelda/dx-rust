@@ -6,6 +6,7 @@
 //! - Gunfire: a wisp of smoke from the muzzle.
 //! - Hits on people: a fine spray of blood.
 //! - Electricity (elements.rs): sparks crawling over water.
+//! - Waves breaking on walls (surf.rs, with Modern Water): sheets of drops and the mist they leave.
 //!
 //! One pool of CPU particles drawn as two meshes of camera-facing quads (glowing ones added, the rest blended),
 //! each a fixed size so the render world never reallocates them. The sprites are drawn here (`atlas`: sparks,
@@ -152,6 +153,8 @@ enum Req {
     Muzzle { at: DVec3, dir: DVec3 },
     Blood { at: DVec3, dir: DVec3 },
     Sparks { at: DVec3, n: usize, speed: f64, col: [f32; 4] },
+    /// A wave thrown up a wall: where, away from the wall, how high (m).
+    Spray { at: DVec3, out: DVec3, high: f32 },
 }
 
 static REQS: Mutex<Vec<Req>> = Mutex::new(Vec::new());
@@ -182,6 +185,16 @@ pub fn muzzle(at: DVec3, dir: DVec3) {
 
 pub fn blood(at: DVec3, dir: DVec3) {
     push(Req::Blood { at, dir });
+}
+
+/// Water thrown `high` metres up at `at`, a little `out` from the wall (part of Modern Water, whatever Enhanced Effects
+/// is set to).
+pub fn spray(at: DVec3, out: DVec3, high: f32) {
+    if let Ok(mut q) = REQS.lock() {
+        if q.len() < 256 {
+            q.push(Req::Spray { at, out, high });
+        }
+    }
 }
 
 /// Electric sparks (bluish white) at `at`.
@@ -230,9 +243,54 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
     let s = &mut st.seed;
     let mut out: Vec<P> = Vec::new();
     let at_req = match &r {
-        Req::Impact { at, .. } | Req::Explosion { at, .. } | Req::Muzzle { at, .. } | Req::Blood { at, .. } | Req::Sparks { at, .. } => *at,
+        Req::Impact { at, .. } | Req::Explosion { at, .. } | Req::Muzzle { at, .. } | Req::Blood { at, .. } | Req::Sparks { at, .. } | Req::Spray { at, .. } => *at,
     };
     match r {
+        Req::Spray { at, out: away, high } => {
+            const M: f64 = 52.5;
+            let along = DVec3::new(-away.y, away.x, 0.0);
+            // What reaches `high` leaves at sqrt(2 g h).
+            let up = (2.0 * 9.81 * high as f64).sqrt() * M;
+            let wide = (0.35 + high as f64 * 0.5) * M;
+            let drops = (5.0 + 16.0 * high.min(2.0)) as usize;
+            for _ in 0..drops {
+                let q = rnd(s);
+                let side = rnd(s) * 2.0 - 1.0;
+                let size = (0.7 + 1.5 * rnd(s) as f32) * (0.8 + high.min(1.5) * 0.7);
+                out.push(P {
+                    pos: at + along * side * wide * 0.7 + away * rnd(s) * 6.0,
+                    vel: DVec3::Z * up * (0.45 + 0.65 * q) + along * side * up * 0.35 + away * up * (0.05 + 0.35 * rnd(s)),
+                    max: (2.2 * up / 515.0) as f32 * (0.7 + 0.5 * rnd(s) as f32),
+                    size: (size, size * 0.5),
+                    col: [0.66, 0.75, 0.80, 0.6],
+                    col_end: [0.66, 0.75, 0.80, 0.0],
+                    gravity: 515.0,
+                    drag: 0.25,
+                    ..default()
+                });
+            }
+            // The torn sheet and the mist it leaves on the wind.
+            let puffs = 1 + (high * 3.0).min(5.0) as usize;
+            for i in 0..puffs {
+                let side = rnd(s) * 2.0 - 1.0;
+                let w = (5.0 + 16.0 * high.min(2.2)) * (0.7 + 0.6 * rnd(s) as f32);
+                let a = (0.10 + 0.13 * high).min(0.34);
+                out.push(P {
+                    pos: at + along * side * wide * 0.6 + away * 3.0,
+                    vel: DVec3::Z * up * (0.35 + 0.4 * rnd(s)) + away * up * 0.15 + along * side * up * 0.15,
+                    max: 0.55 + 0.5 * high.min(2.0) + 0.3 * rnd(s) as f32,
+                    size: (w * 0.5, w * 2.0),
+                    col: [0.70, 0.78, 0.82, a],
+                    col_end: [0.70, 0.78, 0.82, 0.0],
+                    gravity: 230.0,
+                    drag: 1.3,
+                    sprite: Sprite::Smoke(i as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32,
+                    ..default()
+                });
+            }
+        }
         Req::Impact { at, normal, dir, group } => {
             let refl = (dir - normal * 2.0 * dir.dot(normal)).normalize_or(normal);
             let g = group.as_deref().unwrap_or("");

@@ -8,6 +8,7 @@
 
 use crate::LevelRes;
 use bevy::asset::RenderAssetUsages;
+use bevy::camera::visibility::RenderLayers;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -488,13 +489,13 @@ fn build_photo_skyline(
     fm.insert_attribute(Mesh::ATTRIBUTE_POSITION, fp);
     fm.insert_attribute(Mesh::ATTRIBUTE_UV_0, fu);
     fm.insert_indices(Indices::U32(fi));
-    commands.spawn((Mesh3d(meshes.add(fm)), MeshMaterial3d(front_mat), Transform::default(), SkylinePart, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver));
+    commands.spawn((Mesh3d(meshes.add(fm)), MeshMaterial3d(front_mat), Transform::default(), RenderLayers::from_layers(&[0, crate::mirror::WORLD_LAYER]), SkylinePart, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver));
     if !wp.is_empty() {
         let mut wm = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
         wm.insert_attribute(Mesh::ATTRIBUTE_POSITION, wp);
         wm.insert_attribute(Mesh::ATTRIBUTE_UV_0, wu);
         wm.insert_indices(Indices::U32(wi));
-        commands.spawn((Mesh3d(meshes.add(wm)), MeshMaterial3d(wall_mat), Transform::default(), SkylinePart, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver));
+        commands.spawn((Mesh3d(meshes.add(wm)), MeshMaterial3d(wall_mat), Transform::default(), RenderLayers::from_layers(&[0, crate::mirror::WORLD_LAYER]), SkylinePart, bevy::light::NotShadowCaster, bevy::light::NotShadowReceiver));
     }
     true
 }

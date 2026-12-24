@@ -35,6 +35,27 @@ pub fn fog_system(
     mut cur: Local<f32>,
 ) {
     let (e, fog) = *cam;
+    // Under water (Modern Water): the water's own fading, coming on as the eye goes under.
+    let u = crate::water::under();
+    if u > 0.0 {
+        if (*cur + u).abs() > 0.02 || fog.is_none() || *cur > 0.0 {
+            *cur = -u;
+            let m = crate::water::MURK;
+            let k = crate::water::MURK_TAKES * u;
+            commands.entity(e).insert(DistanceFog {
+                color: Color::linear_rgb(m.x, m.y, m.z),
+                directional_light_color: Color::NONE,
+                directional_light_exponent: 8.0,
+                falloff: FogFalloff::Atmospheric { extinction: k, inscattering: k },
+            });
+        }
+        return;
+    }
+    if *cur < 0.0 {
+        *cur = 0.0;
+        commands.entity(e).remove::<DistanceFog>();
+        return;
+    }
     if !fog_on() {
         if fog.is_some() {
             commands.entity(e).remove::<DistanceFog>();

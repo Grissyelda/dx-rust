@@ -21,8 +21,8 @@ key away.
 
 THINGS TO TRY
 - Real-time shadows, remastered lighting with relief on the walls, glowing lamps and screens, light shafts and fog.
-- Modern Water: reflections, waves, rain rings and an open sea out to the horizon.
-- Rain and storms with lightning (with the Precipitation mod), clouds and a 3D skyline.
+- Modern Water: a real wind sea that rises with the storm, breaks on walls and posts, and can be dived into.
+- Storms that gather, break and pass, with lightning that lands; clouds and a 3D skyline.
 - Rebuilt people with skeletons: blended animation, faces that talk, coats that move, ragdolls, wounds and blood \
 that runs down walls.
 - Third person (H, J swaps the shoulder), mantling, sprinting with stamina, ladder grabbing, carried objects as \

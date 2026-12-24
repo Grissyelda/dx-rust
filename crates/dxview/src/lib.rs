@@ -195,6 +195,8 @@ mod pickups;
 mod prof;
 mod projectiles;
 mod sound;
+mod storm;
+mod surf;
 mod spawn;
 #[allow(deprecated)] // as keybinds
 mod spawnmenu;
@@ -1305,7 +1307,7 @@ fn add_render_systems(app: &mut App) {
         // Shadow map sizes: the real-time shadows' cube maps (4 lights x 6 faces) and the spot / moon maps.
         .insert_resource(bevy::light::PointLightShadowMap { size: 512 })
         .insert_resource(bevy::light::DirectionalLightShadowMap { size: 1024 })
-        .add_systems(Update, water::ocean_system)
+        .add_systems(Update, (water::ocean_system, water::sea_system.before(water::water_system), surf::surf_system.after(fly), water::lens_system.after(fly).before(atmosphere::fog_system).after(swim::swim_system)))
         .add_systems(PostUpdate, glow::window_cameras_agree_system.before(bevy::camera::CameraUpdateSystems))
         .add_systems(Update, glow::glow_system)
         .add_systems(Update, nullmask::nullmask_system)
@@ -2270,7 +2272,7 @@ fn spawn_batch_entity<'c>(
             let wm = ast.water_mats.add(water::material(base, b.water_opaque, ph, bs.mask_ph.clone()));
             lb.water_list.mats.push(wm.clone());
             lb.water_list.opaque.push(b.water_opaque);
-            mirror::add_water(&mut lb.mirrors, &wm, &b.positions);
+            mirror::add_water(&mut lb.mirrors, &wm, &b.positions, &b.indices);
             // Flat sheets get a dark backing under their moving surface (see water::WaterBacking).
             let (lo, hi) = b.positions.iter().fold((f32::MAX, f32::MIN), |a, p| (a.0.min(p[1]), a.1.max(p[1])));
             if hi - lo < 0.05 && bs.modern_water {
@@ -2462,10 +2464,27 @@ fn spawn_wave_grid(
         })
         .filter(|(_, i, _)| !i.is_empty())
         .collect();
+    if env_on!("DXVIEW_WATERLOG") {
+        for b in level.batches.iter().filter(|b| b.class == SurfaceClass::Water) {
+            let kept: usize = b.indices.chunks_exact(3).filter(|t| {
+                let u = dx_level::bevy_to_ue(b.positions[t[0] as usize]);
+                water_under_sky(level, glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64 + 8.0))
+            }).count();
+            let y = b.positions.first().map_or(0.0, |p| p[1] * 52.5);
+            println!("water: sheet {:?} z {y} tris {} under sky {kept} opaque {} sky room {}", b.texture, b.indices.len() / 3, b.water_opaque, b.sky);
+        }
+        println!("water: {} planes with materials", lb.mirrors.planes.iter().filter(|p| p.water && !p.water_mats.is_empty()).count());
+    }
+    water::clear_open();
     let sheets: Vec<(&[[f32; 3]], &[u32], bool)> = outdoor.iter().map(|(p, i, o)| (&p[..], &i[..], *o)).collect();
     let ring = ocean_geom.map(|(p, i)| (&p[..], &i[..]));
-    if let Some((img, rect, heights)) = water::build_mask(&sheets, ring) {
-        let mask = ast.images.add(img);
+    let roofs = weather::Roofs::build(level);
+    let roofed = |p: Vec3| {
+        let u = dx_level::bevy_to_ue(p.to_array());
+        roofs.over(glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64), 2000.0)
+    };
+    if let Some(made) = water::build_mask(&sheets, ring, &roofed) {
+        let (mask, shore) = (ast.images.add(made.image), ast.images.add(made.shore));
         // The biggest flat water plane's material is the grid's (its reflection slot, its settings).
         let plane = lb
             .mirrors
@@ -2479,14 +2498,19 @@ fn spawn_wave_grid(
             })
             .map(|(i, _)| i);
         let grid = Vec4::new(1.0, water::GRID_R, water::GRID_STEP, 0.0);
+        let sea_y = ocean_geom.and_then(|(p, _)| p.first()).map_or(-1.0e9, |p| p[1]);
+        let shore_rect = made.shore_rect.truncate().extend(sea_y);
+        water::set_sea((sea_y > -1.0e8).then_some(sea_y));
         // The open sea too: left with its own vertex swell it opened pale triangles against the flat sheets
         // (the "triangles at the crests").
         for h in lb.water_list.mats.iter().chain(ring_mat) {
             if let Some(mut m) = ast.water_mats.get_mut(h) {
                 m.extension.mask = mask.clone();
                 m.extension.params.grid = grid;
-                m.extension.params.mask = rect;
-                m.extension.params.heights = heights;
+                m.extension.params.mask = made.rect;
+                m.extension.params.heights = made.heights;
+                m.extension.shore = shore.clone();
+                m.extension.params.shore = shore_rect;
             }
         }
         if let Some(pi) = plane {

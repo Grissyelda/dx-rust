@@ -291,19 +291,30 @@ pub fn placeholder(mirrors: &mut Mirrors, images: &mut Assets<Image>) -> Handle<
 
 /// A water batch (horizontal faces): its plane reflects like a mirror while Modern Water is on (water.rs). Not
 /// counted as a mirror face (`on_mirror`: blob shadows still fall on water).
-pub fn add_water(mirrors: &mut Mirrors, h: &Handle<crate::water::WaterMaterial>, positions: &[[f32; 3]]) {
-    if positions.is_empty() {
-        return;
+pub fn add_water(mirrors: &mut Mirrors, h: &Handle<crate::water::WaterMaterial>, positions: &[[f32; 3]], indices: &[u32]) {
+    // One batch can hold sheets at several heights (Battery Park's harbour and the pool under Castle Clinton share a
+    // picture): each height is a plane of its own. Only level faces count (a waterfall doesn't reflect).
+    let mut sheets: Vec<(Vec3, Vec3)> = Vec::new();
+    for t in indices.chunks_exact(3) {
+        let p = [0, 1, 2].map(|k| Vec3::from(positions[t[k] as usize]));
+        let (lo, hi) = (p[0].min(p[1]).min(p[2]), p[0].max(p[1]).max(p[2]));
+        if hi.y - lo.y > 0.05 {
+            continue;
+        }
+        match sheets.iter_mut().find(|s| (s.0.y - lo.y).abs() < 0.05) {
+            Some(s) => {
+                s.0 = s.0.min(lo);
+                s.1 = s.1.max(hi);
+            }
+            None => sheets.push((lo, hi)),
+        }
     }
-    let (mut lo, mut hi) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-    for p in positions {
-        lo = lo.min(Vec3::from(*p));
-        hi = hi.max(Vec3::from(*p));
+    for (lo, hi) in sheets {
+        add_sheet(mirrors, h, lo, hi);
     }
-    // Only flat sheets (a water face that isn't level - a waterfall - doesn't reflect).
-    if hi.y - lo.y > 0.05 {
-        return;
-    }
+}
+
+fn add_sheet(mirrors: &mut Mirrors, h: &Handle<crate::water::WaterMaterial>, lo: Vec3, hi: Vec3) {
     let d = (lo.y + hi.y) * 0.5;
     match mirrors.planes.iter_mut().find(|p| p.water && (p.d - d).abs() < 0.03) {
         Some(p) => {

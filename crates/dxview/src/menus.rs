@@ -1356,7 +1356,7 @@ impl Enhance {
             items.push(tag(c, "Item Refusal"));
         }
     }
-    /// Mod switches (while the mod is on in the launcher), Augmentique's people / outfits, the Precipitation rain.
+    /// Mod switches (while the mod is on in the launcher), Augmentique's people / outfits, the weather.
     fn mod_items(items: &mut Vec<Choice>) {
         // Mod switches, listed while the mod is on in the launcher.
         for (key, id, lbl, help) in [
@@ -1397,12 +1397,12 @@ impl Enhance {
             c.saved = c.value;
             items.push(tag(c, "Mods"));
         }
-        if crate::weather::available() {
+        {
             let mut c = debug_mode_choice();
             c.key = "Weather".into();
-            c.label = "Rain (Precipitation)".into();
-            c.help = "Rain on the maps where it fits - New York, Hong Kong, the docks, a little over Paris - falling wherever the sky is open, splashing, with its sound. Dynamic lets it come and go.".into();
-            c.kind = ChoiceKind::Enum(vec!["Off".into(), "Steady".into(), "Dynamic".into()]);
+            c.label = "Weather".into();
+            c.help = "Rain on the maps where it fits: New York, Hong Kong, the docks, a little over Paris. Dynamic lets storms build, break and pass, with wind, lightning that strikes, and (with Modern Water) a rising sea.".into();
+            c.kind = ChoiceKind::Enum(vec!["Off".into(), "Steady Rain".into(), "Dynamic".into()]);
             c.value = setting!("Weather");
             c.saved = c.value;
             items.push(tag(c, "Visuals"));

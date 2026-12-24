@@ -141,7 +141,7 @@ fn applies(key: &str) -> bool {
     if let Some((_, id)) = MOD_KEYS.iter().find(|m| m.0 == key) {
         return unreal_pkg::mods::active(id).is_some();
     }
-    key != "Weather" || crate::weather::available()
+    true
 }
 
 /// The phone tier of Modern: enhancements that change how the game plays or reads, not what the GPU draws (no

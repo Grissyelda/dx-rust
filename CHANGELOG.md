@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **Modern Water, rebuilt**: the sea is now a real wind sea (three sizes of waves made by the same mathematics films
+  use), so nothing repeats in sight and the chop catches the light down to the ripples. Water has depth: each color
+  fades by how far it goes through, shallows show a bed bent by the waves, crests glow a little with light behind them.
+  City lights and lamps draw out into long broken streaks, foam gathers where waves break and laps along walls and
+  posts. Water under a roof stays calmer and dry.
+- **Waves meet the world**: a crest that runs into a quay, a wall or a post is thrown up - a slap and a few drops in
+  the calm, sheets of spray in a storm - with sound. Floating things ride the same waves you see.
+- **Under the surface** (Modern Water): going under is seamless, with the waterline crossing the view from the bottom
+  up. Below, the water closes in with distance, and overhead is the surface itself from inside: a rippling window to the
+  sky and lamps, the deep mirrored round it.
+- **Storms, built in**: *Enhancements > Weather* no longer needs a mod. *Dynamic* weather gathers, breaks and passes:
+  wind first, then rain, then the thick of it, with the sea rising and falling behind them. Rain, wind and surf have
+  sounds of their own.
+- **Lightning that lands**: forked bolts come down on roofs, high places and open water, light everything round them,
+  mirror in the waves, throw sparks or a column of water, leave a scorch, and thunder arrives when it should. They
+  don't hurt anyone.
+- **Battery Park's harbor** is no longer a black hole in Modern Water, and rain no longer draws dark streaks against
+  lit clouds.
+- **The black splotch** after blowing someone up in Modern (HDTP's items on) is really gone: its scorch mark was drawn
+  32 times too large, over half a street.
 - **Steadier frame rate**: Classic after a Classic / Modern switch costs what Classic costs again (it went on doing part
   of Modern's work: ambient occlusion, the depth and normal passes, the bones of people no longer there). Opening a
   menu, a terminal or an InfoLink with HD Interface on no longer stops the game while its art is prepared, and the

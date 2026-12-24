@@ -1,0 +1,9 @@
+[package]
+name = "imsim-water"
+license = "GPL-3.0-or-later"
+edition.workspace = true
+version.workspace = true
+description = "Engine-neutral water waves: a wind-sea spectrum turned into seamless looping height, slope and foam maps."
+
+[dependencies]
+glam = "0.33.2"

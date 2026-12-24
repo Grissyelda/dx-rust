@@ -1,5 +1,6 @@
-// Water surfaces (see water.rs): the WetTexture's source picture displaced by a travelling swell plus rings
-// from splashes, shaded with the perturbed normal (a sky glint, more opaque at grazing angles).
+// Water surfaces (see water.rs). Classic: the original's lit WetTexture, added. Modern Water: waves read from looping
+// maps of a wind sea (crate imsim-water), light fading and scattering with depth, the plane's reflection stretched
+// by the waves, foam.
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
@@ -26,12 +27,21 @@ struct WaterParams {
     heights: array<vec4<f32>, 4>,
     ssr: vec4<f32>,
     lamps: array<vec4<f32>, 16>,
+    ocean: vec4<f32>,
+    casc: array<vec4<f32>, 3>,
+    shore: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100) var<uniform> water: WaterParams;
 @group(constants::MATERIAL_BIND_GROUP) @binding(101) var reflection_texture: texture_2d<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(102) var reflection_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var mask_tex: texture_2d<u32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(104) var ocean_disp: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(105) var ocean_slope: texture_2d_array<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var ocean_sampler: sampler;
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var foam_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var shore_tex: texture_2d<f32>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(109) var shore_sampler: sampler;
 
 // The water mask (water::build_mask) at a Bevy (x, z): bit 7 = water, bits 0-4 = its height's index.
 fn mask_at(p: vec2<f32>) -> u32 {
@@ -41,6 +51,11 @@ fn mask_at(p: vec2<f32>) -> u32 {
         return 0u;
     }
     return textureLoad(mask_tex, vec2<i32>(q), 0).r;
+}
+
+fn in_mask(p: vec2<f32>) -> bool {
+    let q = (p - water.mask.xy) / max(water.mask.z, 1e-4);
+    return all(q >= vec2<f32>(0.0)) && all(q < vec2<f32>(textureDimensions(mask_tex)));
 }
 
 // The wave grid's centre for this view: the eye, snapped to the grid's step (water::grid_mesh).
@@ -62,81 +77,65 @@ fn under_grid(p: vec2<f32>) -> bool {
 
 const TAU: f32 = 6.2831853;
 
-// Height and gradient (per meter) of the swell at p (Bevy x, z): keep in step with water::WAVES.
-fn wave(p: vec2<f32>, t: f32, a: f32, len: f32, speed: f32, amp: f32) -> vec3<f32> {
-    let d = vec2<f32>(cos(a), sin(a));
-    let k = TAU / len;
-    let ph = dot(d, p) * k - t * speed * k;
-    return vec3<f32>(amp * sin(ph), amp * k * d * cos(ph));
+const PI: f32 = 3.14159265;
+const FRAMES: f32 = 64.0;
+
+// The long waves are drawn twice, the second time turned and stretched (its loop stretched to match), so their tile
+// doesn't show: keep in step with water::SECOND.
+const SECOND_TURN: vec2<f32> = vec2<f32>(0.766044, 0.642788);
+const SECOND_SCALE: f32 = 1.265625;
+const SECOND_PERIOD: f32 = 1.125;
+const TWICE: f32 = 0.72;
+
+fn turn(p: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(p.x * SECOND_TURN.x - p.y * SECOND_TURN.y, p.x * SECOND_TURN.y + p.y * SECOND_TURN.x);
+}
+fn unturn(p: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(p.x * SECOND_TURN.x + p.y * SECOND_TURN.y, -p.x * SECOND_TURN.y + p.y * SECOND_TURN.x);
 }
 
-fn field(p: vec2<f32>, t: f32) -> vec3<f32> {
-    var f = wave(p, t, 0.35, 6.0, 1.1, 0.50);
-    f += wave(p, t, 0.90, 17.0, 2.1, 0.85);
-    f += wave(p, t, 1.95, 3.3, 0.85, 0.30);
-    f += wave(p, t, 4.10, 1.8, 0.65, 0.18);
-    f += wave(p, t, 2.75, 0.95, 0.45, 0.10);
-    f += wave(p, t, 5.30, 0.55, 0.38, 0.06);
-    // Rings: a wave train spreading at 1.6 m/s from where something hit the water, fading over ~3 s.
+// One band of waves at p: slope (x, z), mean square slope, foam. The map's smaller copies average the slopes and
+// their squares apart, so what a far pixel can no longer show as waves is still known as roughness.
+fn band(c: i32, p: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>, t: f32, stretch: f32) -> vec4<f32> {
+    let k = water.casc[c];
+    let f = fract(t / (k.y * stretch)) * FRAMES;
+    let i = i32(f) % 64;
+    let a = textureSampleGrad(ocean_slope, ocean_sampler, p * k.x, c * 64 + i, dx * k.x, dy * k.x);
+    let b = textureSampleGrad(ocean_slope, ocean_sampler, p * k.x, c * 64 + (i + 1) % 64, dx * k.x, dy * k.x);
+    let v = mix(a, b, fract(f));
+    return vec4<f32>((v.xy * 2.0 - 1.0) * k.z, v.z * k.w, v.w);
+}
+
+// The long waves' push on the surface (metres), read at the vertex grid's own fineness.
+fn push(p: vec2<f32>, t: f32) -> vec3<f32> {
+    let k = water.casc[0];
+    let f = fract(t / k.y) * FRAMES;
+    let i = i32(f) % 64;
+    let a = mix(textureSampleLevel(ocean_disp, ocean_sampler, p * k.x, i, 0.0), textureSampleLevel(ocean_disp, ocean_sampler, p * k.x, (i + 1) % 64, 0.0), fract(f)).xyz;
+    let q = turn(p) / SECOND_SCALE;
+    let f2 = fract(t / (k.y * SECOND_PERIOD)) * FRAMES;
+    let j = i32(f2) % 64;
+    let b = mix(textureSampleLevel(ocean_disp, ocean_sampler, q * k.x, j, 0.0), textureSampleLevel(ocean_disp, ocean_sampler, q * k.x, (j + 1) % 64, 0.0), fract(f2)).xyz;
+    let bs = unturn(b.xz);
+    return (a + vec3<f32>(bs.x, b.y, bs.y)) * TWICE;
+}
+
+// Rings: a wave train spreading at 1.6 m/s from where something hit the water, fading over ~3 s (its slope).
+fn ring_slope(p: vec2<f32>, t: f32) -> vec2<f32> {
+    var g = vec2<f32>(0.0);
     for (var i = 0; i < 8; i++) {
         let r = water.rings[i];
-        if (r.w <= 0.0) {
-            continue;
-        }
         let age = t - r.z;
-        if (age < 0.0 || age > 4.0) {
+        if (r.w <= 0.0 || age < 0.0 || age > 4.0) {
             continue;
         }
         let v = p - r.xy;
         let dist = length(v);
-        let front = age * 1.6;
-        let x = dist - front;
-        let env = exp(-x * x * 6.0) * exp(-age * 0.9) * r.w * 0.9;
+        let x = dist - age * 1.6;
+        let env = exp(-x * x * 6.0) * exp(-age * 0.9) * r.w;
         let k = TAU / 0.45;
-        let h = env * cos(x * k);
-        let dh = -env * k * sin(x * k);
-        let dir = select(vec2<f32>(0.0), v / dist, dist > 1e-3);
-        f += vec3<f32>(h, dh * dir);
+        g += select(vec2<f32>(0.0), v / dist, dist > 1e-3) * -env * sin(x * k) * 0.35;
     }
-    return f;
-}
-
-// Modern Water's fine detail: short wind waves (gradient only; the swell above moves the floating things).
-fn detail(p: vec2<f32>, t: f32) -> vec2<f32> {
-    var g = vec2<f32>(0.0);
-    g += wave(p, t, 0.6, 0.42, 0.55, 0.020).yz;
-    g += wave(p, t, 2.2, 0.31, 0.47, 0.016).yz;
-    g += wave(p, t, 3.7, 0.23, 0.40, 0.012).yz;
-    g += wave(p, t, 5.1, 0.17, 0.34, 0.009).yz;
-    g += wave(p, t, 1.3, 0.11, 0.28, 0.006).yz;
-    g += wave(p, t, 4.4, 0.075, 0.22, 0.004).yz;
-    // Slopes of a calm harbour: the six add up to about 0.25 at most.
-    return g * 0.3;
-}
-
-// The fine waves faded out by pixel footprint (fp, metres) like the swell below.
-fn detail_lod(p: vec2<f32>, t: f32, fp: f32) -> vec2<f32> {
-    var g = vec2<f32>(0.0);
-    g += wave(p, t, 0.6, 0.42, 0.55, 0.020).yz / (1.0 + pow(fp * 4.0 / 0.42, 2.0));
-    g += wave(p, t, 2.2, 0.31, 0.47, 0.016).yz / (1.0 + pow(fp * 4.0 / 0.31, 2.0));
-    g += wave(p, t, 3.7, 0.23, 0.40, 0.012).yz / (1.0 + pow(fp * 4.0 / 0.23, 2.0));
-    g += wave(p, t, 5.1, 0.17, 0.34, 0.009).yz / (1.0 + pow(fp * 4.0 / 0.17, 2.0));
-    g += wave(p, t, 1.3, 0.11, 0.28, 0.006).yz / (1.0 + pow(fp * 4.0 / 0.11, 2.0));
-    g += wave(p, t, 4.4, 0.075, 0.22, 0.004).yz / (1.0 + pow(fp * 4.0 / 0.075, 2.0));
-    return g * 0.3;
-}
-
-// The swell's gradient with each wave faded out once a pixel spans a good part of its length (no grain far off).
-// fp = the width of the water a pixel covers, metres.
-fn swell_grad_lod(p: vec2<f32>, t: f32, fp: f32) -> vec2<f32> {
-    var g = vec2<f32>(0.0);
-    g += wave(p, t, 0.35, 6.0, 1.1, 0.50).yz / (1.0 + pow(fp * 4.0 / 6.0, 2.0));
-    g += wave(p, t, 0.90, 17.0, 2.1, 0.85).yz / (1.0 + pow(fp * 4.0 / 17.0, 2.0));
-    g += wave(p, t, 1.95, 3.3, 0.85, 0.30).yz / (1.0 + pow(fp * 4.0 / 3.3, 2.0));
-    g += wave(p, t, 4.10, 1.8, 0.65, 0.18).yz / (1.0 + pow(fp * 4.0 / 1.8, 2.0));
-    g += wave(p, t, 2.75, 0.95, 0.45, 0.10).yz / (1.0 + pow(fp * 4.0 / 0.95, 2.0));
-    g += wave(p, t, 5.30, 0.55, 0.38, 0.06).yz / (1.0 + pow(fp * 4.0 / 0.55, 2.0));
-    g += storm_wave(p, t).yz / (1.0 + pow(fp * 4.0 / 31.0, 2.0));
     return g;
 }
 
@@ -219,252 +218,190 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     return out;
 }
 
-// Where a world point falls on screen: (pixel x, y, NDC depth, inside the view?).
-@if(DEPTH_PREPASS)
-fn ssr_project(q: vec3<f32>) -> vec4<f32> {
-    let c = view.clip_from_world * vec4<f32>(q, 1.0);
-    if (c.w <= 1e-4) {
-        return vec4<f32>(0.0, 0.0, 0.0, 0.0);
+// How far the shore (or a wall, a hull standing in the map) is, metres (12.75 = that or more), and how open to the sky
+// the water is here (0 under a roof .. 1).
+fn shore_at(p: vec2<f32>) -> vec2<f32> {
+    if (water.shore.z <= 0.0) {
+        return vec2<f32>(12.75, 1.0);
     }
-    let ndc = c.xyz / c.w;
-    let uv = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
-    let inside = select(0.0, 1.0, all(uv > vec2<f32>(0.0)) && all(uv < vec2<f32>(1.0)));
-    return vec4<f32>(view.viewport.xy + uv * view.viewport.zw, ndc.z, inside);
+    let uv = (p - water.shore.xy) / (water.shore.z * vec2<f32>(textureDimensions(shore_tex)));
+    if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0))) {
+        return vec2<f32>(12.75, 1.0);
+    }
+    return textureSampleLevel(shore_tex, shore_sampler, uv, 0.0).rg * vec2<f32>(12.75, 1.0);
 }
 
-// How far a screen pixel is from the screen's edge, as a fade (reflections leaving the picture fade out instead of
-// stopping at a line).
-@if(DEPTH_PREPASS)
-fn ssr_edge(px: vec2<f32>) -> f32 {
-    let uv = (px - view.viewport.xy) / view.viewport.zw;
-    let e = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
-    return smoothstep(0.0, 0.07, e);
+// Where a direction falls in this view (uv; z > 0 when it is in front).
+fn dir_uv(d: vec3<f32>) -> vec3<f32> {
+    let c = view.clip_from_world * vec4<f32>(d, 0.0);
+    return vec3<f32>(c.x / max(c.w, 1e-3) * 0.5 + 0.5, 0.5 - c.y / max(c.w, 1e-3) * 0.5, c.w);
 }
 
-@if(DEPTH_PREPASS)
-fn ssr_color(px: vec2<f32>) -> vec3<f32> {
+// What the water mirrors in direction r (up from the surface): the reflection camera's picture is the view from below,
+// left to right. `way` = the way from the eye to the water, and how far what's mirrored lies (metres): a ray that
+// starts out there and not at the eye, so walls close by are met where they stand and not seen under.
+fn mirrored(r: vec3<f32>, dark: vec3<f32>, way: vec4<f32>) -> vec3<f32> {
+    let q = dir_uv(normalize(way.xyz + vec3<f32>(r.x, -r.y, r.z) * way.w));
+    let uv = clamp(vec2<f32>(1.0 - q.x, q.y), vec2<f32>(0.002), vec2<f32>(0.998));
+    let c = textureSampleLevel(reflection_texture, reflection_sampler, uv, 0.0).rgb;
+    return select(dark, c, q.z > 0.0);
+}
+
+fn scene_color(px: vec2<f32>) -> vec3<f32> {
     let uv = (px - view.viewport.xy) / view.viewport.zw;
     var c = vec3<f32>(0.0);
-    // Only where the camera has the scene's copy (ScreenSpaceTransmission).
     @if(VIEW_TRANSMISSION_TEXTURE)
     c = textureSampleLevel(view_transmission_texture, view_transmission_sampler, uv, 0.0).rgb;
-    // HDR lamps and coronas picked up by a stray ray came out as white sparks (with bloom on top): keep the
-    // reflection in the range of what a lit wall gives.
-    let l = max(max(c.r, c.g), c.b);
-    return c * min(1.0, 1.5 / max(l, 1e-4));
+    return c;
 }
 
-@if(DEPTH_PREPASS)
-fn ssr_clamp_px(px: vec2<f32>) -> vec2<f32> {
-    return clamp(px, view.viewport.xy + vec2<f32>(0.5), view.viewport.xy + view.viewport.zw - vec2<f32>(0.5));
+// A light's glint on water whose waves tilt with variance a2 / 2 (GGX), times what is mirrored (2 % head on).
+fn glint(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, a2: f32) -> f32 {
+    let h = normalize(l + v);
+    let nh = clamp(dot(n, h), 0.0, 1.0);
+    let q = nh * nh * (a2 - 1.0) + 1.0;
+    let f = 0.02 + 0.98 * pow(1.0 - clamp(dot(v, h), 0.0, 1.0), 5.0);
+    return a2 / (PI * q * q) * f * 0.25 / max(max(dot(n, v), dot(n, l)), 0.12);
 }
 
-// The reflected ray from `p0` along `r`, stepping out with growing strides through the scene's depth; on the first
-// step that passes behind a surface (by less than the surface could be thick) the step is refined and the colour
-// there taken. Rays that pass everything take what lies far off in their direction (the sky, the skyline) when it
-// is on screen. rgb = colour, a = how much to trust it.
-@if(DEPTH_PREPASS)
-fn ssr_trace(p0: vec3<f32>, r: vec3<f32>, dist: f32, steps: i32, bend_px: vec2<f32>) -> vec4<f32> {
-    var s = 0.25 + dist * 0.008;
-    var prev = 0.0;
-    for (var i = 0; i < steps; i += 1) {
-        let q = ssr_project(p0 + r * s);
-        if (q.w < 0.5) {
-            break;
-        }
-        let scene = prepass_utils::prepass_depth(vec4<f32>(q.xy, 0.0, 0.0), 0u);
-        if (scene > 0.0) {
-            let ray_z = depth_ndc_to_view_z(q.z);
-            let scene_z = depth_ndc_to_view_z(scene);
-            if (ray_z < scene_z) {
-                let thick = 0.8 + s * 0.06;
-                if (scene_z - ray_z > thick) {
-                    // Passed behind something thick (the ray went under a wall it can't have hit): nothing to show.
-                    break;
-                }
-                // Refine between the last step in front and this one.
-                var a = prev;
-                var b = s;
-                for (var k = 0; k < 5; k += 1) {
-                    let m = 0.5 * (a + b);
-                    let qm = ssr_project(p0 + r * m);
-                    let sm = prepass_utils::prepass_depth(vec4<f32>(qm.xy, 0.0, 0.0), 0u);
-                    if (sm > 0.0 && depth_ndc_to_view_z(qm.z) < depth_ndc_to_view_z(sm)) {
-                        b = m;
-                    } else {
-                        a = m;
-                    }
-                }
-                let qh = ssr_project(p0 + r * b);
-                // Rays coming back toward the eye see the backs of things the picture doesn't have.
-                let facing = smoothstep(-0.2, 0.15, dot(r, -normalize(view.world_position.xyz - p0)));
-                // Far along the ray the hit is less sure (coarse steps): fade it.
-                let sure = 1.0 - smoothstep(60.0, 160.0, b);
-                let hp = ssr_clamp_px(qh.xy + bend_px);
-                return vec4<f32>(ssr_color(hp), ssr_edge(qh.xy) * facing * sure);
-            }
-        }
-        prev = s;
-        s *= 1.32;
-    }
-    // Past everything: what's far off that way, if the picture has it and it is far (sky, skyline, distant towers).
-    let far = ssr_project(p0 + r * 20000.0);
-    if (far.w > 0.5) {
-        let scene = prepass_utils::prepass_depth(vec4<f32>(far.xy, 0.0, 0.0), 0u);
-        let far_enough = scene <= 0.0 || -depth_ndc_to_view_z(scene) > 150.0;
-        if (far_enough) {
-            return vec4<f32>(ssr_color(ssr_clamp_px(far.xy + bend_px)), ssr_edge(far.xy));
-        }
-    }
-    return vec4<f32>(0.0);
-}
-
-// Modern Water: a shader-pack surface. Clear water whose colour comes from how much of it you look through (the
-// scene's depth behind it): shallow water shows what's under it, deep water turns a dark blue-green; the planar
-// reflection by Fresnel, bent by the waves; sharp glints of the moon and the lamps. The WetTexture's picture isn't
-// drawn (its dirty streaks tiled into a dark plaid); only the light falling on the water (lightmap, lamps) colours
-// the water body.
+// Modern Water. The surface is a wind sea read from looping maps; under it one layer of water: each colour of light
+// fades by how far it goes through (red first), and what the water scatters back takes its place - so shallows
+// show their bed, bluer with depth, and deep water its own colour, brighter under lamps and through the crests. Over it
+// the reflection, stretched by the waves as real water does, and foam where crests break and along walls.
 fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
     let p = in.world_position.xz;
-    let f = field(p, t);
-    // The fine waves and rain rings fade with distance (a pixel there covers many of them: no sparkle).
-    let d_eye = length(view.world_position.xyz - in.world_position.xyz);
-    let fine = 1.0 / (1.0 + d_eye * d_eye * 0.004);
-    // A pixel's footprint on the water (grows at grazing angles too).
-    let to_eye0 = normalize(view.world_position.xyz - in.world_position.xyz);
-    let fp = d_eye * 0.0015 / max(abs(to_eye0.y), 0.08);
-    // Far off, the swell's slopes only alias into dark bands (a "plaid" towards the horizon): the far water
-    // calms to a smooth mirror of the sky.
-    let calm = mix(0.12, 1.0, 1.0 / (1.0 + (d_eye / 40.0) * (d_eye / 40.0)));
-    // The swell's slopes at the height the vertices move by (far.w metres per unit, more in a storm, when the wind
-    // also roughens the short waves).
-    let storm = water.m.z;
-    var g = swell_grad_lod(p, t, fp) * max(water.far.w, 0.16) * 1.12 * calm
-        + (detail_lod(p, t, fp) * (1.0 + storm * 1.6) + rain_rings(p, t, water.m.z)) * fine;
-    // Far out (the statue's top, the open bay) the waves above all average out and the sea went a flat grey sheet:
-    // there a drifting ripple pattern whose size grows with the distance (about the same size on screen, like the
-    // original's animated water texture) keeps the surface moving and breaks up the reflection.
-    let far_k = smoothstep(45.0, 160.0, d_eye);
-    if (far_k > 0.0) {
-        let sc = 0.22 / (1.0 + d_eye / 55.0);
-        let q = p * sc + vec2<f32>(t * 0.035, -t * 0.026);
-        let q2 = p * sc * 2.3 - vec2<f32>(t * 0.05, t * 0.031);
-        let e = 0.35;
-        let gx = (vnoise(q + vec2<f32>(e, 0.0)) - vnoise(q - vec2<f32>(e, 0.0))) + 0.5 * (vnoise(q2 + vec2<f32>(e, 0.0)) - vnoise(q2 - vec2<f32>(e, 0.0)));
-        let gy = (vnoise(q + vec2<f32>(0.0, e)) - vnoise(q - vec2<f32>(0.0, e))) + 0.5 * (vnoise(q2 + vec2<f32>(0.0, e)) - vnoise(q2 - vec2<f32>(0.0, e)));
-        g += vec2<f32>(gx, gy) * (0.22 + 0.25 * storm) * far_k;
-    }
-    var pbr_input = pbr_input_from_standard_material(in, is_front);
-    let up = select(-1.0, 1.0, pbr_input.world_normal.y >= 0.0);
-    let n = normalize(vec3<f32>(-g.x, up, -g.y));
-    pbr_input.N = n;
-    // The light reaching the surface, without the texture's picture.
-    pbr_input.material.base_color = vec4<f32>(1.0, 1.0, 1.0, 1.0);
-    // Low roughness: the dynamic lights (lamps, muzzle flashes, the flashlight) leave sharp glints.
-    pbr_input.material.perceptual_roughness = 0.06;
-    // Not the lightmap: each water surface has its own coarse lightmap block, so in the body colour their edges showed
-    // as blue-grey angular patches and seams across the harbour. The lamps still show in the reflection and as
-    // glints of the dynamic lights.
-    pbr_input.lightmap_light = vec3<f32>(0.0);
-    // (The material carries a little specular transmission only to be drawn in the transmissive pass, where the
-    // scene behind is on hand for the screen-space reflection: none of it is to be lit as transmission.)
-    pbr_input.material.specular_transmission = 0.0;
-    var light = apply_pbr_lighting(pbr_input).rgb;
+    let dx = dpdx(p);
+    let dy = dpdy(p);
     let to_eye = view.world_position.xyz - in.world_position.xyz;
     let dist = length(to_eye);
     let v = to_eye / max(dist, 1e-4);
-    let ndv_n = clamp(abs(dot(n, v)), 0.0, 1.0);
-    // Fresnel mostly from the flat surface: taken from the wave normal it swung the reflection (and the alpha) up and
-    // down with every crossing wave at shallow angles - a dark plaid sliding over the water. The waves still show
-    // in the light, the glints and the bent reflection.
-    let ndv_flat = clamp(abs(v.y), 0.0, 1.0);
-    let ndv = mix(ndv_flat, ndv_n, 0.2 * calm * fine + 0.05 + 0.25 * far_k);
-    let fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
-    // How much water the eye looks through to the scene behind (metres along the view).
-    var depth = 1000.0;
+    // Which side of the surface this is: by the wave's own face, not by the eye's height (a crest higher than the eye is
+    // still seen from outside).
+    var face = cross(dpdx(in.world_position.xyz), dpdy(in.world_position.xyz));
+    face = select(face, -face, face.y < 0.0);
+    let above = dot(face, to_eye) >= 0.0;
+    let grid = water.grid.x > 1.5;
+    let mask = mask_at(p);
+    // Water without the sky above it (water::build_mask leaves it out): still, lit by its own lightmap.
+    let sea = !in_mask(p) && abs(in.world_position.y - water.shore.w) < 0.05;
+    let indoor = water.grid.x < 0.5 || (!grid && (mask & 128u) == 0u && !sea);
+    let storm = water.m.z;
+    let near_by = shore_at(p);
+    let shore = near_by.x;
+    let open = near_by.y;
+
+    // ---- the waves
+    var g = vec2<f32>(0.0);
+    var rough = 0.0;
+    var breaking = 0.0;
+    if (water.ocean.x > 0.5) {
+        // Gusts: patches of rougher and smoother water drifting with the wind.
+        let gust = 0.6 + 0.8 * vnoise(p * 0.021 + vec2<f32>(t * 0.03, t * 0.017));
+        var amp = water.ocean.yzw * vec3<f32>(1.0, mix(1.0, gust, 0.6), gust);
+        if (indoor) {
+            amp = vec3<f32>(0.0, 0.10, 0.30);
+        }
+        // Long waves die down against the shore.
+        amp.x *= mix(0.45, 1.0, smoothstep(0.0, 6.0, shore)) * mix(0.25, 1.0, open);
+        amp.y *= mix(0.5, 1.0, open);
+        if (amp.x > 0.0) {
+            let a = band(0, p, dx, dy, t, 1.0);
+            let q = band(0, turn(p) / SECOND_SCALE, turn(dx) / SECOND_SCALE, turn(dy) / SECOND_SCALE, t, SECOND_PERIOD);
+            let k = amp.x * TWICE;
+            g += (a.xy + unturn(q.xy)) * k;
+            rough += (max(a.z - dot(a.xy, a.xy), 0.0) + max(q.z - dot(q.xy, q.xy), 0.0)) * k * k;
+            breaking = max(a.w, q.w);
+        }
+        let b = band(1, p, dx, dy, t, 1.0);
+        g += b.xy * amp.y;
+        rough += max(b.z - dot(b.xy, b.xy), 0.0) * amp.y * amp.y;
+        breaking = breaking * 0.7 + b.w * 0.3;
+        let c = band(2, p, dx, dy, t, 1.0);
+        g += c.xy * amp.z;
+        rough += max(c.z - dot(c.xy, c.xy), 0.0) * amp.z * amp.z;
+    }
+    let near = 1.0 / (1.0 + dist * dist * 0.004);
+    g += ring_slope(p, t) * near + rain_rings(p, t, water.ssr.w * open) * near;
+    let up = select(-1.0, 1.0, above);
+    let n = normalize(vec3<f32>(-g.x, 1.0, -g.y)) * up;
+
+    // ---- how much water is behind this pixel, and what the waves bend into view there
+    var path = 1000.0;
+    var under = vec3<f32>(0.0);
+    let solid = grid && (mask & 64u) != 0u;
     @if(DEPTH_PREPASS)
-    let scene = prepass_utils::prepass_depth(in.position, 0u);
-    @if(DEPTH_PREPASS)
-    if (scene > 0.0) {
-        let dz = depth_ndc_to_view_z(in.position.z) - depth_ndc_to_view_z(scene);
-        depth = max(dz, 0.0) / max(ndv, 0.15);
+    {
+        let here_z = -depth_ndc_to_view_z(in.position.z);
+        let per_z = dist / max(here_z, 1e-3);
+        let straight = prepass_utils::prepass_depth(vec4<f32>(in.position.xy, 0.0, 0.0), 0u);
+        let sz = select(1.0e6, -depth_ndc_to_view_z(straight), straight > 0.0);
+        path = max(sz - here_z, 0.0) * per_z;
+        // The ray bends toward the vertical going in: things below shift with the slope, more the deeper they lie.
+        let reach = min(path, 6.0);
+        let ahead = normalize(vec2<f32>(-v.x, -v.z) + vec2<f32>(1e-5, 0.0));
+        let bend = vec2<f32>(dot(g, view.world_from_view[0].xz), -dot(g, ahead) * v.y);
+        var px = in.position.xy + bend * view.viewport.w * view.clip_from_view[1][1] * 0.5 * 0.25 * reach / (reach + dist);
+        px = clamp(px, view.viewport.xy + vec2<f32>(0.5), view.viewport.xy + view.viewport.zw - vec2<f32>(0.5));
+        let sd = prepass_utils::prepass_depth(vec4<f32>(px, 0.0, 0.0), 0u);
+        let z2 = select(1.0e6, -depth_ndc_to_view_z(sd), sd > 0.0);
+        if (z2 > here_z) {
+            path = (z2 - here_z) * per_z;
+        } else {
+            // Something standing in front of the water: not pulled in.
+            px = in.position.xy;
+        }
+        under = scene_color(px);
     }
-    // The reflection: this plane's mirror image when it has a slot, else a dim night sky.
-    var refl = vec3<f32>(0.004, 0.006, 0.011) + vec3<f32>(0.012, 0.016, 0.024) * pow(1.0 - ndv, 2.0);
-    if (water.m.y > 0.5 && up > 0.0) {
-        var uv = (in.position.xy - view.viewport.xy) / view.viewport.zw;
-        uv.x = 1.0 - uv.x;
-        // Waves bend the reflection, less far away (where a pixel spans more water).
-        uv += vec2<f32>(-g.x, g.y) * water.m.w * (1.0 / (1.0 + dist * 0.08) + 0.04 * far_k) * (0.4 + 0.6 * ndv_flat);
-        uv = clamp(uv, vec2<f32>(0.001), vec2<f32>(0.999));
-        refl = textureSampleLevel(reflection_texture, reflection_sampler, uv, 0.0).rgb * 0.6;
+    if (!above) {
+        // From below: the world above in a round window overhead (everything from horizon to horizon squeezed into
+        // some 97 degrees), bright-rimmed and torn by the waves; outside it the surface mirrors the deep.
+        let c = clamp(dot(n, v), 0.0, 1.0);
+        let window = smoothstep(0.62, 0.72, c);
+        let rim = exp(-pow((c - 0.70) / 0.05, 2.0));
+        let murk = vec3<f32>(0.0011, 0.0066, 0.0094);
+        var px = in.position.xy + vec2<f32>(dot(g, view.world_from_view[0].xz), dot(g, view.world_from_view[1].xz)) * view.viewport.w * 0.22;
+        px = clamp(px, view.viewport.xy + vec2<f32>(0.5), view.viewport.xy + view.viewport.zw - vec2<f32>(0.5));
+        // The night sky's own glow comes down through it, and lamps near the water set it alight.
+        var glow = vec3<f32>(0.0);
+        for (var i = 0; i < 8; i += 1) {
+            let lp = water.lamps[i * 2];
+            if (lp.w > 0.0) {
+                let to_l = lp.xyz - in.world_position.xyz;
+                let dl = length(to_l);
+                let k = pow(clamp(dot(normalize(to_l / dl + vec3<f32>(g.x, 0.0, g.y) * 1.5), -v), 0.0, 1.0), 24.0);
+                glow += water.lamps[i * 2 + 1].rgb * k * clamp(1.0 - dl / (lp.w * 1.5), 0.0, 1.0);
+            }
+        }
+        let out_there = scene_color(px) * 0.9 + murk * vec3<f32>(1.6, 1.5, 1.6) + glow * 0.8;
+        let deep = murk * (0.7 + 1.2 * clamp(0.5 + dot(g, v.xz) * 2.5, 0.0, 1.5));
+        var seen = mix(deep, out_there, window) + (murk * 2.5 + glow * 0.2) * rim;
+        // The water between here and it.
+        let gone = exp(-vec3<f32>(0.21, 0.082, 0.066) * dist);
+        seen = seen * gone + murk * (1.0 - gone);
+        var below: FragmentOutput;
+        below.color = vec4<f32>(seen, select(1.0 - window * 0.7 * gone.g, 1.0, water.ssr.x > 0.5));
+        return below;
     }
-    // Screen-space: the reflected ray marched through the depth of the scene already drawn (Bevy's transmission
-    // copy of it) - no second view of the world for the CPU to build.
-    @if(DEPTH_PREPASS)
-    if (water.ssr.x > 0.5 && up > 0.0) {
-        // The ray leaves the flat surface (so neighbouring pixels find the same thing from frame to frame: rays bent
-        // by every wave hit something different each frame - a grey shimmer of stray samples); the waves bend where
-        // the picture is read instead, like the planar reflection's.
-        let r = reflect(-v, vec3<f32>(0.0, 1.0, 0.0));
-        let bend_px = vec2<f32>(-g.x, g.y) * view.viewport.w * water.m.w * (1.0 / (1.0 + dist * 0.08) + 0.04 * far_k) * (0.4 + 0.6 * ndv_flat);
-        let hit = ssr_trace(in.world_position.xyz + vec3<f32>(0.0, 0.02, 0.0), r, dist, i32(water.ssr.y), bend_px);
-        refl = mix(refl, hit.rgb * 0.6, hit.a);
+
+    // ---- the light arriving
+    // Lamps, muzzle flashes and the flashlight among Bevy's lights leave their glints (and, indoors, the lightmap
+    // lights the water).
+    var pbr_input = pbr_input_from_standard_material(in, is_front);
+    let picture = pbr_input.material.base_color.rgb;
+    pbr_input.N = n;
+    pbr_input.material.specular_transmission = 0.0;
+    pbr_input.material.perceptual_roughness = clamp(pow(0.0036 + 2.0 * rough, 0.25), 0.08, 0.6);
+    pbr_input.material.base_color = select(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(picture, 1.0), indoor);
+    if (!indoor) {
+        // Not the lightmap: each sheet has its own coarse block, whose edges showed as patches across a harbour.
+        pbr_input.lightmap_light = vec3<f32>(0.0);
     }
-    // The water body: its own deep colour, lit a little by the light falling into it (lamp pools glow blue-green).
-    let body = water.tint.rgb * 0.55 + light * vec3<f32>(0.010, 0.022, 0.027);
-    // Physically 2% straight down; a little more than Schlick at middle angles reads better.
-    let k_refl = clamp(fres + 0.12 * pow(1.0 - ndv, 2.0), 0.0, 1.0);
-    var col = mix(body, refl, k_refl);
-    // Indoor water (no wave grid over it: water::build_mask leaves out water without sky above): no night sky to
-    // mirror and no light but the lightmap's, so its body is the original's lit picture, under the reflection and
-    // the glints.
-    @if(VERTEX_UVS_A)
-    if (water.grid.x < 0.5 || (water.grid.x < 1.5 && (mask_at(p) & 128u) == 0u)) {
-        var ci = pbr_input_from_standard_material(in, is_front);
-        ci.material.specular_transmission = 0.0;
-        let c_in = apply_pbr_lighting(ci).rgb * water.t.z;
-        col = c_in + refl * k_refl * 0.5;
-    }
-    // Far out the modern surface has nothing left to show (its waves average out to a flat sheet): it hands over
-    // to the original's animated water picture, lit by its lightmap, under the same reflection - so the far bay
-    // still moves and there's no line where the near water's detail ends.
-    // (Only the level's water sheets and the open sea carry the picture's UVs; the wave grid round the eye, out to
-    // 150 m, has none.)
-    @if(VERTEX_UVS_A)
-    let far_tex = smoothstep(110.0, 220.0, d_eye) * 0.75;
-    @if(VERTEX_UVS_A)
-    if (far_tex > 0.0) {
-        // Lit exactly as the Classic water is (texture, lightmap and lamps; the classic path below).
-        // Its picture spread much larger than up close (1/12 the UV rate): at this range the original's tile is
-        // a few pixels and filters down to one flat grey; enlarged, its animated ripples still show and move.
-        var in_far = in;
-        in_far.uv = in.uv * 0.083;
-        var cp = pbr_input_from_standard_material(in_far, is_front);
-        cp.material.specular_transmission = 0.0;
-        let c_lit = apply_pbr_lighting(cp).rgb * water.t.z;
-        col = mix(col, c_lit + refl * k_refl * 0.6, far_tex);
-    }
-    // Foam on the crests: where the swell peaks, broken up by drifting noise, thinning out with distance.
-    let crest = f.x / 1.99;
-    // (the crest is the whole field; fine)
-    let n1 = vnoise(p * 1.7 + vec2<f32>(t * 0.21, t * 0.13));
-    let n2 = vnoise(p * 5.3 - vec2<f32>(t * 0.37, t * 0.29));
-    let streaks = n1 * 0.65 + n2 * 0.35;
-    // Whitecaps: a storm breaks far more of the crests.
-    let cap_lo = 0.5 - water.m.z * 0.3;
-    var foam = smoothstep(cap_lo, cap_lo + 0.4, crest + (streaks - 0.5) * 0.55) * smoothstep(0.4 - water.m.z * 0.25, 0.8, streaks);
-    foam *= 1.0 / (1.0 + d_eye * d_eye * 0.0006);
-    let foam_col = max(light * 0.12, vec3<f32>(0.03, 0.035, 0.04)) + vec3<f32>(0.015);
-    col = mix(col, foam_col, clamp(foam, 0.0, 1.0) * 0.4);
-    // The moon on the water: a tight sparkle on the facets that catch it, over a soft path towards it.
-    let l = normalize(water.moon.xyz);
-    let hv = normalize(l + v);
-    let nh = max(dot(n, hv), 0.0);
-    let moon_col = vec3<f32>(0.75, 0.82, 1.0);
-    col += moon_col * (pow(nh, 900.0) * 0.6 + pow(nh, 90.0) * 0.02) * water.moon.w * (0.3 + 0.7 * fine);
-    // The lamps around (static lights, which Bevy's lights don't carry): a sharp glint on the facets that catch
-    // each one and a softer smear along the waves toward it, fading with the lamp's distance from the water.
+    var lit = apply_pbr_lighting(pbr_input).rgb;
+    // (A lightning flash on the waves dazzles; it doesn't burn a white field into them.)
+    lit = lit / (1.0 + 0.9 * max(lit.r, max(lit.g, lit.b)));
+    let a2 = 0.0009 + 2.0 * rough;
+    var light = vec3<f32>(0.0);
+    var glints = vec3<f32>(0.0);
     for (var i = 0; i < 8; i += 1) {
         let lp = water.lamps[i * 2];
         if (lp.w <= 0.0) {
@@ -472,59 +409,119 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         }
         let to_l = lp.xyz - in.world_position.xyz;
         let dl = length(to_l);
-        let reach = clamp(1.0 - dl / (lp.w * 1.6), 0.0, 1.0);
-        if (reach <= 0.0) {
-            continue;
-        }
-        let hl = normalize(to_l / dl + v);
-        let nl = max(dot(n, hl), 0.0);
         let lc = water.lamps[i * 2 + 1].rgb;
-        col += lc * (pow(nl, 600.0) * 0.9 + pow(nl, 70.0) * 0.035) * reach * reach * (0.35 + 0.65 * fine);
-    }
-    // See-through by how much water there is: clear in the shallows, its own colour once deep (and always by
-    // the reflection at grazing angles).
-    var absorb = 1.0 - exp(-depth * 0.55);
-    // Over water that was solid in the original (bit 6 of the mask: the Battery Park harbour) the grid never shows
-    // through: the bed under it was never meant to be seen.
-    if (water.grid.x > 1.5 && (mask_at(p) & 64u) != 0u) {
-        absorb = 1.0;
-    }
-    let alpha = clamp(max(absorb, k_refl + foam * 0.4), 0.0, 1.0);
-    var out: FragmentOutput;
-    out.color = vec4<f32>(col, alpha);
-    @if(DEPTH_PREPASS)
-    if (water.ssr.x > 0.5) {
-        // Drawn opaque over a copy of the scene: blend onto it here, the scene under the water bent a little by
-        // the waves (not where that would pull in something standing in front of the water).
-        var px = in.position.xy + vec2<f32>(g.x, -g.y) * view.viewport.w * 0.012 / (1.0 + dist * 0.12);
-        let sd = prepass_utils::prepass_depth(vec4<f32>(px, 0.0, 0.0), 0u);
-        if (sd > in.position.z) {
-            px = in.position.xy;
+        let r1 = clamp(1.0 - dl / lp.w, 0.0, 1.0);
+        light += lc * r1 * clamp(to_l.y / dl * 0.8 + 0.2, 0.0, 1.0);
+        let r2 = clamp(1.0 - dl / (lp.w * 2.0), 0.0, 1.0);
+        if (r2 > 0.0) {
+            glints += lc * min(glint(n, v, to_l / dl, a2), 6.0) * r2 * r2;
         }
-        px = clamp(px, view.viewport.xy + vec2<f32>(0.5), view.viewport.xy + view.viewport.zw - vec2<f32>(0.5));
-        out.color = vec4<f32>(mix(ssr_color(px), col, alpha), 1.0);
     }
-    // DXVIEW_WATER_DEBUG=2: the reflection alone (red where this plane has none); 3: the depth through the water.
+    let l = normalize(water.moon.xyz);
+    glints += vec3<f32>(0.75, 0.84, 1.0) * min(glint(n, v, l, a2) * 0.14, 2.5) * water.moon.w;
+
+    // ---- the water itself
+    // What a metre takes out of red, green and blue (absorbed and scattered away): a silty harbour, clearer indoors.
+    let take = select(vec3<f32>(0.62, 0.21, 0.17), vec3<f32>(0.30, 0.10, 0.08), indoor);
+    // The bed is lit as if there were no water over it: its light came down through the water too.
+    var passed = exp(-take * (path + path * v.y * 0.7));
+    if (solid) {
+        // A sheet that was solid in the original: the bed under it was never meant to be seen.
+        passed = vec3<f32>(0.0);
+    }
+    // Scattered back toward the eye: the sky's light (the deep colour), more of it where the waves lean toward the
+    // eye or stand up thin with the light behind them, and the lamps' light as it sinks in.
+    var body = water.tint.rgb;
+    var crest = 0.0;
+    if (grid) {
+        let k = mask & 31u;
+        let base = water.heights[k / 4u][k % 4u];
+        crest = clamp((in.world_position.y - base) / (0.16 * max(water.ocean.y, 0.5)), -1.0, 1.5);
+    }
+    let lean = dot(g, v.xz);
+    body *= clamp(1.0 + crest * 0.7 + lean * 7.0, 0.2, 5.0);
+    body += water.tint.rgb * vec3<f32>(0.6, 1.3, 1.1) * pow(max(crest, 0.0), 2.0) * (1.0 - v.y) * 2.0;
+    // Shallower water along walls and shores scatters more of the light off its bed.
+    body *= 1.0 + 0.6 * exp(-shore * 0.5);
+    body += light * vec3<f32>(0.010, 0.030, 0.032) * clamp(1.0 + lean * 2.0, 0.4, 2.0);
+    if (indoor) {
+        body = lit * water.t.z * 0.8;
+    }
+    var col = under * passed + body * (1.0 - passed);
+    var alpha = 1.0 - passed.g;
+
+    // ---- the reflection
+    // Fresnel averaged over the waves a pixel holds (Bruneton et al. 2010): a rough sea never quite becomes a mirror.
+    let sv = sqrt(rough);
+    let nv = max(dot(n, v), 0.0) + 0.02;
+    let fres = 0.02 + 0.98 * pow(clamp(1.0 - nv, 0.0, 1.0), 5.0 * exp(-2.69 * sv)) / (1.0 + 22.7 * pow(sv, 1.5));
+    let dark = vec3<f32>(0.004, 0.006, 0.011);
+    var refl = dark;
+    if (water.m.y > 0.5) {
+        var r = reflect(-v, n);
+        // A facet turned so far that it looks down sees more water: turned up again.
+        r.y = max(abs(r.y), 0.015);
+        // The waves too small for this pixel smear the picture along the line of sight: lights become long streaks.
+        let way = vec4<f32>(-to_eye, mix(10.0, 400.0, open));
+        let smear = min(sv * 2.0, 0.35);
+        if (smear > 0.012) {
+            refl = mirrored(normalize(vec3<f32>(r.x, max(r.y - smear * 0.55, 0.01), r.z)), dark, way) * 0.2
+                + mirrored(r, dark, way) * 0.3
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 0.6, r.z)), dark, way) * 0.25
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 1.3, r.z)), dark, way) * 0.15
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 2.2, r.z)), dark, way) * 0.10;
+        } else {
+            refl = mirrored(r, dark, way);
+        }
+    }
+    // Windows and lamps are far brighter than the picture of them can hold: the waves mirror them as they are.
+    let shine = dot(refl, vec3<f32>(0.3, 0.6, 0.1));
+    refl *= 1.0 + 3.0 * smoothstep(0.02, 0.35, shine);
+    col = mix(col, refl, fres);
+    alpha = mix(alpha, 1.0, fres);
+    if (indoor) {
+        col += glints * 0.5;
+    } else {
+        col += glints + lit;
+    }
+
+    // ---- foam
+    var cover = 0.0;
+    if (!indoor) {
+        let first = 0.62 - storm * 0.42;
+        cover = smoothstep(first, first + 0.45, breaking) * (0.35 + storm * 0.5);
+        // Along walls and shores it gathers, and laps in and out with the waves.
+        let lap = 0.35 + 0.35 * sin(t * 0.9 + vnoise(p * 0.35) * 6.0) + crest * 0.25;
+        cover = max(cover, (1.0 - smoothstep(0.0, 0.5 + lap, shore)) * 0.55);
+        // Round what stands or floats in the water.
+        cover = max(cover, (1.0 - smoothstep(0.02, 0.35, path * max(v.y, 0.15))) * 0.5);
+    }
+    if (cover > 0.004) {
+        let fp = p + g * 0.5;
+        let lace = textureSampleGrad(foam_tex, ocean_sampler, fp * 0.31, dx * 0.31, dy * 0.31).r * 0.62
+            + textureSampleGrad(foam_tex, ocean_sampler, turn(fp) * 0.83 + t * 0.01, turn(dx) * 0.83, turn(dy) * 0.83).r * 0.38;
+        let on = smoothstep(1.0 - cover, 1.0 - cover + 0.35, lace) * min(cover * 3.0, 1.0);
+        let white = water.tint.rgb * vec3<f32>(60.0, 21.0, 15.0) + light * 0.10;
+        col = mix(col, white, on * 0.8);
+        alpha = max(alpha, on * 0.8);
+    }
+
+    var out: FragmentOutput;
+    out.color = vec4<f32>(col, select(alpha, 1.0, water.ssr.x > 0.5));
+    // DXVIEW_WATER_DEBUG=2: the reflection alone; 3: the depth through the water; 4: the slopes; 5: roughness, foam, shore.
     if (water.far.z > 1.5) {
-        out.color = select(vec4<f32>(1.0, 0.0, 0.0, 1.0), vec4<f32>(refl * 3.0, 1.0), water.m.y > 0.5 || water.ssr.x > 0.5);
+        out.color = vec4<f32>(refl * 3.0, 1.0);
     }
     if (water.far.z > 2.5) {
-        out.color = vec4<f32>(vec3<f32>(1.0 - exp(-depth * 0.2)), 1.0);
+        out.color = vec4<f32>(vec3<f32>(1.0 - exp(-path * 0.2)), 1.0);
+    }
+    if (water.far.z > 3.5) {
+        out.color = vec4<f32>(g * 1.5 + 0.3, crest * 0.3 + 0.3, 1.0);
+    }
+    if (water.far.z > 4.5) {
+        out.color = vec4<f32>(sv * 2.0, cover, shore / 12.75, 1.0);
     }
     return out;
-}
-
-// The swell alone (height in its own units): what the surface rises and falls by (x far.w metres) and what floating
-// things ride (water::bob). Keep in step with water::WAVES.
-// Only the long swell (>= water::DISPLACE_MIN_LEN) moves the vertices: the mesh is 2 m, and the 6 m and shorter
-// waves came out as facets.
-fn swell_h(p: vec2<f32>, t: f32) -> f32 {
-    return wave(p, t, 0.90, 17.0, 2.1, 0.85).x + storm_wave(p, t).x;
-}
-
-// A storm's long swell (water::STORM_WAVE; water.m.z = how hard it rains, 0..1): rolls in with the weather.
-fn storm_wave(p: vec2<f32>, t: f32) -> vec3<f32> {
-    return wave(p, t, 0.55, 31.0, 3.4, 1.1) * water.m.z;
 }
 
 struct Vertex {
@@ -558,14 +555,14 @@ fn vertex(vertex: Vertex) -> VertexOutput {
         let k = mask_at(wp.xz) & 31u;
         wp.y = water.heights[k / 4u][k % 4u];
         let edge = max(abs(vertex.position.x), abs(vertex.position.z)) / water.grid.y;
-        // And with distance from the eye: out where a 1.5 m grid step is a good part of a wave, the crests stood up
-        // from the sea as rows of pale triangles against the flat water beyond (the shading still carries the waves
-        // there: swell_grad_lod).
+        // The waves flatten out where the grid's steps no longer carry them (the shading keeps them), before its edge.
         let de = length(view.world_position.xz - wp.xz);
-        let st = water.m.z;
-        let near = 1.0 - smoothstep(35.0 + 25.0 * st, 75.0 + 35.0 * st, de);
-        let fade = (1.0 - smoothstep(0.6, 0.95, edge)) * near;
-        wp.y += swell_h(wp.xz, globals.time) * water.far.w * fade;
+        let fade = (1.0 - smoothstep(0.6, 0.95, edge)) * (1.0 - smoothstep(40.0, 85.0, de));
+        if (water.ocean.x > 0.5 && fade > 0.0) {
+            let near_by = shore_at(wp.xz);
+            let calm = mix(0.45, 1.0, smoothstep(0.0, 6.0, near_by.x)) * mix(0.25, 1.0, near_by.y);
+            wp += vec4<f32>(push(wp.xz, globals.time) * water.ocean.y * fade * calm, 0.0);
+        }
         out.world_normal = vec3<f32>(0.0, 1.0, 0.0);
     }
     // The flat sheets and the open sea stay flat: their triangles are tens to hundreds of metres across, so moving

@@ -86,7 +86,7 @@ pub const MODS: &[ModDef] = &[
         name: "Precipitation",
         kind: ModKind::Addon,
         marker: "System/Precipitation.u",
-        help: "Rain (Smoke39's Precipitation, also in GMDX Augmented's System folder): choose its folder",
+        help: "No longer needed: the game has its own rain and storms (Settings > Enhancements > Weather)",
     },
     ModDef {
         id: "relief",

@@ -1,16 +1,13 @@
-//! Rain, from the Precipitation mod (Smoke39; the version GMDX: Augmented Edition ships): Precipitator spawns
-//! Raindrops (the Tracer mesh with Precipitation.Skins.Raindrop, translucent) in a radius around the player,
-//! PrecipitationInfo.PrecipRad 650 / PrecipFreq 0.01 / PrecipDensity drops a batch, 600 units up; each falls at
-//! 900..1700 plus the wind, splashes two WtrDrpSmall droplets where it lands (0.4 s, gravity, eject 35) and a
-//! RaindropRing on water; RainCity loops around the player (two FollowingSounds) and RainInside under shelter;
-//! footsteps outside get a WaterStep splash (RainStep). GMDX's SetRainLevel makes it dynamic: the density drifts
-//! towards a new goal picked every 150-400 s.
+//! Rain (setting Weather: Off / Steady / Dynamic). When it rains and how hard is storm.rs's course of dry spells, showers
+//! and storms; this draws it. Drops fall in every BSP zone that is open to the sky (`Level::zone_sky`) on the maps where
+//! it fits (`profile`): New York, Hong Kong and the docks, light over Paris, dry in the deserts, the labs and the intro.
+//! They are written once and moved on the GPU (shaders/rain.wesl), splash where they land, ring the water, wet the
+//! ground (footsteps), and are heard in the open or on the roof overhead. Picture and sounds are made here (storm.rs):
+//! no mod is needed.
 //!
-//! Ours: the mod places PrecipitationInfo / shelter actors by hand in GMDX's own maps. The original maps have none,
-//! so rain falls in every BSP zone that is open to the sky (`Level::zone_sky`), on the maps where it fits (`profile`):
-//! New York, Hong Kong and the docks; light over Paris; dry in the deserts, the labs and the intro. The drops are
-//! one streak mesh rebuilt each frame; shelter is how much of the sky is in sight around the player. A setting
-//! (Weather: Off / Steady / Dynamic), used while the Precipitation package is in a mod folder.
+//! It began as a port of the Precipitation mod (Smoke39; GMDX: Augmented Edition ships it): how fast drops fall, how
+//! far they spread and how loud they are at a given density are still its numbers. The Nameless Mod's maps place that
+//! mod's zones themselves and keep its files (`precip_zones`).
 
 use crate::weapons::{image_for, RuntimeAssets};
 use crate::{FlyCam, LevelRes, Player, SkyCam};
@@ -62,17 +59,9 @@ pub fn profile(map: &str) -> Option<Profile> {
     None
 }
 
-/// Setting "Weather": 0 off, 1 steady (GMDX iWeatherControl 1: density 7), 2 dynamic (the default).
+/// Setting "Weather": 0 off, 1 steady (density 7), 2 dynamic (storm.rs).
 fn mode() -> u8 {
     setting!("Weather").round() as u8
-}
-
-/// The Precipitation package is there to draw and hear the rain with.
-pub fn available() -> bool {
-    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FOUND.get_or_init(|| {
-        unreal_pkg::paths::root().is_some_and(|r| unreal_pkg::paths::exists(&r.join("System").join("Precipitation.u")))
-    })
 }
 
 /// The Nameless Mod's maps say where it rains or snows themselves: a PrecipitationZone (or its SnowZone) per BSP
@@ -281,9 +270,8 @@ pub struct WeatherState {
     spawned: bool,
     profile: Option<Profile>,
     density: f32,
-    desired: f32,
-    next_change: f32,
-    tick: f32,
+    /// The course of the weather on this map (storm.rs; none in The Nameless Mod's, which place their own).
+    course: Option<crate::storm::Storm>,
     acc: f32,
     height: f32,
     seed: u64,
@@ -330,7 +318,7 @@ const BATCH: f32 = 0.2;
 /// what collides - the dock's roof is a non-solid brush (the collision hull has nothing there), so the drops went
 /// through it and fell under it.
 #[derive(Default)]
-struct Roofs {
+pub(crate) struct Roofs {
     cells: std::collections::HashMap<(i32, i32), Vec<u32>>,
     tris: Vec<[DVec3; 3]>,
 }
@@ -338,7 +326,7 @@ struct Roofs {
 const ROOF_CELL: f64 = 128.0;
 
 impl Roofs {
-    fn build(lvl: &dx_level::Level) -> Roofs {
+    pub(crate) fn build(lvl: &dx_level::Level) -> Roofs {
         let mut r = Roofs::default();
         for b in lvl.batches.iter().filter(|b| {
             !b.sky && matches!(b.class, dx_level::SurfaceClass::Opaque | dx_level::SurfaceClass::Masked)
@@ -365,6 +353,11 @@ impl Roofs {
             }
         }
         r
+    }
+
+    /// Is something drawn over `p`, within `up` units?
+    pub(crate) fn over(&self, p: DVec3, up: f64) -> bool {
+        self.below(p + DVec3::Z * up, up - 8.0).is_some()
     }
 
     /// The highest drawn surface straight below `p` (within `depth` units), as its height.
@@ -412,6 +405,17 @@ pub fn exposure() -> f32 {
         return 0.0;
     }
     f32::from_bits(EXPOSURE.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+static WIND: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static SEA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The wind, 0 (still) .. 1 (gale), and how high the sea stands, 0 (calm) .. 1 (storm.rs). 0 with the weather off.
+pub fn wind() -> f32 {
+    f32::from_bits(WIND.load(std::sync::atomic::Ordering::Relaxed))
+}
+pub fn sea() -> f32 {
+    f32::from_bits(SEA.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 pub fn density() -> f32 {
@@ -499,17 +503,20 @@ pub fn weather_system(
     let tnm = st.precip.is_some();
     // The drawn-roof map: built on the map's first frame (under the loading screen) whenever the map can rain, not
     // when the rain first starts - built then, mid-play, it was a 15 ms hitch (an 80-110 ms frame).
-    if st.roofs.is_none() && st.profile.is_some() && available() {
+    if st.roofs.is_none() && st.profile.is_some() {
         st.roofs = Some(Roofs::build(lvl));
     }
     let dt = time.delta_secs().min(0.1);
-    let on = st.profile.is_some() && !crate::credits::open() && (tnm || (mode() > 0 && available()));
+    let on = st.profile.is_some() && !crate::credits::open() && (tnm || mode() > 0);
     if !on {
         if let Ok(mut d) = DENSITY.lock() {
             *d = 0.0;
         }
         EXPOSED.store(false, std::sync::atomic::Ordering::Relaxed);
         WETNESS.store(0, std::sync::atomic::Ordering::Relaxed);
+        WIND.store(0, std::sync::atomic::Ordering::Relaxed);
+        SEA.store(0, std::sync::atomic::Ordering::Relaxed);
+        st.course = None;
         if let Ok(mut g) = SNOW_STEPS.lock() {
             g.clear();
         }
@@ -554,39 +561,29 @@ pub fn weather_system(
         }
     }
     st.precip = zones;
-    // MissionScript.SetRainLevel, once a second.
-    st.tick += dt;
     if tnm {
-        st.tick = 0.0;
         st.density = match &here {
             Some(p) if !p.snow => p.rate * 0.01,
             _ => 0.0,
         };
     }
-    while st.tick >= 1.0 {
-        st.tick -= 1.0;
-        if mode() >= 2 {
-            if st.density <= 0.0 && st.next_change == 0.0 {
-                st.density = 5.0 + rnd(&mut seed) as f32 * 2.0;
-            }
-            if st.next_change <= 0.0 {
-                st.desired = rnd(&mut seed) as f32 * prof.max;
-                st.next_change = 150.0 + (rnd(&mut seed) * 250.0) as f32;
-            } else if (st.density - st.desired).abs() < 1.0 {
-                st.density = st.desired;
-            } else if st.density < st.desired {
-                st.density += rnd(&mut seed) as f32 * 0.4;
-            } else {
-                st.density -= rnd(&mut seed) as f32 * 0.4;
-            }
-            st.next_change -= 1.0;
-        } else {
-            st.density = 7.0f32.min(prof.max);
+    if !tnm {
+        let seed0 = seed;
+        let course = st.course.get_or_insert_with(|| crate::storm::Storm::new(seed0 ^ 0x0057_0FF5, prof.max));
+        course.advance(dt, prof.max, mode() < 2);
+        // DXVIEW_STORM=0..1: that much of a storm, for test shots.
+        if let Some(v) = env_val!("DXVIEW_STORM").and_then(|v| v.parse::<f32>().ok()) {
+            course.rain = v * prof.max;
+            course.wind = 0.2 + 0.7 * v;
+            course.sea = v;
         }
-        st.density = st.density.clamp(0.0, prof.max);
+        let (rain, blow, waves) = (course.rain, course.wind, course.sea);
+        st.density = rain;
+        WIND.store(blow.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        SEA.store(waves.to_bits(), std::sync::atomic::Ordering::Relaxed);
     }
     let snow = here.as_ref().is_some_and(|p| p.snow);
-    let wind = here.as_ref().map(|p| p.wind).unwrap_or(prof.wind);
+    let wind = here.as_ref().map(|p| p.wind).unwrap_or(prof.wind * (0.5 + 5.5 * wind() as f64 * wind() as f64));
     if let Ok(mut d) = DENSITY.lock() {
         *d = st.density;
     }
@@ -627,9 +624,9 @@ pub fn weather_system(
             img.sampler = bevy::image::ImageSampler::nearest();
             images.add(img)
         };
-        let drop_tex = image_for(&mut assets, &mut images, "Precipitation.Skins.Raindrop");
-        // Splashlets: little streaks thrown up and out of the impact (the drop texture, stretched along the motion).
-        let splash_tex = drop_tex.clone().or_else(|| image_for(&mut assets, &mut images, "Effects.Generated.WtrDrpSmall"));
+        let drop_tex = Some(images.add(crate::storm::streak_picture()));
+        // Splashlets: little streaks thrown up and out of the impact (the same picture, stretched along the motion).
+        let splash_tex = drop_tex.clone();
         let m = meshes.add(quads(MAX_DROPS));
         let sm = meshes.add(quads(MAX_SPLASHES));
         let d = data_image(&mut images, MAX_DROPS);
@@ -1018,10 +1015,14 @@ pub fn weather_system(
         return;
     }
     if out_vol > 0.01 {
-        crate::sound::hold(0xEA7E_0001, "Precipitation.Ambient.RainCity", None, out_vol, 0.0, 1.0);
+        crate::sound::hold(0xEA7E_0001, crate::storm::sound("Synth.Rain.Open"), None, out_vol, 0.0, 1.0);
+    }
+    let blow = (self::wind() - 0.25).max(0.0) * (0.35 + 0.65 * st.exposure) * st.sky_near.max(st.exposure).max(0.15);
+    if blow > 0.02 {
+        crate::sound::hold(0xEA7E_0003, crate::storm::sound("Synth.Wind"), None, blow, 0.0, 0.85 + 0.35 * self::wind());
     }
     if in_vol > 0.01 {
-        crate::sound::hold(0xEA7E_0002, "Precipitation.Ambient.RainInside", None, in_vol, 0.0, 1.0);
+        crate::sound::hold(0xEA7E_0002, crate::storm::sound("Synth.Rain.Roof"), None, in_vol, 0.0, 1.0);
     }
 }
 
@@ -1031,6 +1032,8 @@ pub fn reset_level() {
         *d = 0.0;
     }
     WETNESS.store(0, std::sync::atomic::Ordering::Relaxed);
+    WIND.store(0, std::sync::atomic::Ordering::Relaxed);
+    SEA.store(0, std::sync::atomic::Ordering::Relaxed);
     EXPOSED.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 

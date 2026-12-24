@@ -46,7 +46,7 @@ pub const CATALOG: &[Entry] = &[
         page: "https://www.moddb.com/mods/give-me-deus-ex-augmented-edition",
         file_hints: &["gmdx"],
         provides: &["gmdx", "augmentique", "visibleattachments", "precipitation"],
-        about: "Perks, plus Augmentique outfits, Visible Attachments and Precipitation rain in one download.",
+        about: "Perks, plus Augmentique outfits and Visible Attachments in one download.",
     },
     Entry {
         id: "hdtp",
@@ -92,15 +92,6 @@ pub const CATALOG: &[Entry] = &[
         file_hints: &["parallax", "pom"],
         provides: &["relief"],
         about: "Relief for walls and floors under Remastered Lighting.",
-    },
-    Entry {
-        id: "precipitation",
-        name: "Precipitation",
-        authors: "Smoke39",
-        page: "https://www.moddb.com/mods/precipitation",
-        file_hints: &["precipitation"],
-        provides: &["precipitation"],
-        about: "Rain and snow for the Weather setting.",
     },
 ];
 

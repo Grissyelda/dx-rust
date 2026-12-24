@@ -52,7 +52,15 @@ pub fn wall_hit(at: DVec3, normal: DVec3, dir: DVec3, damage: f32, source: Sourc
     }
 }
 
-/// A Spark where a turret's bullet hit an actor.
+/// How wide a mark is in the game: its picture's width there, in units at DrawScale 1. An HD mod's picture of the
+/// same mark (HDTPItems.Skins.HDTPFlatFXtex39 for FlatFXTex39) has up to 32 times the pixels and is drawn just as big:
+/// sized by its own, a rocket's scorch was 58 m across and hung over the sky.
+fn game_width(lib: &mut dx_level::TexLib, tex: &str) -> f32 {
+    let name = tex.rsplit('.').next().unwrap_or(tex);
+    let own = if crate::util::starts_with_ci(name, "HDTP") { lib.width(&format!("DeusExItems.Skins.{}", &name[4..])) } else { None };
+    own.or_else(|| lib.width(tex).map(|w| w.min(128))).map_or(64.0, |w| w as f32)
+}
+
 /// Decals and smoke asked for by game code (The Nameless Mod's ban: a shadow and a scorch mark, a little smoke):
 /// (where, surface normal, texture, DrawScale) and (where, DrawScale, seconds).
 static MARKS: std::sync::Mutex<Vec<(DVec3, DVec3, String, f32, bool)>> = std::sync::Mutex::new(Vec::new());
@@ -77,6 +85,7 @@ pub fn smoke(at: DVec3, scale: f32, life: f32) {
     }
 }
 
+/// A Spark where a turret's bullet hit an actor.
 pub fn spark(at: DVec3, normal: DVec3) {
     if let Ok(mut q) = SPARKS.lock() {
         q.push((at, normal));
@@ -140,7 +149,7 @@ fn spawn_puff(
 ) {
     let tex = "Effects.Smoke.SmokePuff1";
     let Some(img) = crate::weapons::image_for(assets, images, tex) else { return };
-    let tex_size = assets.lib.width(tex).map(|w| w as f32).unwrap_or(64.0);
+    let tex_size = game_width(&mut assets.lib, tex);
     let mat = assets.sprites.material(materials, Some(img));
     let quad = assets.sprites.quad(meshes);
     commands.spawn((
@@ -242,7 +251,7 @@ pub fn impacts_system(
     }
     for (at, n, tex, scale, forever) in MARKS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
         let Some(img) = modulated_image_for(&mut assets, &mut images, &tex) else { continue };
-        let width = assets.lib.width(&tex).map(|w| w as f32).unwrap_or(64.0);
+        let width = game_width(&mut assets.lib, &tex);
         let normal = Vec3::from(ue_to_bevy(n.as_vec3().to_array())).normalize_or_zero();
         let mat = assets.sprites.decal(&mut materials, img, false);
         let quad = assets.sprites.quad(&mut meshes);
@@ -429,7 +438,7 @@ pub fn impacts_system(
         }
         let Some((tex, scale)) = hole else { continue };
         let Some(img) = modulated_image_for(&mut assets, &mut images, tex) else { continue };
-        let width = assets.lib.width(tex).map(|w| w as f32).unwrap_or(64.0);
+        let width = game_width(&mut assets.lib, tex);
         let size = width * scale;
         let normal = Vec3::from(ue_to_bevy(h.normal.as_vec3().to_array())).normalize_or_zero();
         let mat = assets.sprites.decal(&mut materials, img, true);

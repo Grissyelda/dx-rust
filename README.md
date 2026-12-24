@@ -59,8 +59,8 @@ underneath.
   ![Pressing Tab on the Liberty Island dock: the screen wipes from Classic to Modern](docs/modern-switch.gif)
 
 - **A modern look**: remastered per-pixel lighting with relief maps, real-time shadows, ambient occlusion, bloom;
-  rain and lightning storms, volumetric clouds, fog and light shafts; waves with reflections, an open sea, frosted
-  glass, mirrors; grass and grown trees; a dynamic 3D skyline.
+  storms that gather and pass with lightning that lands, volumetric clouds, fog and light shafts; a wind-driven sea that
+  breaks on walls and posts, with a true view from below; frosted glass, mirrors; grass and grown trees; a dynamic 3D skyline.
 - **Modern bodies**: skeletal characters (the Machine God team's rebuilt people) with lip sync and blinks,
   ragdolls, fluid blood, wounds and hurt poses, and JC's own body in mirrors, third person and first person.
 - **Modern play**: swaying aim with aim-down-sights, a live-lens rifle scope, third person with cover, mantling,
@@ -69,7 +69,7 @@ underneath.
 - **Controllers**: full gamepad play with remapping, an aug wheel and button glyphs; DualSense light bar, adaptive
   triggers and HD haptics.
 - **Mods**: Lay D Denton Project (play as the female JC), HDTP, New Vision, Visible Attachments, Augmentique, GMDX
-  perks, Helios, Precipitation and Parallax Occlusion Mapping, as many at once as you like.
+  perks, Helios and Parallax Occlusion Mapping, as many at once as you like.
 - **Extras**: 50 achievements, saves per character, FSR 1 upscaling, Discord Rich Presence, and an extensive debug cheat menu.
 
 ## Getting started
@@ -176,8 +176,8 @@ one off).
 Supported: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),
 [Augmentique](https://www.moddb.com/mods/augmentique),
-[GMDX: Augmented Edition](https://www.moddb.com/mods/give-me-deus-ex-augmented-edition) (with Visible Attachments and
-Precipitation), [Helios](https://www.moddb.com/mods/helios-texture-overhaul) and its
+[GMDX: Augmented Edition](https://www.moddb.com/mods/give-me-deus-ex-augmented-edition) (with Visible
+Attachments), [Helios](https://www.moddb.com/mods/helios-texture-overhaul) and its
 [Parallax Occlusion addon](https://www.moddb.com/mods/helios-texture-overhaul/downloads/parallax-occlusion-addon)
 (*Half Size-Full Depth*). Lay D Denton: on a new game, every other portrait is the female JC. HDTP, New Vision and
 Helios have switches in *Settings > Enhancements > Mods*.

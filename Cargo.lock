@@ -2763,6 +2763,7 @@ dependencies = [
  "imsim-core",
  "imsim-net",
  "imsim-plants",
+ "imsim-water",
  "jni 0.21.1",
  "libc",
  "libloading",
@@ -3551,6 +3552,13 @@ version = "0.1.0"
 dependencies = [
  "glam 0.33.12",
  "serde",
+]
+
+[[package]]
+name = "imsim-water"
+version = "0.1.0"
+dependencies = [
+ "glam 0.33.12",
 ]
 
 [[package]]

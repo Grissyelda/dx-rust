@@ -150,5 +150,6 @@ fn vertex(v: Vertex) -> Out {
 @fragment
 fn fragment(i: Out) -> @location(0) vec4<f32> {
     let c = textureSample(tex, smp, i.uv);
-    return vec4<f32>(c.rgb * i.g, c.a);
+    // (Added light: any alpha here would cover what's behind, and streaks drew dark against a lit cloud.)
+    return vec4<f32>(c.rgb * i.g, 0.0);
 }

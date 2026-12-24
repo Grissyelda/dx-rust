@@ -442,7 +442,8 @@ pub fn swim_system(
             1.0,
         );
     }
-    let fog = if head { VIEW_FOG } else { [0.0; 3] };
+    // (Modern Water fades the view with distance instead: water::lens_system.)
+    let fog = if head && !crate::water::modern() { VIEW_FOG } else { [0.0; 3] };
     for mut b in &mut post {
         if b.fog_r != fog[0] || b.fog_g != fog[1] || b.fog_b != fog[2] {
             b.fog_r = fog[0];

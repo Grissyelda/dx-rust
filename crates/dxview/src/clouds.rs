@@ -169,6 +169,9 @@ pub struct CloudState {
     rain: f32,
     /// Where a bolt ends: the map's water (its largest water plane) or its lowest point (Bevy y).
     ground: f32,
+    /// The height of the open water round the map (none: no sea), and the spots on land.
+    sea: Option<f32>,
+    targets: Vec<Target>,
     // Lightning.
     next_strike: f32,
     strike: Option<Strike>,
@@ -181,69 +184,169 @@ struct Strike {
     t: f32,
     /// (start time, strength) of each flicker.
     pulses: Vec<(f32, f32)>,
-    /// A cloud-to-ground bolt (most strikes stay inside the cloud): its mesh entity and material.
+    /// A cloud-to-ground bolt (others stay inside the cloud): its mesh entity and material.
     bolt: Option<(Entity, Handle<StandardMaterial>)>,
+    /// Where it lands (Unreal units).
+    foot: Option<glam::DVec3>,
 }
 
 /// A lightning bolt's mesh.
 #[derive(Component)]
 pub struct BoltMesh;
 
-/// A jagged bolt from `top` down to `ground` with a few branches: ribbons `width` m wide facing `eye`, as a mesh
-/// (the brightness is in the material; the vertex alpha thins the branches and the tips).
+/// A lightning channel from `top` to `ground`: split in half again and again, each new point thrown off the line by a
+/// share of the piece's length, so it wanders in the large and crackles in the small; branches leave it downward and
+/// fork once more. Every piece is drawn facing `eye`: a thin core and two wider, fainter glows round it (the vertex
+/// alpha: full in the middle, nothing at the edges). `width` = the core's, metres.
 fn bolt_mesh(seed: &mut u64, top: Vec3, ground: Vec3, eye: Vec3, width: f32) -> Mesh {
     let mut pos: Vec<[f32; 3]> = Vec::new();
     let mut col: Vec<[f32; 4]> = Vec::new();
     let mut idx: Vec<u32> = Vec::new();
-    // One jagged path: `n` steps from a to b, wandering sideways by up to `wander` m (least at the ends).
-    fn path(seed: &mut u64, a: Vec3, b: Vec3, n: usize, wander: f32) -> Vec<Vec3> {
-        let d = b - a;
-        let side = Vec3::new(-d.z, 0.0, d.x).normalize_or(Vec3::X);
-        let mut pts = Vec::with_capacity(n + 1);
-        let (mut ox, mut oz) = (0.0f32, 0.0f32);
-        for i in 0..=n {
-            let f = i as f32 / n as f32;
-            let env = (f * (1.0 - f) * 4.0).sqrt();
-            ox += (rnd(seed) - 0.5) * wander * 0.5;
-            oz += (rnd(seed) - 0.5) * wander * 0.5;
-            ox *= 0.86;
-            oz *= 0.86;
-            pts.push(a + d * f + side * ox * env + Vec3::new(oz * env, 0.0, 0.0));
+    fn channel(seed: &mut u64, a: Vec3, b: Vec3, splits: u32, wild: f32) -> Vec<Vec3> {
+        let mut pts = vec![a, b];
+        for _ in 0..splits {
+            let mut next = Vec::with_capacity(pts.len() * 2);
+            for w in pts.windows(2) {
+                let d = w[1] - w[0];
+                let off = Vec3::new(rnd(seed) - 0.5, (rnd(seed) - 0.5) * 0.4, rnd(seed) - 0.5) * d.length() * wild;
+                next.push(w[0]);
+                next.push((w[0] + w[1]) * 0.5 + off);
+            }
+            next.push(b);
+            pts = next;
         }
         pts
     }
-    let mut ribbon = |pts: &[Vec3], w: f32, bright: f32| {
-        for k in 0..pts.len().saturating_sub(1) {
-            let (p0, p1) = (pts[k], pts[k + 1]);
-            let seg = p1 - p0;
-            let to_eye = eye - (p0 + p1) * 0.5;
-            let across = seg.cross(to_eye).normalize_or(Vec3::X) * (w * 0.5);
-            let q = pos.len() as u32;
-            pos.extend([(p0 - across).to_array(), (p0 + across).to_array(), (p1 + across).to_array(), (p1 - across).to_array()]);
-            // Soft edges: full in the middle of the ribbon is drawn by the texture-less quad's alpha only at the
-            // corners, so thin bolts read as glowing lines.
-            let a = bright;
-            col.extend([[1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 1.0, a], [1.0, 1.0, 1.0, a], [1.0, 1.0, 1.0, 0.0]]);
-            idx.extend([q, q + 1, q + 2, q, q + 2, q + 3, q, q + 2, q + 1, q, q + 3, q + 2]);
+    let mut ribbon = |pts: &[Vec3], w: f32, from: f32, to: f32| {
+        for (half, a) in [(w * 0.5, 1.0f32), (w * 1.6, 0.05), (w * 6.0, 0.006)] {
+            let q0 = pos.len() as u32;
+            for (k, p) in pts.iter().enumerate() {
+                let along = pts[(k + 1).min(pts.len() - 1)] - pts[k.saturating_sub(1)];
+                let side = along.cross(eye - *p).normalize_or(Vec3::X) * half;
+                let f = k as f32 / (pts.len() - 1).max(1) as f32;
+                let bright = (from + (to - from) * f) * a;
+                pos.extend([(*p - side).to_array(), p.to_array(), (*p + side).to_array()]);
+                col.extend([[1.0, 1.0, 1.0, 0.0], [1.0, 1.0, 1.0, bright], [1.0, 1.0, 1.0, 0.0]]);
+            }
+            for k in 0..pts.len().saturating_sub(1) as u32 {
+                let q = q0 + k * 3;
+                for (l, r) in [(q, q + 1), (q + 1, q + 2)] {
+                    idx.extend([l, r, r + 3, l, r + 3, l + 3, l, r + 3, r, l, l + 3, r + 3]);
+                }
+            }
         }
     };
-    let main = path(seed, top, ground, 28, 55.0);
-    ribbon(&main, width, 1.0);
-    // Branches off the upper two thirds, shorter, thinner, ending in the air.
-    let nb = 2 + (rnd(seed) * 3.0) as usize;
-    for _ in 0..nb {
-        let k = 2 + (rnd(seed) * (main.len() as f32 * 0.6)) as usize;
+    let main = channel(seed, top, ground, 9, 0.36);
+    ribbon(&main, width, 1.0, 1.0);
+    let n = 5 + (rnd(seed) * 5.0) as usize;
+    for _ in 0..n {
+        let k = (rnd(seed) * main.len() as f32 * 0.85) as usize;
         let from = main[k.min(main.len() - 1)];
-        let dir = Vec3::new(rnd(seed) - 0.5, -(0.5 + rnd(seed) * 0.6), rnd(seed) - 0.5).normalize_or(Vec3::NEG_Y);
-        let len = (top.y - ground.y) * (0.12 + rnd(seed) * 0.25);
-        let br = path(seed, from, from + dir * len, 10, 30.0);
-        ribbon(&br, width * 0.5, 0.55);
+        let a = rnd(seed) * std::f32::consts::TAU;
+        let dir = Vec3::new(a.cos() * 0.75, -(0.35 + rnd(seed) * 0.7), a.sin() * 0.75).normalize_or(Vec3::NEG_Y);
+        let len = (top.y - ground.y) * (0.07 + rnd(seed) * 0.24);
+        let end = from + dir * len;
+        let br = channel(seed, from, Vec3::new(end.x, end.y.max(ground.y + 3.0), end.z), 7, 0.36);
+        ribbon(&br, width * 0.45, 0.6, 0.05);
+        if rnd(seed) < 0.6 {
+            let f = br[br.len() / 2 + (rnd(seed) * 6.0) as usize];
+            let e = f + Vec3::new(rnd(seed) - 0.5, -0.5, rnd(seed) - 0.5).normalize_or(Vec3::NEG_Y) * len * 0.45;
+            let fork = channel(seed, f, Vec3::new(e.x, e.y.max(ground.y + 3.0), e.z), 5, 0.36);
+            ribbon(&fork, width * 0.28, 0.35, 0.0);
+        }
     }
     let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
     m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
     m.insert_attribute(Mesh::ATTRIBUTE_COLOR, col);
     m.insert_indices(Indices::U32(idx));
     m
+}
+
+/// Somewhere lightning can land: a spot open to the sky (Unreal units) and its surface's way up.
+#[derive(Clone, Copy, Debug)]
+struct Target {
+    at: glam::DVec3,
+    n: glam::DVec3,
+}
+
+/// The map's: the middles of its drawn upward faces with nothing but sky above, a few hundred of them, tall ones more
+/// readily kept (lightning looks for the top of things).
+fn targets(lvl: &dx_level::Level, seed: &mut u64) -> Vec<Target> {
+    let mut all: Vec<Target> = Vec::new();
+    for b in lvl.batches.iter().filter(|b| !b.sky && matches!(b.class, dx_level::SurfaceClass::Opaque | dx_level::SurfaceClass::Masked)) {
+        for t in b.indices.chunks_exact(3) {
+            let p = [0, 1, 2].map(|k| {
+                let u = dx_level::bevy_to_ue(b.positions[t[k] as usize]);
+                glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64)
+            });
+            let n = (p[1] - p[0]).cross(p[2] - p[0]);
+            let area = n.length();
+            if area < 400.0 {
+                continue;
+            }
+            let n = if n.z < 0.0 { -n / area } else { n / area };
+            if n.z < 0.35 {
+                continue;
+            }
+            all.push(Target { at: (p[0] + p[1] + p[2]) / 3.0, n });
+        }
+    }
+    all.sort_by(|a, b| b.at.z.total_cmp(&a.at.z));
+    let mut out = Vec::new();
+    for (i, t) in all.iter().enumerate() {
+        if out.len() >= 300 {
+            break;
+        }
+        // The highest tenth always, the rest by luck.
+        if i > all.len() / 10 && rnd(seed) > 600.0 / all.len() as f32 {
+            continue;
+        }
+        let a = t.at + glam::DVec3::Z * 12.0;
+        let z = lvl.collision.zone_at(a);
+        if z <= 0 || !lvl.zone_sky.get(z as usize).copied().unwrap_or(false) {
+            continue;
+        }
+        let h = lvl.collision.trace(a, a + glam::DVec3::Z * 6000.0, glam::DVec3::ZERO);
+        // What stops it must be the sky's ceiling: solid with nothing above.
+        if h.fraction < 1.0 && lvl.collision.zone_at(a + glam::DVec3::Z * (6000.0 * h.fraction + 40.0)) > 0 {
+            continue;
+        }
+        out.push(*t);
+    }
+    out
+}
+
+/// Where this strike lands: near enough to be seen, ahead of the eye more often than not, the taller of a few picks - or
+/// out on the water. (Bevy place, surface, on water?)
+fn landing(st: &mut CloudState, eye: Vec3, fwd: Vec3, r: f32, sea: Option<f32>, forced: bool) -> Option<(Vec3, glam::DVec3, bool)> {
+    let ahead = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
+    let bv = |p: glam::DVec3| Vec3::from(dx_level::ue_to_bevy(p.as_vec3().to_array()));
+    let near = if forced { 14.0 } else { 22.0 };
+    let mut best: Option<(f32, Target)> = None;
+    if !st.targets.is_empty() && (sea.is_none() || if forced { env_val!("DXVIEW_BOLT").is_some_and(|v| v == "land") } else { rnd(&mut st.seed) < 0.6 }) {
+        for _ in 0..14 {
+            let t = st.targets[((rnd(&mut st.seed) * st.targets.len() as f32) as usize).min(st.targets.len() - 1)];
+            let d = bv(t.at) - eye;
+            let flat = Vec2::new(d.x, d.z).length();
+            if !(near..=420.0).contains(&flat) {
+                continue;
+            }
+            let front = Vec3::new(d.x, 0.0, d.z).normalize_or(Vec3::X).dot(ahead);
+            let score = d.y * 0.05 + front * 2.0 + rnd(&mut st.seed) * 2.0 - flat * 0.004;
+            if best.is_none_or(|b| score > b.0) {
+                best = Some((score, t));
+            }
+        }
+    }
+    if let Some((_, t)) = best {
+        return Some((bv(t.at), t.n, false));
+    }
+    let y = sea?;
+    let turn = (rnd(&mut st.seed) - 0.5) * if forced { 0.7 } else { 2.6 };
+    let dir = Quat::from_rotation_y(turn) * ahead;
+    let d = if forced { 60.0 } else { 70.0 + (rnd(&mut st.seed).powi(2)) * (900.0 - 500.0 * r) };
+    let p = eye + dir * d;
+    Some((Vec3::new(p.x, y, p.z), glam::DVec3::Z, true))
 }
 
 /// Flash level of a strike `t` seconds in: each flicker jumps up and dies away in about 0.12 s.
@@ -262,6 +365,24 @@ fn rnd(seed: &mut u64) -> f32 {
     *seed ^= *seed >> 7;
     *seed ^= *seed << 17;
     (*seed >> 40) as f32 / (1u64 << 24) as f32
+}
+
+/// What a bolt does where it lands: sparks and a little smoke, a scorch on land; on water a column thrown up and rings.
+/// (No harm to anyone: a storm that killed at random would be a poor joke in a stealth game.)
+fn strike_down(at: glam::DVec3, n: glam::DVec3, wet: bool, dist: f32) {
+    if wet {
+        for (dx, dy, h) in [(0.0, 0.0, 3.2f32), (20.0, 8.0, 1.8), (-16.0, 14.0, 1.6), (4.0, -20.0, 1.4)] {
+            crate::fx::spray(at + glam::DVec3::new(dx, dy, 0.0), glam::DVec3::new(dx, dy, 0.0).normalize_or(glam::DVec3::X), h);
+        }
+        crate::water::ripple(at, 1.5);
+    } else {
+        crate::impacts::mark(at, n, "DeusExItems.Skins.FlatFXTex39", 1.6);
+        crate::impacts::smoke(at + n * 10.0, 1.4, 1.6);
+    }
+    crate::fx::sparks(at + n * 6.0, 46, 520.0);
+    if dist < 90.0 {
+        crate::shake::shake_view(0.35, 60.0 * (1.0 - dist / 90.0) + 10.0, 4.0);
+    }
 }
 
 /// The flash from above that lights the world (no shadows); only as much as the player is out under the sky.
@@ -388,6 +509,10 @@ pub fn clouds_system(
         .fold(f32::MIN, f32::max)
         .max(bmin.y);
     st.next_strike = if env_on!("DXVIEW_BOLT") { 1.0 } else { 8.0 };
+    st.sea = crate::water::open_height();
+    let mut seed = st.seed;
+    st.targets = targets(lvl, &mut seed);
+    st.seed = seed;
     commands.spawn((
         DirectionalLight { illuminance: 0.0, shadow_maps_enabled: false, color: Color::srgb(0.8, 0.86, 1.0), ..default() },
         Transform::default().looking_to(Vec3::new(0.2, -1.0, 0.1), Vec3::Z),
@@ -411,6 +536,8 @@ pub fn clouds_system(
         MeshMaterial3d(mat),
         Transform::default(),
         CloudSheet,
+        // (The water reflects them too.)
+        bevy::camera::visibility::RenderLayers::from_layers(&[0, crate::mirror::WORLD_LAYER]),
         bevy::camera::visibility::NoFrustumCulling,
         bevy::light::NotShadowCaster,
         bevy::light::NotShadowReceiver,
@@ -441,31 +568,34 @@ fn update(
     let forced = env_on!("DXVIEW_BOLT");
     let mut flash = Vec4::ZERO;
     let mut light = 0.0;
-    if r > 0.3 || forced {
+    // How close the storm is: nothing below real rain, then a strike every half minute, every few seconds in the thick.
+    let fierce = ((r - 0.55) / 0.45).clamp(0.0, 1.0);
+    if fierce > 0.0 || forced {
         st.next_strike -= dt;
         if st.next_strike <= 0.0 && st.strike.is_none() {
-            let a = rnd(&mut st.seed) * std::f32::consts::TAU;
-            let d = 250.0 + rnd(&mut st.seed) * 1500.0;
-            let mut at = Vec3::new(eye.x + a.cos() * d, dry.slab.x + dry.slab.y * 0.35, eye.z + a.sin() * d);
-            if forced {
-                let f = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
-                at = eye + f * 500.0;
-                at.y = dry.slab.x + dry.slab.y * 0.35;
-            }
+            let up = dry.slab.x + dry.slab.y * 0.35;
             let mut pulses = vec![(0.0, 1.0)];
             let n = 1 + (rnd(&mut st.seed) * 3.0) as usize;
             let mut t0 = 0.0;
             for _ in 0..n {
-                t0 += 0.08 + rnd(&mut st.seed) * 0.18;
+                t0 += 0.06 + rnd(&mut st.seed) * 0.16;
                 pulses.push((t0, 0.35 + rnd(&mut st.seed) * 0.65));
             }
-            // Two strikes in five reach the ground: a bolt down to the map's water / ground level.
-            let bolt = if rnd(&mut st.seed) < 0.4 || forced {
-                let ground = Vec3::new(at.x, st.ground, at.z);
-                let top = Vec3::new(at.x, dry.slab.x + 10.0, at.z);
-                let mesh = bolt_mesh(&mut st.seed, top, ground, eye, 1.6);
+            // More of them come down as it gets worse; the rest light the cloud from inside.
+            let lands = if forced || rnd(&mut st.seed) < 0.3 + 0.4 * fierce {
+                let sea = st.sea;
+                landing(st, eye, fwd, fierce, sea, forced)
+            } else {
+                None
+            };
+            let (at, bolt, foot) = if let Some((ground, normal, wet)) = lands {
+                let lean = Vec3::new(rnd(&mut st.seed) - 0.5, 0.0, rnd(&mut st.seed) - 0.5) * (dry.slab.x - ground.y) * 0.35;
+                let top = Vec3::new(ground.x, dry.slab.x + 10.0, ground.z) + lean;
+                let d = Vec2::new(ground.x - eye.x, ground.z - eye.z).length();
+                // As wide as a few pixels at any distance: near ones a hand's breadth, far ones a metre.
+                let mesh = bolt_mesh(&mut st.seed, top, ground, eye, 0.10 + d * 0.0032);
                 let mat = std_mats.add(StandardMaterial {
-                    base_color: Color::LinearRgba(LinearRgba::new(6.0, 6.5, 9.0, 1.0)),
+                    base_color: Color::LinearRgba(LinearRgba::new(9.0, 10.0, 14.0, 1.0)),
                     unlit: true,
                     double_sided: true,
                     cull_mode: None,
@@ -479,27 +609,34 @@ fn update(
                         MeshMaterial3d(mat.clone()),
                         Transform::default(),
                         BoltMesh,
+                        // (The water mirrors it.)
+                        bevy::camera::visibility::RenderLayers::from_layers(&[0, crate::mirror::WORLD_LAYER]),
                         bevy::camera::visibility::NoFrustumCulling,
                         bevy::light::NotShadowCaster,
                         bevy::light::NotShadowReceiver,
                     ))
                     .id();
-                Some((e, mat))
+                let u = dx_level::bevy_to_ue(ground.to_array());
+                let foot = glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64);
+                strike_down(foot, normal, wet, d);
+                (Vec3::new(top.x, up, top.z), Some((e, mat)), Some(foot))
             } else {
-                None
+                let a = rnd(&mut st.seed) * std::f32::consts::TAU;
+                let d = 300.0 + rnd(&mut st.seed) * (1500.0 - 700.0 * fierce);
+                (Vec3::new(eye.x + a.cos() * d, up, eye.z + a.sin() * d), None, None)
             };
-            st.strike = Some(Strike { at, t: 0.0, pulses, bolt });
-            st.next_strike = if forced { 3.0 } else { (6.0 + rnd(&mut st.seed) * 24.0) / (0.5 + r) };
-            // Thunder after the light: 343 m/s.
-            let dist = at.distance(eye);
-            let near = dist < 700.0;
+            // Thunder after the light: 343 m/s from the nearest part of the channel.
+            let from = foot.map_or(at, |f| Vec3::from(dx_level::ue_to_bevy(f.as_vec3().to_array())));
+            let dist = from.distance(eye).min(at.distance(eye));
+            let near = dist < 380.0;
             let k = (rnd(&mut st.seed) * 3.0) as u64;
             let name = format!("Synth.Thunder.{}{}", if near { "Near" } else { "Far" }, k);
             if crate::sound::cached(&name).is_none() {
                 crate::sound::remember(&name, Some(std::sync::Arc::new(thunder_clip(0x7700 + k * 31 + near as u64, near))));
             }
-            let vol = (1.2 - dist / 2200.0).clamp(0.25, 1.0);
-            st.thunder.push((dist / 343.0, name, vol));
+            st.thunder.push((dist / 343.0, name, (1.25 - dist / 2000.0).clamp(0.25, 1.0)));
+            st.strike = Some(Strike { at, t: 0.0, pulses, bolt, foot });
+            st.next_strike = if forced { 3.0 } else { (4.0 + rnd(&mut st.seed) * 10.0) / (0.25 + fierce * 0.9) };
         }
     }
     if let Some(s) = st.strike.as_mut() {
@@ -512,8 +649,13 @@ fn update(
             if let Some(mut m) = std_mats.get_mut(mat) {
                 // The bolt shows for its flickers only (a hair longer than the glow, as the channel cools).
                 let k = (lv * 1.3).min(1.0);
-                m.base_color = Color::LinearRgba(LinearRgba::new(6.0 * k, 6.5 * k, 9.0 * k, k));
+                m.base_color = Color::LinearRgba(LinearRgba::new(9.0 * k, 10.0 * k, 14.0 * k, k));
             }
+        }
+        // Where it struck, the ground and everything round it blaze with it.
+        if let Some(f) = s.foot.filter(|_| lv > 0.03) {
+            let b = (lv * 255.0).min(255.0) as u8;
+            crate::dynlight::hold(0x5712_1CE0, f + glam::DVec3::Z * 90.0, crate::dynlight::Spec::new(160, 200, b, 72.0), 0.0);
         }
         if s.t > 2.0 {
             if let Some((e, _)) = s.bolt.take() {
@@ -540,7 +682,9 @@ fn update(
             dl.illuminance = want;
         }
         if let Some(s) = st.strike.as_ref() {
-            let h = Vec3::new(eye.x - s.at.x, 0.0, eye.z - s.at.z).normalize_or(Vec3::X);
+            // (A bolt's from where it lands, the nearest and brightest of it.)
+            let from = s.foot.map_or(s.at, |f| Vec3::from(dx_level::ue_to_bevy(f.as_vec3().to_array())));
+            let h = Vec3::new(eye.x - from.x, 0.0, eye.z - from.z).normalize_or(Vec3::X);
             *tf = Transform::default().looking_to(Vec3::new(h.x, -0.45, h.z), Vec3::Y);
         }
     }

@@ -178,8 +178,8 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("SmartBinoculars", 0.0),
     ("FasterInfolinks", 0.0),
     ("DropStacks", 0.0),
-    // Rain from the Precipitation mod: 0 off, 1 steady, 2 dynamic (default; used while the mod's package is there).
-    ("Weather", 2.0),
+    // Rain and storms (storm.rs): 0 off, 1 steady rain, 2 dynamic.
+    ("Weather", 0.0),
     // Shader-pack style water (reflections, water body, fine waves, rain rings): off.
     ("ModernWater", 0.0),
     // Classic water on to the horizon (water.rs open_sea): off.

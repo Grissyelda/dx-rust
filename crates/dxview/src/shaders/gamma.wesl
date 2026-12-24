@@ -18,6 +18,10 @@ struct Settings {
     exposure: f32,
     pad0: f32,
     pad1: f32,
+    lens: vec4<f32>,
+    lens_right: vec4<f32>,
+    lens_up: vec4<f32>,
+    lens_ahead: vec4<f32>,
 }
 @group(0) @binding(2) var<uniform> settings: Settings;
 
@@ -129,7 +133,25 @@ fn daltonize(c: vec3<f32>, mode: f32) -> vec3<f32> {
 
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
-    var c = textureSample(screen_texture, texture_sampler, in.uv);
+    var uv = in.uv;
+    // The water's surface across the lens: every pixel looks through its own spot of the glass, a hand's breadth ahead of
+    // the eye; the ones below the surface see through water (bent, tinted), with the water's edge a bright bent line.
+    var wet = 0.0;
+    var edge = 0.0;
+    if (settings.lens.x > 0.5) {
+        let q = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
+        let d = settings.lens_ahead.xyz + settings.lens_right.xyz * q.x + settings.lens_up.xyz * q.y;
+        let t = settings.lens.z;
+        let y = settings.lens.y + d.y * 0.16 + sin(q.x * 5.0 + t * 2.3) * 0.006 + sin(q.x * 13.0 - t * 3.7) * 0.0025;
+        wet = 1.0 - smoothstep(-0.003, 0.003, y);
+        edge = exp(-y * y / 0.00012);
+        uv += vec2<f32>(sin(uv.y * 14.0 + t * 1.4), cos(uv.x * 11.0 + t * 1.1)) * 0.0022 * wet;
+        uv.y = clamp(uv.y + edge * 0.045, 0.0, 1.0);
+    }
+    var c = textureSampleLevel(screen_texture, texture_sampler, uv, 0.0);
+    if (settings.lens.x > 0.5) {
+        c = vec4<f32>(c.rgb * mix(vec3<f32>(1.0), vec3<f32>(0.62, 0.95, 1.0), wet) * (1.0 + edge * 0.35) + vec3<f32>(0.0015, 0.004, 0.005) * edge, c.a);
+    }
     if (settings.nv > 0.0) {
         let inside = settings.nv_box < 0.5 || all(abs(in.uv - 0.5) < vec2<f32>(0.25));
         if (inside) {
