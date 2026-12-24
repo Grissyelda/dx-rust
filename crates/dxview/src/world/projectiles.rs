@@ -663,7 +663,7 @@ pub fn projectile_system(
     if let Ok(mut t) = TAKEN.lock() {
         for e in t.drain(..) {
             if let Ok(mut ec) = commands.get_entity(e) {
-                ec.despawn();
+                ec.try_despawn();
             }
         }
     }
@@ -823,7 +823,7 @@ pub fn projectile_system(
                 crate::legendary::blast_gas(p.legendary, p.pos, r);
                 crate::legendary::messy_blast(p.legendary, p.pos, r);
             }
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         if p.stuck {
@@ -920,7 +920,7 @@ pub fn projectile_system(
             let hits_player = p.from.is_some()
                 && trace_cylinder(&player_cyl, start, end, DVec3::ZERO).is_some_and(|x| x.fraction < h.fraction);
             if h.fraction < 1.0 || hits_player || start.distance(p.pos) > p.max_range {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
             p.pos = end;
@@ -952,7 +952,7 @@ pub fn projectile_system(
                 booms.0.extend(p.booms(at, r));
                 crate::legendary::blast_gas(p.legendary, at, r);
                 crate::legendary::messy_blast(p.legendary, at, r);
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
         }
@@ -960,7 +960,7 @@ pub fn projectile_system(
             if f < h.fraction && ph_hit.is_none_or(|x| f < x.fraction) && p.explodes.is_none() {
                 crate::critters::hit_bird(bird, p.damage);
                 p.impact(start + (end - start) * f);
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
         }
@@ -972,7 +972,7 @@ pub fn projectile_system(
                 ph.damage(p.damage, p.damage_type, off);
             }
             p.impact(at);
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         if h.fraction < 1.0 {
@@ -1027,7 +1027,7 @@ pub fn projectile_system(
                     }
                 }
                 p.impact(at);
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
             // A wall (DeusExProjectile.HitWall: a mover it hits takes the damage).
@@ -1038,7 +1038,7 @@ pub fn projectile_system(
             if p.stick {
                 p.stuck = true;
             } else {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
         } else {

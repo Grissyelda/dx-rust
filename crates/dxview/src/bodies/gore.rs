@@ -464,7 +464,7 @@ fn decal(
     let cap = if setting!("PersistentDebris") > 0.5 { 3000 } else { 400 };
     while st.decals.len() > cap {
         if let Some(old) = st.decals.pop_front() {
-            commands.entity(old).despawn();
+            commands.entity(old).try_despawn();
         }
     }
     Some(e)

@@ -696,9 +696,9 @@ pub fn spawn_system(
     // mesh (rebuilt next frame from the parts' new textures).
     for (e, s, a) in &skels {
         if !on || (a.mesh_actor != s.mesh_actor && !s.ragdoll) || (redo.contains(&e) && !s.ragdoll) {
-            commands.entity(s.root).despawn();
+            commands.entity(s.root).try_despawn();
             for m in &s.meshes {
-                commands.entity(*m).despawn();
+                commands.entity(*m).try_despawn();
             }
             commands.entity(e).remove::<SkelBody>();
             checked.remove(&(e, s.mesh_actor));
@@ -1556,9 +1556,9 @@ pub fn mirror_skel_system(
     // Off (or a body that has none): back to the vertex mesh.
     for (e, s, ..) in &skels {
         if e != b.root || !wanted {
-            commands.entity(s.root).despawn();
+            commands.entity(s.root).try_despawn();
             for m in &s.meshes {
-                commands.entity(*m).despawn();
+                commands.entity(*m).try_despawn();
             }
             commands.entity(e).remove::<(SkelBody, MirrorSkel)>();
             if let Ok(ch) = kids.get(e) {

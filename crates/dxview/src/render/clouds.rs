@@ -457,13 +457,13 @@ pub fn clouds_system(
     st.strike = None;
     st.thunder.clear();
     for e in &sheets {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     for e in &bolts {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     for (e, _, _) in &mut lights {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     // Maps open to the sky only through windows and skylights (the sky faces cover a few rooms' worth) get none.
     if !want || !crate::skyline::cloudy(&lvl.name) || !lvl.zone_sky.iter().any(|s| *s) || lvl.sky_area < MIN_SKY_AREA {
@@ -659,7 +659,7 @@ fn update(
         }
         if s.t > 2.0 {
             if let Some((e, _)) = s.bolt.take() {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
             st.strike = None;
         }

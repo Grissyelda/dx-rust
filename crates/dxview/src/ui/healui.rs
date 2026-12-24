@@ -178,7 +178,7 @@ pub fn heal_ui_system(
                 ));
                 st.img = Some(im.clone());
                 for (e, ..) in &body {
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
                 let layer = layers.add(HudLayer::new(im));
                 st.layer = Some(layer.clone());

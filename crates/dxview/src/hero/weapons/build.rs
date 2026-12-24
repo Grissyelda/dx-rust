@@ -248,7 +248,7 @@ pub fn visattach_refit_system(
     // The old sections go (the new ones aren't children yet: their commands are still queued).
     if let Ok(ch) = children.get(*root) {
         for c in ch.iter() {
-            commands.entity(c).despawn();
+            commands.entity(c).try_despawn();
         }
     }
     // Pose the new sections where the old ones were this frame.
@@ -318,7 +318,7 @@ pub fn prewarm_view_models_system(
         done.clear();
         if let Some((e, _)) = cur.take() {
             if let Ok(mut ec) = commands.get_entity(e) {
-                ec.despawn();
+                ec.try_despawn();
             }
         }
     }
@@ -347,7 +347,7 @@ pub fn prewarm_view_models_system(
         *n += 1;
         if *n >= 3 {
             if let Ok(mut ec) = commands.get_entity(*e) {
-                ec.despawn();
+                ec.try_despawn();
             }
             *cur = None;
         }

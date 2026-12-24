@@ -247,7 +247,7 @@ pub fn net_in_system(
             c.radius = 0.0;
             c.center = DVec3::splat(-1.0e6);
         }
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     for (id, look, st) in spawn_reqs {
         spawn_body(id, &look, &st);
@@ -595,7 +595,7 @@ fn host_pawns(
                     c.radius = 0.0;
                 }
                 npc.state = NpcState::Dead;
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
             // In or out of the world as on the host (LeaveWorld / EnterWorld).

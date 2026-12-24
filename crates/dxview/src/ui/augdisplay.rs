@@ -227,7 +227,7 @@ pub fn augdisplay_system(
     }
     if !drone().on {
         if let Some((e, ..)) = st.drone.take() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
 
@@ -517,7 +517,7 @@ pub fn augdisplay_system(
                 }
                 for (e, _, _, im) in nodes.iter() {
                     if im.is_none() {
-                        commands.entity(e).despawn();
+                        commands.entity(e).try_despawn();
                     }
                 }
                 commands.spawn((

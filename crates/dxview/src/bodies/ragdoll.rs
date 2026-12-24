@@ -667,10 +667,10 @@ pub fn drive_system(
                 crate::gore::rested(r.blocker, DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64));
             }
             for b in r.bodies.drain(..) {
-                commands.entity(b).despawn();
+                commands.entity(b).try_despawn();
             }
             for j in r.joints.drain(..) {
-                commands.entity(j).despawn();
+                commands.entity(j).try_despawn();
             }
             commands.entity(e).remove::<Ragdoll>();
         }
@@ -709,7 +709,7 @@ pub fn player_body_system(
     }
     if !ph.dead {
         if let Some((root, ..)) = st.take() {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
         }
         PLAYER_ON.store(false, std::sync::atomic::Ordering::Relaxed);
         return;
@@ -753,7 +753,7 @@ pub fn player_body_system(
         ))
         .id();
     let Some(mut s) = bp.build_from_mirror_world(&mut commands, b, body, root) else {
-        commands.entity(root).despawn();
+        commands.entity(root).try_despawn();
         return;
     };
     // The pose he had (his live rebuilt body), else his idle.

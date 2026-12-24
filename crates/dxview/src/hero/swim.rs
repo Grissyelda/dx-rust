@@ -536,7 +536,7 @@ pub fn bubble_system(
         let step = b.vel * dt as f64;
         b.pos += step;
         if b.life <= 0.0 || water_at(&level.0, b.pos).is_none() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         tf.translation = Vec3::from(dx_level::ue_to_bevy(b.pos.as_vec3().to_array()));

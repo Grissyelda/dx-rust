@@ -71,7 +71,7 @@ pub fn flush_system(
         let p = &it.props;
         let n = i(p, "numCredits").or_else(|| i(p, "AmmoAmount")).or_else(|| i(p, "NumCopies")).or_else(|| i(p, "PickupAmmoCount")).unwrap_or(1).max(1);
         got.push((it.class.clone(), n));
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     if let Ok(mut f) = FLUSHED.lock() {
         *f = Some(got);
@@ -874,7 +874,7 @@ fn frob_item(cx: &mut FrobCx, e: Entity, items: &FrobItems, net_items: &Query<&c
         }
     }
     if take_pickup(&mut cx.inv, &mut cx.hud, &mut cx.assets, &mut cx.weapons.floor_use, &class, &props) {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
         if let Some(id) = net {
             crate::netplay::item_taken(id);
         }
@@ -1301,7 +1301,7 @@ fn frob_grenade(cx: &mut FrobCx, e: Entity, grenades: &mut FrobGrenades, command
             cx.hud.text = m;
             cx.hud.time_left = 2.0;
         }
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
 }
 

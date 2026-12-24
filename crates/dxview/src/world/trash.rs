@@ -227,7 +227,7 @@ pub fn trash_system(
         t.life -= dt;
         t.die_in -= dt;
         if t.life <= 0.0 || t.die_in <= 0.0 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         let ext = DVec3::new(
@@ -325,7 +325,7 @@ pub fn trash_system(
             let list = std::mem::take(&mut st.flies[gi].flies);
             st.flies[gi].pool += list.len();
             for e in list {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
             continue;
         }
@@ -529,7 +529,7 @@ fn throw_out(
             &map,
             None,
         ) else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             continue;
         };
         let am = Arc::new(anim_mesh(&m));
@@ -602,7 +602,7 @@ fn hatch_flies(
             &map,
             None,
         ) else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             continue;
         };
         let am = Arc::new(anim_mesh(&m));

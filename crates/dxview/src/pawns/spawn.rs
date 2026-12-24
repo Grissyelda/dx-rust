@@ -189,7 +189,7 @@ pub fn spawn_system(
             &map,
             None,
         ) else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             println!("SPAWN {}: mesh {} failed", r.class, mesh_path);
             continue;
         };
@@ -505,7 +505,7 @@ pub fn generator_system(
                         blockers.list[b].height = 0.0;
                         blockers.deco.remove(&b);
                     }
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                     st.gens[gi].pool += 1;
                 } else {
                     keep.push(e);

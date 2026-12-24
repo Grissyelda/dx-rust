@@ -100,7 +100,7 @@ pub fn nametag_system(
     for e in free {
         // A tag whose player left or went out of sight for good is rebuilt when needed.
         if shown.is_empty() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
     for (name, at) in shown {

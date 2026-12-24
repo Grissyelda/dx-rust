@@ -223,7 +223,7 @@ pub fn spawn_loose(
     let Some((_m, parts, handles)) = spawn_mesh_parts(
         mesh_path, draw_scale, props, assets, images, meshes, materials, commands, root, &map, None,
     ) else {
-        commands.entity(root).despawn();
+        commands.entity(root).try_despawn();
         return None;
     };
     let at = loose.pos.as_vec3().to_array();
@@ -450,7 +450,7 @@ pub fn deco_damage_system(
         blockers.list[b].radius = 0.0;
         blockers.list[b].height = 0.0;
         blockers.pushable_mass.remove(&b);
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
         if blockers.list[b].actor < placed {
             crate::netplay::deco_broken(blockers.list[b].actor);
         }
@@ -788,7 +788,7 @@ pub fn loose_physics(
         if let Some(t) = l.life.as_mut() {
             *t -= dt as f32;
             if *t <= 0.0 {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
         }
@@ -904,7 +904,7 @@ pub fn loose_physics(
                 }
             }
             if smashed {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
             if !l.resting {
@@ -1271,7 +1271,7 @@ pub fn flare_system(
     for (e, mut g, mut tf) in &mut glows {
         g.life -= dt;
         let Ok(l) = loose.get(g.flare) else {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         };
         // A flare that lands in water goes out at once.
@@ -1282,7 +1282,7 @@ pub fn flare_system(
             g.life = 0.0;
         }
         if g.life <= 0.0 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         tf.translation = Vec3::from(ue_to_bevy(l.pos.as_vec3().to_array()));

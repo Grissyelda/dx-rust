@@ -511,7 +511,7 @@ pub fn credits_system(
         } else if let Some(assets) = assets.as_mut() {
             // A new scroll replaces the one showing (the credits hand over to the quotes).
             for (e, ..) in &nodes {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
             let s = crate::hud::ui_scale(win).max(1.0) as i32;
             let (height, chunks) = render(assets, s, mode);
@@ -798,7 +798,7 @@ pub fn credits_system(
     }
     if close || dance {
         for (e, ..) in &nodes {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         *st = None;
         OPEN.store(false, Ordering::Relaxed);

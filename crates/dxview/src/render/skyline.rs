@@ -88,7 +88,7 @@ pub fn skyline_system(
     if fresh || want != *last {
         *last = want;
         for e in &parts {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         let outdoors = lvl.zone_sky.iter().any(|s| *s);
         // The intro and the endings: one map holding many scenes, whose sky-room backdrops stand in for walls and

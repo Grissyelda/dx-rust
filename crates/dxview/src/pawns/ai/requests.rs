@@ -203,14 +203,14 @@ pub fn world_system(
                         c.height = 0.0;
                     }
                     npc.state = NpcState::Dead;
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
                 WorldReq::Destroy(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
                     if let Some(c) = blockers.list.get_mut(npc.blocker) {
                         c.radius = 0.0;
                     }
                     npc.state = NpcState::Dead;
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                     println!("DESTROY {} {}", class, npc.bind_name);
                 }
                 WorldReq::Kill(sel)

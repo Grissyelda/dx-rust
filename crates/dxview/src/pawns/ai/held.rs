@@ -141,7 +141,7 @@ pub fn npc_weapon_models(
                 wmods,
             });
         } else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             // Remember that this pawn has nothing drawable so we stop trying.
             commands.entity(e).insert(HeldModel {
                 root: Entity::PLACEHOLDER,
@@ -170,7 +170,7 @@ pub fn npc_weapon_models(
                 continue;
             }
             if mods_changed {
-                commands.entity(hm.root).despawn();
+                commands.entity(hm.root).try_despawn();
                 continue;
             }
             if let Ok((_, mut vis)) = roots.get_mut(hm.root) {
@@ -192,7 +192,7 @@ pub fn npc_weapon_models(
                 Some(mut sp) => {
                     if sp.0.len() >= HELD_SPARES {
                         let old = sp.0.remove(0);
-                        commands.entity(old.root).despawn();
+                        commands.entity(old.root).try_despawn();
                     }
                     sp.0.push(kept);
                 }

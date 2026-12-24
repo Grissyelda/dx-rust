@@ -24,7 +24,7 @@ pub fn carcass_swap_system(
     for (mut npc, _tf, mut vis) in &mut q {
         if npc.carried {
             if let Some(e) = npc.float_body.take() {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
         }
         // DeusExCarcass in a water zone: Mesh3, the floating body, at the surface; still searchable.

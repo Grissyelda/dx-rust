@@ -134,7 +134,7 @@ pub fn view_blood_system(
     // A different thing in hand (or none, or the blood setting off): clean.
     if class != st.on || !crate::gore::enabled() {
         for s in st.spots.drain(..) {
-            commands.entity(s.e).despawn();
+            commands.entity(s.e).try_despawn();
         }
         st.on = class;
     }
@@ -323,7 +323,7 @@ pub fn view_blood_system(
         }
         while st.spots.len() > CAP {
             let s = st.spots.remove(0);
-            commands.entity(s.e).despawn();
+            commands.entity(s.e).try_despawn();
         }
     }
     // Follow the posed model; dry off.
@@ -359,6 +359,6 @@ pub fn view_blood_system(
     }
     for i in gone.into_iter().rev() {
         let s = st.spots.remove(i);
-        commands.entity(s.e).despawn();
+        commands.entity(s.e).try_despawn();
     }
 }

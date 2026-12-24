@@ -323,7 +323,10 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         rough += max(c.z - dot(c.xy, c.xy), 0.0) * amp.z * amp.z;
     }
     let near = 1.0 / (1.0 + dist * dist * 0.004);
-    g += ring_slope(p, t) * near + rain_rings(p, t, water.ssr.w * open) * near;
+    g += ring_slope(p, t) * near;
+    if (dist < 48.0) {
+        g += rain_rings(p, t, water.ssr.w * open) * near * (1.0 - smoothstep(30.0, 48.0, dist));
+    }
     let up = select(-1.0, 1.0, above);
     let n = normalize(vec3<f32>(-g.x, 1.0, -g.y)) * up;
 
@@ -441,7 +444,14 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         crest = clamp((in.world_position.y - base) / (0.16 * max(water.ocean.y, 0.5)), -1.0, 1.5);
     }
     let lean = dot(g, v.xz);
-    body *= clamp(1.0 + crest * 0.7 + lean * 7.0, 0.2, 5.0);
+    // Seen from straight above there is no lean to shade the waves: there the moonlit side of each one is lighter.
+    let toward = -dot(g, l.xz) * (0.6 + 4.4 * v.y * v.y);
+    body *= clamp(1.0 + crest * 0.7 + lean * 7.0 + toward, 0.2, 5.0);
+    if (!indoor) {
+        // Silt hangs in slow clouds: greener and lighter where it's thick.
+        let silt = vnoise(p * 0.045 + vec2<f32>(t * 0.006, 0.0)) * 0.65 + vnoise(turn(p) * 0.13 - WIND * t * 0.012) * 0.35;
+        body *= mix(vec3<f32>(0.80, 0.78, 0.86), vec3<f32>(1.30, 1.26, 1.10), smoothstep(0.2, 0.8, silt));
+    }
     body += water.tint.rgb * vec3<f32>(0.6, 1.3, 1.1) * pow(max(crest, 0.0), 2.0) * (1.0 - v.y) * 2.0;
     // Shallower water along walls and shores scatters more of the light off its bed.
     body *= 1.0 + 0.6 * exp(-shore * 0.5);
@@ -516,9 +526,13 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         let before = push(p, t - 1.1).y;
         let thick = smoothstep(limit, limit + 0.08, now);
         let line = smoothstep(1.0 - thick, 1.3 - thick * 0.75, speck) * (0.3 + 0.7 * froth) * smoothstep(0.0, 0.15, thick);
-        let trail = smoothstep(limit - 0.02, limit + 0.06, before) * smoothstep(0.42, 0.8, long) * (0.4 + 0.6 * froth) * 0.5;
-        // And in the thick of it, faint streaks everywhere along the wind.
-        let streaks = smoothstep(0.62, 0.9, long) * smoothstep(0.55, 1.0, storm) * 0.07;
+        let trail = smoothstep(limit - 0.02, limit + 0.06, before) * smoothstep(0.42, 0.9, long) * smoothstep(0.2, 0.8, speck) * 0.5;
+        // And in the thick of it, windrows: threads of old foam strung out along the wind, wandering, broken up, thick
+        // here and gone there.
+        let stray = w + vec2<f32>(0.0, (vnoise(w * vec2<f32>(0.10, 0.22)) - 0.5) * 3.0);
+        let thread = textureSampleGrad(foam_tex, ocean_sampler, stray * vec2<f32>(0.045, 0.75), wx * vec2<f32>(0.045, 0.75), wy * vec2<f32>(0.045, 0.75)).r;
+        let there = smoothstep(0.5, 0.85, vnoise(w * vec2<f32>(0.035, 0.16) - vec2<f32>(t * 0.05, 0.0)));
+        let streaks = smoothstep(0.55, 1.0, thread) * there * smoothstep(0.15, 0.75, speck) * smoothstep(0.5, 1.0, storm) * 0.14;
         let caps = max(max(line, trail), streaks) * open * (1.0 - smoothstep(200.0, 300.0, dist));
         let white = water.tint.rgb * vec3<f32>(170.0, 46.0, 30.0) + light * 0.05;
         col = mix(col, white, min(caps, 0.9));

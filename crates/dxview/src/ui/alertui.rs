@@ -262,7 +262,7 @@ pub fn alert_ui_system(
     let gone: Vec<Entity> = st.marks.keys().filter(|e| !alive.contains(e)).copied().collect();
     for e in gone {
         if let Some((m, _)) = st.marks.remove(&e) {
-            commands.entity(m).despawn();
+            commands.entity(m).try_despawn();
         }
         st.los.remove(&e);
         st.fill.remove(&e);

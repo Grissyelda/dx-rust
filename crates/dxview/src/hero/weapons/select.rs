@@ -59,7 +59,7 @@ pub fn select_system(
     if let Some(body) = weapons.want_corpse.take() {
         if let Ok(ch) = children.get(*root) {
             for c in ch.iter() {
-                commands.entity(c).despawn();
+                commands.entity(c).try_despawn();
             }
         }
         weapons.held = None;
@@ -91,10 +91,10 @@ pub fn select_system(
         if crate::carry::take_discard_body() {
             if let Ok(ch) = children.get(*root) {
                 for c in ch.iter() {
-                    commands.entity(c).despawn();
+                    commands.entity(c).try_despawn();
                 }
             }
-            commands.entity(body).despawn();
+            commands.entity(body).try_despawn();
             weapons.corpse = None;
             weapons.held = None;
             crate::carry::set_carried_bind("");
@@ -203,7 +203,7 @@ pub fn select_system(
     if weapons.held.is_none() && weapons.pending.is_none() && weapons.pending_class.is_none() {
         if let Ok(ch) = children.get(*root) {
             for c in ch.iter() {
-                commands.entity(c).despawn();
+                commands.entity(c).try_despawn();
             }
         }
     }
@@ -282,7 +282,7 @@ pub fn select_system(
                 }
                 if let Ok(ch) = children.get(*root) {
                     for c in ch.iter() {
-                        commands.entity(c).despawn();
+                        commands.entity(c).try_despawn();
                     }
                 }
                 let mut a = assets;

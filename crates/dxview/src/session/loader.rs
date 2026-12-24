@@ -40,7 +40,7 @@ pub enum Goal {
 struct Job {
     map: String,
     goal: Goal,
-    rx: std::sync::mpsc::Receiver<Result<(dx_level::Level, (imsim_core::movement::MoveParams, f64, f64)), String>>,
+    rx: std::sync::mpsc::Receiver<Result<Loaded, String>>,
     started: std::time::Instant,
 }
 
@@ -97,17 +97,26 @@ fn start_prefetch(root: std::path::PathBuf, map: &str) {
     *p = Some(Prefetch { map: m, failed: false, rx: Some(rx), ready: None });
 }
 
-/// A prefetched copy of `map`, if it's ready (or nearly: waits for a load already under way).
-fn take_prefetched(map: &str) -> Option<Loaded> {
+/// What the read-ahead has of the map being travelled to.
+enum ReadAhead {
+    Ready(Box<Loaded>),
+    /// Still being read: it goes on behind the loading screen.
+    Reading(std::sync::mpsc::Receiver<Result<Loaded, String>>),
+}
+
+fn take_prefetched(map: &str) -> Option<ReadAhead> {
     let m = norm(map);
-    let mut g = PREFETCH.lock().ok()?;
-    let p = g.as_mut().filter(|p| p.map == m && !p.failed)?;
-    if p.ready.is_none() {
-        dx_level::background::hurry();
-        let r = p.rx.take()?.recv().ok()?.ok()?;
-        p.ready = Some(r);
+    let mut g = PREFETCH.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref().filter(|p| p.map == m && !p.failed)?;
+    let p = g.take()?;
+    match (p.ready, p.rx) {
+        (Some(l), _) => Some(ReadAhead::Ready(Box::new(l))),
+        (None, Some(rx)) => {
+            dx_level::background::hurry();
+            Some(ReadAhead::Reading(rx))
+        }
+        _ => None,
     }
-    g.take().and_then(|p| p.ready)
 }
 
 /// Each frame: keep the map behind the nearest exit within reach read ahead.
@@ -265,6 +274,12 @@ pub fn first_level_setup(world: &mut World) {
     world.run_schedule(LevelSetup);
 }
 
+/// The loading screen goes up, and the game stands still (like the original) until `rx` has the map.
+fn start_job(world: &mut World, map: String, goal: Goal, rx: std::sync::mpsc::Receiver<Result<Loaded, String>>) {
+    *JOB.lock().unwrap_or_else(|e| e.into_inner()) = Some(Job { map, goal, rx, started: std::time::Instant::now() });
+    world.resource_mut::<Time<Virtual>>().pause();
+}
+
 /// First schedule (before the save restore): start a requested load, and swap the map in once it's read.
 pub fn loader_system(world: &mut World) {
     let _prof = crate::prof::scope("loader::loader_system");
@@ -334,10 +349,19 @@ pub fn loader_system(world: &mut World) {
         crate::visattach::apply();
         crate::augmentique::build_layer();
         if matches!(goal, Goal::Travel(_)) {
-            if let Some((level, params)) = take_prefetched(&map) {
-                println!("loader: {map} was read ahead");
-                swap(world, map, goal, level, params);
-                return;
+            match take_prefetched(&map) {
+                Some(ReadAhead::Ready(l)) => {
+                    println!("loader: {map} was read ahead");
+                    let (level, params) = *l;
+                    swap(world, map, goal, level, params);
+                    return;
+                }
+                Some(ReadAhead::Reading(rx)) => {
+                    println!("loader: {map} is still being read ahead");
+                    start_job(world, map, goal, rx);
+                    return;
+                }
+                None => {}
             }
         }
         if let Ok(mut p) = PREFETCH.lock() {
@@ -358,11 +382,7 @@ pub fn loader_system(world: &mut World) {
             }
             let _ = tx.send(r);
         });
-        if let Ok(mut j) = JOB.lock() {
-            *j = Some(Job { map, goal, rx, started: std::time::Instant::now() });
-        }
-        // Frozen while it loads, like the original.
-        world.resource_mut::<Time<Virtual>>().pause();
+        start_job(world, map, goal, rx);
         return;
     }
     let done = {
@@ -636,7 +656,7 @@ pub fn loading_screen_system(
     }
     *shown = want;
     for e in &q {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     if want == 0 {
         return;

@@ -15,6 +15,9 @@
 - **Storms, built in**: *Enhancements > Weather* no longer needs a mod. *Dynamic* weather gathers, breaks and passes:
   wind first, then rain, then the thick of it, with the sea rising and falling behind them. Rain, wind and surf have
   sounds of their own.
+- **A storm's own sea** (Modern Water): the tallest crests spill over in ragged whitecaps, what they spill trails behind
+  them, and in the thick of it threads of old foam are strung out along the wind. Seen from above, waves show their
+  moonlit side and silt hangs in slow clouds.
 - **Lightning that lands**: forked bolts come down on roofs, high places and open water, light everything round them,
   mirror in the waves, throw sparks or a column of water, leave a scorch, and thunder arrives when it should. They
   don't hurt anyone.
@@ -29,6 +32,16 @@
   overlay or notification was enough); only after five seconds in the background without input. And guards' guns are
   lit one a frame, not all at once twice a second. Reading ahead the map behind a nearby exit no longer takes every
   processor core (a 0.1 second hitch the first time a map was seen); it keeps to a few low-priority threads.
+- **No more freeze at a map exit**: walking through an exit while the map behind it was still being read ahead stopped the
+  whole game until it was done (up to 19 seconds in a test on a slow processor, the first time a map was seen). The
+  loading screen comes up instead.
+- **Harder to knock over**: a bad number in a list to be sorted, or one part of the game failing, no longer takes the rest
+  down with it. If the game stops drawing for ten seconds it writes `hang.log`, saying what it was doing; please attach
+  it to a bug report. Every map of the campaign was loaded one after another in a single run, without a crash.
+- **Less work in Modern**: models and surfaces that change are written over in place on the graphics card instead of
+  being replaced, and the original's water picture is no longer worked out where Modern Water covers it.
+- **Tidier code**: the largest source files are split into focused ones and sorted into folders;
+  [docs/code-map.md](docs/code-map.md) says where things are.
 - **FPS readouts agree**: the FPS Counter and the Debug Mode readout show the same half-second average, plus *low*: the
   rate of the longest frame in it.
 - **Lighter on the graphics card**: Real-Time Shadows and Light Shafts no longer look up lamps' shadows for every pixel

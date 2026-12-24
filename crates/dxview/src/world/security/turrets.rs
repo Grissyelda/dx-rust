@@ -348,13 +348,13 @@ pub(super) fn remove_turret(t: &mut Turret, commands: &mut Commands, blockers: &
             c.height = 0.0;
         }
         if let Some(e) = blockers.deco.remove(&b) {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
     if let Some(e) = t.base_entity.take() {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
-    commands.entity(t.gun_entity).despawn();
+    commands.entity(t.gun_entity).try_despawn();
 }
 
 /// AutoTurret.Fire: one trace from the gun along where it points, spread by gunAccuracy.
@@ -594,7 +594,7 @@ pub(super) fn spawn_gun(
     let Some((lm, parts, handles)) =
         spawn_mesh_parts(&mesh_path, scale, &props, assets, images, meshes, materials, commands, root, &map, None)
     else {
-        commands.entity(root).despawn();
+        commands.entity(root).try_despawn();
         return None;
     };
     let ai = lvl.actors.len();

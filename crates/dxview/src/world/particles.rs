@@ -602,7 +602,7 @@ pub fn particle_system(
         let gone = g.lifespan.is_some_and(|t| t <= 0.0) && g.parts.is_empty();
         if gone {
             if let Some((e, _)) = &g.batch {
-                commands.entity(*e).despawn();
+                commands.entity(*e).try_despawn();
             }
         }
         !gone

@@ -1091,7 +1091,7 @@ pub fn item_sync_system(mut commands: Commands, time: Res<Time>, items: Query<(E
                 if log {
                     println!("NETITEM gone {}", ni.0);
                 }
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
         }
     }
@@ -1106,7 +1106,7 @@ pub fn item_sync_system(mut commands: Commands, time: Res<Time>, items: Query<(E
                     commands.entity(e).remove::<crate::pickups::PickupItem>().insert((NetItemAsked, Visibility::Hidden));
                 } else {
                     item_taken(ni.0);
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
             }
         }
@@ -1115,7 +1115,7 @@ pub fn item_sync_system(mut commands: Commands, time: Res<Time>, items: Query<(E
         for (peer, id) in take_item_requests() {
             if grant_item(peer, id) {
                 if let Some((e, _)) = items.iter().find(|(_, ni)| ni.0 == id) {
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
             }
         }

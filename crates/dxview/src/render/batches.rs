@@ -225,7 +225,7 @@ pub fn batch_system(
                         ec.remove::<(Batched, RenderLayers)>();
                     }
                 }
-                commands.entity(b).despawn();
+                commands.entity(b).try_despawn();
             }
             let map_gen = st.map_gen;
             *st = BatchState { map_gen, ..default() };
@@ -342,7 +342,7 @@ pub fn batch_system(
                 if let Some(k) = st.key_of.remove(&b) {
                     st.by_key.remove(&k);
                 }
-                commands.entity(b).despawn();
+                commands.entity(b).try_despawn();
             }
         }
     }

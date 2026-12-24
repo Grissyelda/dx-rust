@@ -157,7 +157,7 @@ pub fn shadow_system(
                 Err(_) => match birds.iter().find(|b| b.0 == pe) {
                     Some(&(_, c, r, h)) => (c, r, h, 0.5),
                     None => {
-                        commands.entity(se).despawn();
+                        commands.entity(se).try_despawn();
                         continue;
                     }
                 },

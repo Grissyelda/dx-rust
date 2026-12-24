@@ -558,7 +558,7 @@ pub fn bleed_system(
     let ue = |p: Vec3| DVec3::from_array(dx_level::bevy_to_ue(p.to_array()).map(|v| v as f64));
     for (ent, mut b, g) in &mut bleeders {
         if b.left <= 0.0 {
-            commands.entity(ent).despawn();
+            commands.entity(ent).try_despawn();
             continue;
         }
         let dead = npcs.get(b.owner).is_ok_and(|n| n.state == crate::ai::NpcState::Dead);
@@ -580,7 +580,7 @@ pub fn bleed_system(
     }
     for (ent, mut sp, g) in &mut spurters {
         if sp.left <= 0.0 || npcs.get(sp.owner).is_err() {
-            commands.entity(ent).despawn();
+            commands.entity(ent).try_despawn();
             continue;
         }
         sp.left -= dt;

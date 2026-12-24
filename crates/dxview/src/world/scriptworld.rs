@@ -221,7 +221,7 @@ pub fn scriptworld_system(
                     crate::sound::own_ambient(ai);
                     // Kept gone in the level's save (a hidden actor is drawn and touched as absent).
                     mark_hidden(ai, true);
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                     println!("SCRIPT destroy {} {}", a.name, tag);
                 }
                 ActorReq::Yaw(_, yaw) => {

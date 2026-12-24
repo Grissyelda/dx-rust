@@ -119,7 +119,7 @@ fn spawn_mesh_fx_ex(
         .id();
     // Shared, full-bright meshes (an effect is spawned by every shot, splash and wading step).
     if crate::weapons::spawn_mesh_parts_shared(&mesh, 1.0, &d, assets, images, meshes, materials, commands, root).is_none() {
-        commands.entity(root).despawn();
+        commands.entity(root).try_despawn();
         return None;
     }
     let tex = find(&d, "Skin").and_then(|v| {
@@ -178,7 +178,7 @@ pub fn mesh_fx_system(
         fx.t += dt;
         let k = (fx.t / fx.life).min(1.0);
         if fx.t >= fx.life {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         let glow = match fx.grow {
@@ -567,7 +567,7 @@ pub fn explosion_system(
         blasts.0.push((b.pos, radius, b.damage_type));
         if amount <= 0.0 {
             // Effects only (a door bursting): nothing to hurt.
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         crate::movers::blast_ring(b.pos, radius, amount, b.damage_type, if b.rings { b.damage } else { 0.0 });
@@ -658,7 +658,7 @@ pub fn explosion_system(
             ph.damage(dmg, b.damage_type, crate::ai::player_offset(pc, yaw, at));
         }
         if !b.rings || x.ring >= 5 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
 }
@@ -683,7 +683,7 @@ pub fn fireball_system(
         f.t += dt;
         let i = (f.t / f.speed.max(0.01)) as usize;
         if i >= f.frames.len() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         if let Ok((mut st, mut m)) = sprites.get_mut(f.sprite) {

@@ -1005,7 +1005,7 @@ pub fn draw_system(
     if ds.imgs.len() != buttons.len() || ds.imgs.iter().any(|i| !btn_nodes.contains(i.2)) {
         for (_, _, e) in ds.imgs.drain(..) {
             if btn_nodes.contains(e) {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
             }
         }
         for _ in 0..buttons.len() {

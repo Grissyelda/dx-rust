@@ -444,7 +444,7 @@ pub fn grenade_system(
             let (_, take) = frob_grenade(g);
             if take {
                 crate::netplay::grenade_gone(g.net, false);
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 continue;
             }
         }
@@ -689,7 +689,7 @@ pub fn grenade_system(
                 g.class, g.pos.x, g.pos.y, g.pos.z
             );
             crate::netplay::grenade_gone(g.net, true);
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
     // Host: the grenades' states for the joiners (ten times a second, what changed).
@@ -794,7 +794,7 @@ fn net_apply(
                     crate::projectiles::harmless_clouds(tear_gas_clouds(g.pos, g.blast));
                 }
             }
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
     }
 }

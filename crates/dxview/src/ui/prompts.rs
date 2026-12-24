@@ -82,7 +82,7 @@ pub(crate) fn present<T: Component + Default, F: bevy::ecs::query::QueryFilter>(
     ));
     *img = Some(im.clone());
     for (e, ..) in node.iter() {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     let mut nd = Node { position_type: PositionType::Absolute, ..default() };
     place(&mut nd);

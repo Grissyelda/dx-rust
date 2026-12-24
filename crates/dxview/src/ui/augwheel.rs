@@ -290,7 +290,7 @@ pub fn augwheel_system(
     *img = Some(im.clone());
     // A new size (the UI scale changed): replace the node.
     for (e, ..) in &node {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     commands.spawn((
         WheelNode,

@@ -158,7 +158,7 @@ pub fn corona_system(
     if *built != Some(modern()) {
         *built = Some(modern());
         for (e, ..) in &q {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         spawn_coronas(&mut commands, &level.0, &mut assets, &mut images);
         return;

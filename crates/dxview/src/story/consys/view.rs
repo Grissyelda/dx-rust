@@ -78,7 +78,7 @@ pub fn con_view_system(
     };
     let Some((shot, me)) = shot else {
         if let Some(p) = st.puppet.take() {
-            commands.entity(p.root).despawn();
+            commands.entity(p.root).try_despawn();
         }
         if st.was_third {
             st.was_third = false;
@@ -98,7 +98,7 @@ pub fn con_view_system(
     // shows it), so the face in a conversation is the same as in play.
     if jc_skel {
         if let Some(p) = st.puppet.take() {
-            commands.entity(p.root).despawn();
+            commands.entity(p.root).try_despawn();
         }
     }
     let rot = [0, norm_yaw(me.yaw / UU), 0];
@@ -182,7 +182,7 @@ pub fn con_view_system(
                 lit_t: 0.0,
             });
         } else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
         }
     }
     if let Some(p) = st.puppet.as_mut() {

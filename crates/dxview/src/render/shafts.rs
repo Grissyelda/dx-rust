@@ -300,7 +300,7 @@ pub fn shafts_system(
         st.built = want;
         st.roll_all = true;
         for e in &parts {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         st.spots.clear();
         let any = want.0 || want.1;

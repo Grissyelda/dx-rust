@@ -456,7 +456,7 @@ pub fn pieces_system(
     for (e, mut p, mut t) in &mut pieces {
         p.life += dt;
         if !keep && p.life > 90.0 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         if p.resting {

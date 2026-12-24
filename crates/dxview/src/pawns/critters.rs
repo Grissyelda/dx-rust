@@ -306,7 +306,7 @@ pub fn critter_system(
             continue;
         }
         let (pos, class) = (b.pos, b.class);
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
         let d = assets.classes.defaults(class);
         if let Some(snd) = crate::sound::prop(&d, "Die") {
             crate::sound::play(&snd, pos, 1.0, 1024.0, 1.0);
@@ -729,7 +729,7 @@ fn generate(
                 match birds.get(e) {
                     Ok((_, b, _)) => {
                         if b.pos.distance(me) >= area && !player_sees(lvl, eye, fwd, b.pos) {
-                            commands.entity(e).despawn();
+                            commands.entity(e).try_despawn();
                             st.gens[gi].pool += 1;
                         } else {
                             keep.push(e);
@@ -812,7 +812,7 @@ fn hatch(
             &map,
             None,
         ) else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             continue;
         };
         let am = Arc::new(anim_mesh(&m));

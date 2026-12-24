@@ -340,7 +340,7 @@ fn upload(
         }
     }
     if let Some((e, _)) = slot.take() {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     let im = images.add(Image::new(
         bevy::render::render_resource::Extent3d { width: pw, height: ph, depth_or_array_layers: 1 },
@@ -363,13 +363,13 @@ fn upload(
 
 fn close(ui: &mut Console, commands: &mut Commands, cursor: &mut CursorOptions) {
     for (e, _) in ui.layers.iter_mut().filter_map(|l| l.take()) {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     for (c, _) in ui.feeds.iter_mut().filter_map(|f| f.take()) {
-        commands.entity(c).despawn();
+        commands.entity(c).try_despawn();
     }
     for e in ui.feed_nodes.iter_mut().filter_map(|f| f.take()) {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     if ui.seat.take().is_some() {
         cursor.grab_mode = if ui.grabbed_before { bevy::window::CursorGrabMode::Locked } else { bevy::window::CursorGrabMode::None };
@@ -810,10 +810,10 @@ pub fn overwatch_system(
             }
             None => {
                 if let Some((c, _)) = ui.feeds[j].take() {
-                    commands.entity(c).despawn();
+                    commands.entity(c).try_despawn();
                 }
                 if let Some(e) = ui.feed_nodes[j].take() {
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
             }
         }

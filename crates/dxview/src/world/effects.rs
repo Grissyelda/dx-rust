@@ -153,7 +153,7 @@ pub fn blood_system(
                     scale,
                 });
             }
-            None => commands.entity(root).despawn(),
+            None => commands.entity(root).try_despawn(),
         }
         // BloodDrop x1 (x2 half the time): thrown at VRand * 100, DrawScale 1..2.
         let drops = if rnd() < 0.5 { 2 } else { 1 };
@@ -235,7 +235,7 @@ pub fn blood_system(
         if !l.resting {
             continue;
         }
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
         let lvl = &level.0;
         let mut best: Option<(f64, DVec3)> = None;
         for d in [
@@ -287,7 +287,7 @@ pub fn blood_system(
         let cap = if setting!("PersistentDebris") > 0.5 { 3000 } else { 300 };
         while splats.0.len() > cap {
             if let Some(old) = splats.0.pop_front() {
-                commands.entity(old).despawn();
+                commands.entity(old).try_despawn();
             }
         }
     }
@@ -296,7 +296,7 @@ pub fn blood_system(
         s.t += dt;
         let f = s.t * s.rate;
         if f >= s.frames as f32 - 1.0 || s.t > 0.5 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         let s = &*s;
@@ -543,7 +543,7 @@ pub fn burn_fx_system(
     for k in keys {
         if !burning.iter().any(|b| b.0 == k) {
             for f in fx.0.remove(&k).unwrap_or_default() {
-                commands.entity(f.entity).despawn();
+                commands.entity(f.entity).try_despawn();
             }
         }
     }
@@ -693,7 +693,7 @@ pub fn burn_fx_system(
     for (e, mut q, mut t, mut slot) in &mut parts {
         q.age += dt;
         if q.age >= q.life {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         let k = q.age / q.life;
@@ -734,7 +734,7 @@ pub fn cleaner_system(
             (at - c).truncate().length() <= r * 1.2 && dz < 0.0 && dz > -(h + 10.0)
         });
         if gone {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         !gone
     });

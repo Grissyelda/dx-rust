@@ -261,7 +261,7 @@ pub fn grass_system(
             if let Some((es, ..)) = l.drawn.take() {
                 for e in es {
                     if let Ok(mut ec) = commands.get_entity(e) {
-                        ec.despawn();
+                        ec.try_despawn();
                     }
                 }
             }

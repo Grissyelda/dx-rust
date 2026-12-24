@@ -155,7 +155,7 @@ pub fn fp_body_system(
     // A rebuilt mirror body (new outfit, new map) means a new first-person one too.
     if st.root.is_some() && st.gen != crate::augmentique::generation() {
         if let Some(r) = st.root.take() {
-            commands.entity(r).despawn();
+            commands.entity(r).try_despawn();
         }
     }
     if st.root.is_some_and(|r| fp.get(r).is_err()) && st.root.is_some_and(|r| commands.get_entity(r).is_err()) {
@@ -188,7 +188,7 @@ pub fn fp_body_system(
             st.root = Some(r);
             st.gen = crate::augmentique::generation();
         } else {
-            commands.entity(r).despawn();
+            commands.entity(r).try_despawn();
         }
         return;
     };
@@ -573,7 +573,7 @@ pub fn glow_system(
     active.retain(|k, e| {
         let keep = keys.contains(k);
         if !keep {
-            commands.entity(*e).despawn();
+            commands.entity(*e).try_despawn();
         }
         keep
     });
@@ -639,7 +639,7 @@ pub fn glow_system(
         }
         let k = l.t / l.life;
         if k >= 1.0 {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             continue;
         }
         l.vel *= 1.0 - 0.6 * dt;

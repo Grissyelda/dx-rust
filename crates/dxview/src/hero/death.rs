@@ -60,7 +60,7 @@ pub fn death_system(
     let _prof = crate::prof::scope("death::death_system");
     if !ph.dead {
         if let Some(b) = st.body.take() {
-            commands.entity(b.root).despawn();
+            commands.entity(b.root).try_despawn();
         }
         st.t = 0.0;
         vm.set_if_neq(Visibility::Inherited);
@@ -142,7 +142,7 @@ pub fn death_system(
                 yaw,
             });
         } else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
         }
     }
     let t = st.t;

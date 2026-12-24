@@ -3,7 +3,7 @@
 //! mask's edge (`set_edges`, water::build_mask); each near one watches the sea it stands in (water::sea_height, the
 //! same waves the surface shows) and throws when a crest there tops out.
 
-use crate::{FlyCam, LevelRes, SkyCam};
+use crate::{FlyCam, SkyCam};
 use bevy::prelude::*;
 use glam::DVec3;
 use std::collections::HashMap;
@@ -46,7 +46,6 @@ fn unit(s: &mut u64) -> f32 {
 
 pub fn surf_system(
     time: Res<Time>,
-    _level: Res<LevelRes>,
     cam: Single<&Transform, (With<FlyCam>, Without<SkyCam>)>,
     mut st: Local<State>,
     mut map_gen: Local<u64>,

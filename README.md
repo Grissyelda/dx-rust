@@ -229,6 +229,7 @@ Then:
 | `dx-level` | Builds a map: BSP geometry, lightmaps, collision, actors, navigation, conversations |
 | `imsim-core` | Engine-neutral rules: movement physics, flags, inventory, skills |
 | `imsim-audio` | A software mixer: positional sounds and tracker music with section jumps |
+| `imsim-water` | The wind sea behind Modern Water: looping wave maps from a measured spectrum |
 | `imsim-net` | Multiplayer: the lobby server, encrypted game links, NAT punching and UPnP |
 | `dxview` | The game itself, on Bevy |
 | `dxlauncher` | The launcher (egui) |
@@ -236,6 +237,9 @@ Then:
 | `dxbuilder` | The Release Builder (egui) |
 | `dxandroid` | The Android app around `dxview`; `vendor/winit` is winit with an Android controller hook |
 | `dxtool` | Command-line package inspector |
+
+[docs/code-map.md](docs/code-map.md) says what is in each folder of the game, and which log to look in when something
+goes wrong.
 
 ### Checking the AI against the original
 The original game's packages carry their UnrealScript source, so nothing needs decompiling: `dxtool extract-src`
@@ -249,15 +253,13 @@ class and state, what is ported, what isn't, and numbers in the original that th
 
 The extracted source and the reports stay on your machine (they are the game's own files).
 
-## Status
-The whole game is implemented. Before 1.0: a full playthrough with fixes, tuning by eye, more render-thread
-performance work (Modern with every mod runs about 70 fps on a Ryzen 5 3600 and RTX 3050), Steam Deck tuning, and
-save round-trip tests on every map. The full list is in [ROADMAP.md](ROADMAP.md); multiplayer has its own,
-[MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
-
+## Reporting a problem
 If your frame rate sits at exactly 30, turn off *Vertical Sync* (Settings > Display). On a CPU with many cores, also
-try *Settings > Enhancements > Display: CPU Worker Threads*. Bug reports are very welcome: say which map you were on
-and what you did.
+try *Settings > Enhancements > Display: CPU Worker Threads*.
+
+Bug reports are very welcome: say which map you were on and what you did. If the game crashed or froze, attach
+`crash.log` or `hang.log` (beside the game, or in its data folder). What's planned is in [ROADMAP.md](ROADMAP.md);
+multiplayer has its own, [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
 
 ## Legal
 - DX RUST is an unofficial fan project, not affiliated with or endorsed by Eidos, Square Enix, Embracer or Ion Storm.

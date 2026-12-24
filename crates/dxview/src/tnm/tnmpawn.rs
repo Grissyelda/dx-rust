@@ -565,7 +565,7 @@ pub fn respawn_system(
                     c.radius = 0.0;
                     c.height = 0.0;
                 }
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 println!("NIGHTMARE {} is back", a.name);
             }
             _ => {}

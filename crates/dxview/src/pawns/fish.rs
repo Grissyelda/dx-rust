@@ -206,7 +206,7 @@ pub fn fish_system(
         if let Ok((_, mut f, _)) = fishes.get_mut(e) {
             f.health -= dmg;
             if f.health <= 0.0 {
-                commands.entity(e).despawn();
+                commands.entity(e).try_despawn();
                 let gi = f.gen;
                 if let Some(g) = st.gens.get_mut(gi) {
                     g.fish.retain(|x| *x != e);
@@ -491,7 +491,7 @@ fn generate(
             for e in list {
                 if let Ok((_, f, _)) = fishes.get(e) {
                     if f.pos.distance(me) >= area && f.unseen > 5.0 {
-                        commands.entity(e).despawn();
+                        commands.entity(e).try_despawn();
                         st.gens[gi].pool += 1;
                     } else {
                         keep.push(e);
@@ -612,7 +612,7 @@ fn hatch(
             &map,
             None,
         ) else {
-            commands.entity(root).despawn();
+            commands.entity(root).try_despawn();
             continue;
         };
         let am = Arc::new(anim_mesh(&m));

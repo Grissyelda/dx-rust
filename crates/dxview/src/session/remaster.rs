@@ -574,7 +574,7 @@ pub fn wipe_system(
             }
         }
     } else if let Some(e) = words.take() {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     if warm.is_empty() {
         let img = images.add(Image::new(
@@ -767,7 +767,7 @@ pub fn wipe_system(
                         images.remove(&tex);
                     }
                     mats.remove(&m.0);
-                    commands.entity(e).despawn();
+                    commands.entity(e).try_despawn();
                 }
                 *phase = Phase::Idle;
             }

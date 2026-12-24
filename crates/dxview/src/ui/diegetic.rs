@@ -351,7 +351,7 @@ pub fn diegetic_system(
             *v = None;
         }
         for e in [res.screen.take().map(|s| s.0), res.cam.take().map(|c| c.0), res.lcd.take().map(|l| l.0), res.hover.take()].into_iter().flatten() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         res.terminals.clear();
         res.rects.clear();
@@ -677,7 +677,7 @@ pub fn diegetic_system(
     let want_cam = view.map(|v| (v.0, v.1, v.2));
     if res.cam.as_ref().map(|c| c.2) != want_cam {
         if let Some((e, img, _)) = res.cam.take() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
             images.remove(&img);
         }
         if let Some((sw, sh, sc)) = want_cam {
@@ -979,7 +979,7 @@ pub fn standby_system(
     }
     if new_map || !enabled() {
         for (_, sc) in res.shown.drain() {
-            commands.entity(sc.e).despawn();
+            commands.entity(sc.e).try_despawn();
             images.remove(&sc.img);
         }
         if new_map {
@@ -1025,7 +1025,7 @@ pub fn standby_system(
     let gone: Vec<usize> = res.shown.keys().copied().filter(|a| !keep.contains(a)).collect();
     for a in gone {
         if let Some(sc) = res.shown.remove(&a) {
-            commands.entity(sc.e).despawn();
+            commands.entity(sc.e).try_despawn();
             images.remove(&sc.img);
         }
     }

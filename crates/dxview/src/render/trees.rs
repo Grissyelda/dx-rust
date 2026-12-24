@@ -305,7 +305,7 @@ pub fn trees_system(
     st.gen = gen;
     st.on = want;
     for e in &ours {
-        commands.entity(e).despawn();
+        commands.entity(e).try_despawn();
     }
     if first_on_map {
         st.grown.clear();

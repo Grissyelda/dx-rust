@@ -586,7 +586,7 @@ fn step(
 
 fn next_stage(commands: &mut Commands, test: &mut Test) {
     if let Some(c) = test.camera.take() {
-        commands.entity(c).despawn();
+        commands.entity(c).try_despawn();
     }
     test.stage += 1;
 }

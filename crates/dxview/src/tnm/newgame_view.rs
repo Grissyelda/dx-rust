@@ -117,7 +117,7 @@ pub fn newgame_view_system(
     let dressed = crate::tnmlook::dress_look(&mut assets.classes, look);
     if dressed.is_some() && dressed != st.built {
         if let Some(r) = st.root.take() {
-            commands.entity(r).despawn();
+            commands.entity(r).try_despawn();
         }
         if let Some((mesh, skins)) = dressed.clone() {
             let mut d: Vec<Property> = assets.classes.defaults(crate::tnmmode::player_class()).to_vec();

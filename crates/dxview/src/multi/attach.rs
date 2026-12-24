@@ -343,7 +343,7 @@ pub fn view_attach_system(
     }
     if key != st.key {
         for e in st.parts.drain(..) {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         st.fit = None;
         st.key = key.clone();

@@ -30,10 +30,10 @@ pub(super) fn laser_tick(
         // Destroyed (blown up, or removed by the mission script).
         l.gone = true;
         for e in l.beams.drain(..).chain(l.spots.drain(..)) {
-            cx.sk.commands.entity(e).despawn();
+            cx.sk.commands.entity(e).try_despawn();
         }
         if let Some(e) = l.emitter_entity.take() {
-            cx.sk.commands.entity(e).despawn();
+            cx.sk.commands.entity(e).try_despawn();
         }
         cx.alarms.set_external(l.alarm, false, l.pos, None);
         return;

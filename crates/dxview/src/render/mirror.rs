@@ -814,7 +814,7 @@ pub fn mirror_body_system(
         && !ph.dead;
     if let Some(b) = body.0.as_ref() {
         if b.gen != crate::augmentique::generation() {
-            commands.entity(b.root).despawn();
+            commands.entity(b.root).try_despawn();
             body.0 = None;
         }
     }
@@ -871,7 +871,7 @@ pub fn mirror_body_system(
                 if env_on!("DXVIEW_BODYLOG") {
                     println!("mirror body: no mesh {}", crate::travel::jc_mesh());
                 }
-                commands.entity(root).despawn();
+                commands.entity(root).try_despawn();
                 return;
             }
         }
@@ -1111,7 +1111,7 @@ pub fn mirror_body_system(
     });
     if b.held.as_ref().map(|h| &h.0) != want_w.as_ref().map(|w| &w.0) {
         if let Some((_, e, ..)) = b.held.take() {
-            commands.entity(e).despawn();
+            commands.entity(e).try_despawn();
         }
         if let Some((key, mesh, scale, class, fitted)) = want_w {
             let mut d = assets.classes.defaults(&class).to_vec();
@@ -1130,7 +1130,7 @@ pub fn mirror_body_system(
             let map = |p: [f32; 3]| dx_level::ue_to_bevy(p);
             match crate::weapons::spawn_mesh_parts(&mesh, 1.0, &d, &mut assets, &mut images, &mut meshes, &mut materials, &mut commands, root, &map, Some(RenderLayers::layer(BODY_LAYER))) {
                 Some((_m, parts, handles)) => b.held = Some((class, root, scale, parts, handles)),
-                None => commands.entity(root).despawn(),
+                None => commands.entity(root).try_despawn(),
             }
         }
     }

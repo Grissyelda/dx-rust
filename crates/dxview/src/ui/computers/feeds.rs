@@ -82,7 +82,7 @@ pub(super) fn despawn_feeds(st: &mut Computers, commands: &mut Commands) {
     for f in st.feeds.iter_mut() {
         if let Some(f) = f.take() {
             for c in f.cams {
-                commands.entity(c).despawn();
+                commands.entity(c).try_despawn();
             }
         }
     }
@@ -133,7 +133,7 @@ pub(super) fn draw_feeds(
                         if feeds[j].as_ref().is_some_and(|f| f.scale != s) {
                             if let Some(f) = feeds[j].take() {
                                 for c in f.cams {
-                                    commands.entity(c).despawn();
+                                    commands.entity(c).try_despawn();
                                 }
                             }
                         }
@@ -160,7 +160,7 @@ pub(super) fn draw_feeds(
                         // NO SIGNAL: the slot's cameras (if any) would draw into an image nobody shows.
                         if let Some(f) = feeds[j].take() {
                             for c in f.cams {
-                                commands.entity(c).despawn();
+                                commands.entity(c).try_despawn();
                             }
                         }
                         nodes.noise.clone()
@@ -192,7 +192,7 @@ pub(super) fn draw_feeds(
                 for f in feeds.iter_mut() {
                     if let Some(f) = f.take() {
                         for c in f.cams {
-                            commands.entity(c).despawn();
+                            commands.entity(c).try_despawn();
                         }
                     }
                 }
