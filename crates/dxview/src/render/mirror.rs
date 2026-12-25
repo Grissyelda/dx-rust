@@ -118,10 +118,15 @@ pub const SLOTS: usize = 3;
 /// the wall (the outside of the level) along every floor / wall corner (#45).
 const MIRROR_CLIP_EPS: f32 = 0.0005;
 
+/// How much wider than the view water's reflection is drawn (keep in step with water.wesl's WIDER).
+const WATER_WIDER: f32 = 1.3;
+
 /// A reflection in progress: its image (the window's size) and the plane it shows.
 #[derive(Default)]
 pub struct Slot {
     pub image: Option<Handle<Image>>,
+    /// The same, filtered, for the waves to read (softmirror.rs): only while it's water's.
+    pub soft: Option<Handle<Image>>,
     pub size: UVec2,
     pub plane: Option<usize>,
 }
@@ -387,13 +392,14 @@ const SHORT_HOLD: f32 = 0.5;
 
 #[allow(clippy::type_complexity)]
 pub fn mirror_system(
+    mut commands: Commands,
     mut mirrors: ResMut<Mirrors>,
     windows: Query<&Window>,
     mut images: ResMut<Assets<Image>>,
     mut mats: ResMut<Assets<MirrorMaterial>>,
     main: Query<(&Transform, &Projection), (With<crate::FlyCam>, Without<crate::SkyCam>, Without<MirrorCam>)>,
     sky_main: Query<&Projection, (With<crate::SkyCam>, Without<MirrorCam>)>,
-    mut cams: Query<(&MirrorCam, &mut Camera, &mut Transform, &mut Projection, &mut RenderTarget, &mut RenderLayers)>,
+    mut cams: Query<(Entity, &MirrorCam, &mut Camera, &mut Transform, &mut Projection, &mut RenderTarget, &mut RenderLayers, Option<&crate::softmirror::SoftMirror>)>,
     mut water_mats: ResMut<Assets<crate::water::WaterMaterial>>,
     water_sheets: Query<&ViewVisibility, (With<MeshMaterial3d<crate::water::WaterMaterial>>, Without<crate::water::WaterGrid>, Without<crate::water::OceanRing>, Without<crate::water::WaterBacking>)>,
     time: Res<Time<Real>>,
@@ -419,7 +425,7 @@ pub fn mirror_system(
     };
     let water_wanted = mirrors.water_seen > 0.0 && now - mirrors.water_seen < hold;
     if crate::credits::open() {
-        for (_, mut cam, ..) in &mut cams {
+        for (_, _, mut cam, ..) in &mut cams {
             cam.is_active = false;
         }
         return;
@@ -479,7 +485,8 @@ pub fn mirror_system(
         .enumerate()
         .filter(|(_, p)| (!p.water || crate::water::planar()) && (p.n.dot(eye) - p.d).abs() >= 0.01 && visible(p))
         .map(|(i, p)| (i, eye.clamp(p.min, p.max).distance(eye)))
-        .filter(|(_, d)| *d <= 40.0)
+        // (Open water is seen, and mirrors the far shore, from the top of the statue: at 40 m its reflection went out.)
+        .filter(|(i, d)| *d <= if mirrors.planes[*i].water { 400.0 } else { 40.0 })
         .collect();
     // Lean Rendering: no reflection for a plane the camera can't see, from behind (Unreal draws mirrored faces from
     // the front only) or with no line of sight to any of its faces. Facing a bare wall in UNATCO HQ, the polished
@@ -581,13 +588,17 @@ pub fn mirror_system(
             // (Performance: a full-resolution second view of a busy room halved the frame rate; two thirds is
             // hard to tell apart in a mirror, the others a third.)
             let size = if water {
-                (full / 3).max(UVec2::ONE)
+                (full.as_vec2() * WATER_WIDER / 3.0).as_uvec2().max(UVec2::ONE)
             } else if mirrors.slots[k].plane.is_some() && mirrors.slots[k].plane == nearest {
                 if env_on!("DXVIEW_MIRROR_FULLRES") { full } else { (full * 2 / 3).max(UVec2::ONE) }
             } else {
                 (full / 3).max(UVec2::ONE)
             };
-            if mirrors.slots[k].plane.is_some() && mirrors.slots[k].size != size {
+            if mirrors.slots[k].plane.is_some() && (mirrors.slots[k].size != size || mirrors.slots[k].soft.is_some() != water) {
+                let soft = water.then(|| crate::softmirror::make_image(&mut images, size));
+                if let Some(old) = std::mem::replace(&mut mirrors.slots[k].soft, soft) {
+                    images.remove(old.id());
+                }
                 let img = make_image(&mut images, size);
                 if let Some(old) = mirrors.slots[k].image.replace(img) {
                     images.remove(old.id());
@@ -605,6 +616,7 @@ pub fn mirror_system(
     for pi in changed {
         let slot = mirrors.slots.iter().find(|s| s.plane == Some(pi));
         let img = slot.and_then(|s| s.image.clone());
+        let soft = slot.and_then(|s| s.soft.clone());
         for h in &mirrors.planes[pi].mats {
             if let Some(mut m) = mats.get_mut(h) {
                 match &img {
@@ -618,7 +630,7 @@ pub fn mirror_system(
         }
         for h in &mirrors.planes[pi].water_mats {
             if let Some(mut m) = water_mats.get_mut(h) {
-                match &img {
+                match &soft {
                     Some(i) => {
                         m.extension.reflection = i.clone();
                         m.extension.params.m.y = 1.0;
@@ -628,8 +640,14 @@ pub fn mirror_system(
             }
         }
     }
-    for (mc, mut cam, mut tf, mut proj, mut target, mut layers) in &mut cams {
+    for (e, mc, mut cam, mut tf, mut proj, mut target, mut layers, has_soft) in &mut cams {
         let slot = &mirrors.slots[mc.0.min(SLOTS - 1)];
+        if !mc.1 && has_soft.map(|s| &s.0) != slot.soft.as_ref() {
+            match &slot.soft {
+                Some(h) => commands.entity(e).insert(crate::softmirror::SoftMirror(h.clone())),
+                None => commands.entity(e).remove::<crate::softmirror::SoftMirror>(),
+            };
+        }
         let (Some(pi), Some(img)) = (slot.plane, slot.image.clone()) else {
             cam.is_active = false;
             continue;
@@ -673,6 +691,9 @@ pub fn mirror_system(
         // this camera's view space: (view-space n, -distance from the plane).
         let nv = (tf.rotation.inverse() * n).normalize();
         *proj = Projection::Perspective(PerspectiveProjection {
+            // Waves mirror what lies outside the view too: with no more than the view in the picture, its edge row was
+            // drawn out over the far water and changed at every turn of the head.
+            fov: if p.water { 2.0 * ((main_proj.fov * 0.5).tan() * WATER_WIDER).atan() } else { main_proj.fov },
             near_clip_plane: if env_on!("DXVIEW_MIRROR_NOCLIP") {
                 main_proj.near_clip_plane
             } else {

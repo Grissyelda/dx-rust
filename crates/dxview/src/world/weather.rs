@@ -418,6 +418,12 @@ pub fn sea() -> f32 {
     f32::from_bits(SEA.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+/// Raindrops started since the program began (the map run checks that rain which should fall does).
+pub fn drops() -> u64 {
+    DROPS.load(std::sync::atomic::Ordering::Relaxed)
+}
+static DROPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 pub fn density() -> f32 {
     DENSITY.lock().map(|d| *d).unwrap_or(0.0)
 }
@@ -595,7 +601,8 @@ pub fn weather_system(
     }
     // The streak mesh (and the splash mesh), once a map.
     if !st.spawned {
-    make_rain_meshes(&mut commands, &mut st, &mut images, &mut meshes, &mut materials);
+        make_rain_meshes(&mut commands, &mut st, &mut images, &mut meshes, &mut materials);
+    }
     for mut v in &mut vis {
         v.set_if_neq(Visibility::Visible);
     }
@@ -870,6 +877,7 @@ pub fn weather_system(
     // Only a batch frame writes the data images (a re-uploaded image is a new GPU texture, so the materials are
     // touched then to rebuild their bind groups).
     let mut touched = false;
+    DROPS.fetch_add(new_drops.len() as u64, std::sync::atomic::Ordering::Relaxed);
     if !new_drops.is_empty() {
         if let Some(mut img) = st.data.as_ref().and_then(|h| images.get_mut(h)) {
             write_slots(&mut img, &new_drops);
@@ -945,64 +953,63 @@ fn make_rain_meshes(
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<RainMaterial>,
 ) {
-        st.spawned = true;
-        // Fixed quads that never change: POSITION carries (quad, corner); the shader (shaders/rain.wesl) builds each
-        // camera-facing streak from the quad's two data texels, written each frame (a tenth of the bytes the
-        // finished quads were, and no mesh re-upload).
-        let quads = |cap: usize| {
-            let p: Vec<[f32; 3]> = (0..cap).flat_map(|q| (0..4).map(move |c| [q as f32, c as f32, 0.0])).collect();
-            let u: Vec<[f32; 2]> = (0..cap).flat_map(|_| [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]).collect();
-            let i: Vec<u32> = (0..cap as u32).flat_map(|q| {
-                let k = q * 4;
-                [k, k + 1, k + 2, k, k + 2, k + 3]
-            }).collect();
-            let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
-            m.insert_attribute(Mesh::ATTRIBUTE_POSITION, p);
-            m.insert_attribute(Mesh::ATTRIBUTE_UV_0, u);
-            m.insert_indices(Indices::U32(i));
-            m
-        };
-        let data_image = |images: &mut Assets<Image>, cap: usize| {
-            let rows = (cap * TEXELS).div_ceil(DATA_W) as u32;
-            let mut img = Image::new_fill(
-                bevy::render::render_resource::Extent3d { width: DATA_W as u32, height: rows, depth_or_array_layers: 1 },
-                bevy::render::render_resource::TextureDimension::D2,
-                &[0u8; 16],
-                bevy::render::render_resource::TextureFormat::Rgba32Float,
-                RenderAssetUsages::default(),
-            );
-            img.sampler = bevy::image::ImageSampler::nearest();
-            images.add(img)
-        };
-        let drop_tex = Some(images.add(crate::storm::streak_picture()));
-        // Splashlets: little streaks thrown up and out of the impact (the same picture, stretched along the motion).
-        let splash_tex = drop_tex.clone();
-        let m = meshes.add(quads(MAX_DROPS));
-        let sm = meshes.add(quads(MAX_SPLASHES));
-        let d = data_image(images, MAX_DROPS);
-        let sd = data_image(images, MAX_SPLASHES);
-        let mat = materials.add(RainMaterial { tex: drop_tex.unwrap_or_default(), data: d.clone(), params: Vec4::ZERO });
-        let smat = materials.add(RainMaterial { tex: splash_tex.unwrap_or_default(), data: sd.clone(), params: Vec4::new(1.0, 0.0, 0.0, 0.0) });
-        st.mats = vec![mat.clone(), smat.clone()];
-        for (mesh, mat) in [(m.clone(), mat), (sm.clone(), smat)] {
-            commands.spawn((
-                Mesh3d(mesh),
-                MeshMaterial3d(mat),
-                Transform::default(),
-                Visibility::Visible,
-                RainMesh,
-                bevy::camera::visibility::RenderLayers::layer(RAIN_LAYER),
-                bevy::camera::visibility::NoFrustumCulling,
-                bevy::light::NotShadowCaster,
-                bevy::light::NotShadowReceiver,
-            ));
-        }
-        st.mesh = Some(m);
-        st.splash_mesh = Some(sm);
-        st.data = Some(d);
-        st.splash_data = Some(sd);
-        st.height = 300.0;
+    st.spawned = true;
+    // Fixed quads that never change: POSITION carries (quad, corner); the shader (shaders/rain.wesl) builds each
+    // camera-facing streak from the quad's two data texels, written each frame (a tenth of the bytes the
+    // finished quads were, and no mesh re-upload).
+    let quads = |cap: usize| {
+        let p: Vec<[f32; 3]> = (0..cap).flat_map(|q| (0..4).map(move |c| [q as f32, c as f32, 0.0])).collect();
+        let u: Vec<[f32; 2]> = (0..cap).flat_map(|_| [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]).collect();
+        let i: Vec<u32> = (0..cap as u32).flat_map(|q| {
+            let k = q * 4;
+            [k, k + 1, k + 2, k, k + 2, k + 3]
+        }).collect();
+        let mut m = Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default());
+        m.insert_attribute(Mesh::ATTRIBUTE_POSITION, p);
+        m.insert_attribute(Mesh::ATTRIBUTE_UV_0, u);
+        m.insert_indices(Indices::U32(i));
+        m
+    };
+    let data_image = |images: &mut Assets<Image>, cap: usize| {
+        let rows = (cap * TEXELS).div_ceil(DATA_W) as u32;
+        let mut img = Image::new_fill(
+            bevy::render::render_resource::Extent3d { width: DATA_W as u32, height: rows, depth_or_array_layers: 1 },
+            bevy::render::render_resource::TextureDimension::D2,
+            &[0u8; 16],
+            bevy::render::render_resource::TextureFormat::Rgba32Float,
+            RenderAssetUsages::default(),
+        );
+        img.sampler = bevy::image::ImageSampler::nearest();
+        images.add(img)
+    };
+    let drop_tex = Some(images.add(crate::storm::streak_picture()));
+    // Splashlets: little streaks thrown up and out of the impact (the same picture, stretched along the motion).
+    let splash_tex = drop_tex.clone();
+    let m = meshes.add(quads(MAX_DROPS));
+    let sm = meshes.add(quads(MAX_SPLASHES));
+    let d = data_image(images, MAX_DROPS);
+    let sd = data_image(images, MAX_SPLASHES);
+    let mat = materials.add(RainMaterial { tex: drop_tex.unwrap_or_default(), data: d.clone(), params: Vec4::ZERO });
+    let smat = materials.add(RainMaterial { tex: splash_tex.unwrap_or_default(), data: sd.clone(), params: Vec4::new(1.0, 0.0, 0.0, 0.0) });
+    st.mats = vec![mat.clone(), smat.clone()];
+    for (mesh, mat) in [(m.clone(), mat), (sm.clone(), smat)] {
+        commands.spawn((
+            Mesh3d(mesh),
+            MeshMaterial3d(mat),
+            Transform::default(),
+            Visibility::Visible,
+            RainMesh,
+            bevy::camera::visibility::RenderLayers::layer(RAIN_LAYER),
+            bevy::camera::visibility::NoFrustumCulling,
+            bevy::light::NotShadowCaster,
+            bevy::light::NotShadowReceiver,
+        ));
     }
+    st.mesh = Some(m);
+    st.splash_mesh = Some(sm);
+    st.data = Some(d);
+    st.splash_data = Some(sd);
+    st.height = 300.0;
 }
 
 /// How open to the sky the player stands: its own spot, and points around it in sight, a few times a second.

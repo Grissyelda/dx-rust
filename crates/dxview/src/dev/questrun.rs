@@ -141,6 +141,8 @@ struct Run {
     frames: u32,
     log: String,
     last_mission: i32,
+    /// Raindrops counted when the map was asked for.
+    drops: u64,
 }
 
 static RUN: Mutex<Option<Run>> = Mutex::new(None);
@@ -247,6 +249,7 @@ pub fn quest_system(
         run.asked = Some((want.clone(), Instant::now()));
         run.settled = None;
         run.frames = 0;
+        run.drops = crate::weather::drops();
         if !here {
             crate::loader::request(&want, crate::loader::Goal::Travel(None));
         }
@@ -265,6 +268,9 @@ pub fn quest_system(
     run.frames += 1;
     if t0.elapsed().as_secs_f64() < run.secs {
         return;
+    }
+    if crate::weather::density() > 3.0 && crate::weather::exposure() > 0.6 && crate::weather::drops() == run.drops && run.frames > 20 {
+        note("IT SHOULD RAIN AND DOESN'T");
     }
     // Done here: what the map did by itself.
     let load = run.asked.as_ref().map(|a| t0.duration_since(a.1).as_secs_f64()).unwrap_or(0.0);

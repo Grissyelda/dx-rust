@@ -15,6 +15,10 @@
 - **Storms, built in**: *Enhancements > Weather* no longer needs a mod. *Dynamic* weather gathers, breaks and passes:
   wind first, then rain, then the thick of it, with the sea rising and falling behind them. Rain, wind and surf have
   sounds of their own.
+- **A new city across the water** (3D Skyline: *Modern City*): New York at night in real 3D instead of a stretched photo.
+  Towers stand where the original's skyline has them, stepped, spired and crowned, with lit windows, floodlit tops,
+  blinking roof lights, glowing terminals and traffic along the shore, smoke-lit sky and searchlights. It sinks into the
+  haze when it rains, lights up with the lightning and mirrors in the harbour. *Original Photos* keeps the old one.
 - **A storm's own sea** (Modern Water): the tallest crests spill over in ragged whitecaps, what they spill trails behind
   them, and in the thick of it threads of old foam are strung out along the wind. Seen from above, waves show their
   moonlit side and silt hangs in slow clouds.
@@ -32,6 +36,9 @@
   overlay or notification was enough); only after five seconds in the background without input. And guards' guns are
   lit one a frame, not all at once twice a second. Reading ahead the map behind a nearby exit no longer takes every
   processor core (a 0.1 second hitch the first time a map was seen); it keeps to a few low-priority threads.
+- **Rain falls again**: in the nightly of 24 December no rain fell and no rain or wind was heard, whatever the Weather setting.
+- **Calmer reflections** (Modern Water): lights mirrored in the waves are smooth streaks instead of sparkling grains, the far
+  shore's reflection no longer flickers, and it doesn't go out when you look from high up (the top of the statue).
 - **No more freeze at a map exit**: walking through an exit while the map behind it was still being read ahead stopped the
   whole game until it was done (up to 19 seconds in a test on a slow processor, the first time a map was seen). The
   loading screen comes up instead.

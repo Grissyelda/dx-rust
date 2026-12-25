@@ -215,7 +215,6 @@ impl Enhance {
             ("AtmosphericFog", "Visuals", "Atmospheric Fog", "A thin night haze over distance, thicker in the rain, so far-off buildings and the skyline melt into the dark."),
             ("ModernCoronas", "Visuals", "Modern Coronas", "Lamps and lights get a soft bloom in the light's colour round a small bright core, sized to the lamp so it shrinks with distance, fading in and out smoothly, instead of the original's corona pictures."),
             ("LightHalos", "Visuals", "Light Halos", "The air around lamps glows softly with their colour, fading as you get close; brighter in the rain."),
-            ("Skyline", "Visuals", "3D Skyline", "The city beyond the map in 3D: where the sky has the original skyline photos (New York) they are cut into low-poly buildings at their own distances, so the picture is the same but shifts as you move; elsewhere procedural blocks - Hong Kong's dense towers, Paris's low roofs - with lit windows and roof lights."),
             ("Bloom", "Visuals", "Glow And Bloom", "Glowing things - camera lenses and alarm lights, laser tripwires, nano canisters, JC's sunglasses - are brighter than white and bleed a soft glow into the dark around them."),
             ("ModernVision", "Visuals", "Modern Vision Augmentation", "The Vision Enhancement aug and night-vision goggles amplify light like real night vision: green grain, bright lights flare and blow out, and at the aug's higher levels warm bodies glow through the dark."),
             ("AmbientOcclusion", "Visuals", "Ambient Occlusion", "Corners, crevices, grates and the ground under crates and furniture darken a little (screen-space ambient occlusion), so things sit in the world instead of floating on it. Turns off MSAA (SMAA smooths the edges instead)."),
@@ -384,6 +383,16 @@ impl Enhance {
                 t.label = "Grown Trees".into();
                 t.help = "The parks' flat card trees and bushes are replaced with grown ones: real branches and bark, clusters of leaves, swaying in the wind and casting shadows. Same size and place as the originals.".into();
                 t.value = setting!("Trees");
+                t.saved = t.value;
+                t
+            }, "Visuals"));
+            items.push(tag({
+                let mut t = debug_mode_choice();
+                t.key = "Skyline".into();
+                t.label = "3D Skyline".into();
+                t.help = "The city across the water (New York). Modern City: a night-time downtown in real 3D - towers standing where the original skyline photos have them, with lit windows, floodlit crowns, blinking roof lights and a waterfront with traffic, sinking into the haze when it rains. Original Photos: the photos themselves, cut into buildings at their own distances.".into();
+                t.kind = ChoiceKind::Enum(vec!["Off".into(), "Modern City".into(), "Original Photos".into()]);
+                t.value = setting!("Skyline");
                 t.saved = t.value;
                 t
             }, "Visuals"));

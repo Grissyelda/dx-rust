@@ -1,6 +1,5 @@
-//! Enhancements (3D Skyline and Night Clouds, ROADMAP v2 #33). Ours, off by default.
-//!
-//! - 3D Skyline: where the map's sky room has masked skyline photos (the NYskybox panels of the New York maps), the
+//! 3D Skyline (setting Skyline). "Modern City" is city.rs; this finds the photos both are made from, and draws
+//!   "Original Photos": where the map's sky room has masked skyline photos (the NYskybox panels of the New York maps), the
 //!   photos are unrolled into one panorama as seen from the sky room's viewpoint, cut into buildings by their
 //!   silhouette, and each piece stands as a flat slab at its own distance from the map (side walls joining slabs at
 //!   different depths) - the original picture, seen from the centre of the map exactly as before, but as low-poly
@@ -14,8 +13,9 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor, ImageFilterMode};
 
-pub fn skyline_on() -> bool {
-    setting!("Skyline") > 0.5
+/// 0 off, 1 the modern city (city.rs), 2 the photos in 2.5D (below).
+pub fn skyline_mode() -> u8 {
+    setting!("Skyline").round().clamp(0.0, 2.0) as u8
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -58,7 +58,7 @@ pub struct SkylinePart;
 #[derive(Component)]
 pub struct SkyPanel;
 
-fn rnd(seed: &mut u64) -> f32 {
+pub(crate) fn rnd(seed: &mut u64) -> f32 {
     *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
     ((*seed >> 40) as f32) / (1u64 << 24) as f32
 }
@@ -75,12 +75,12 @@ pub fn skyline_system(
     mut map_gen: Local<u64>,
     parts: Query<Entity, With<SkylinePart>>,
     mut panels: Query<&mut Visibility, With<SkyPanel>>,
-    (mut meshes, mut materials, mut images): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>, ResMut<Assets<Image>>),
-    mut last: Local<(bool, bool)>,
+    (mut meshes, mut materials, mut images, mut cities): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>, ResMut<Assets<Image>>, ResMut<Assets<crate::city::CityMaterial>>),
+    mut last: Local<u8>,
 ) {
     let lvl = &level.0;
     let fresh = crate::loader::new_map(&mut map_gen);
-    let want = (skyline_on(), false);
+    let want = skyline_mode();
     // A setting change while the next map loads (the Classic / Modern switch's reload): build it there instead.
     if !fresh && want != *last && crate::loader::busy() {
         return;
@@ -108,7 +108,10 @@ pub fn skyline_system(
         let half = ((bmax.x - bmin.x).max(bmax.z - bmin.z) * 0.5).max(60.0);
         let mut seed = hash(&lvl.name) | 1;
         let mut photo = false;
-        if want.0 {
+        if want == 1 {
+            photo = crate::city::build(&mut commands, &mut meshes, &mut cities, lvl, (centre, half), &mut seed);
+        }
+        if want == 2 {
             photo = build_photo_skyline(&mut commands, &mut meshes, &mut materials, &mut images, lvl, centre, half, &mut seed);
         }
         for mut v in &mut panels {

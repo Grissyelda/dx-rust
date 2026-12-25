@@ -363,7 +363,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_plugins(fx::FxPlugin)
         .add_systems(Update, thirdperson::toggle_system)
         .add_systems(Update, audiofx::soundscape_system)
-        .add_systems(Update, (atmosphere::fog_system, atmosphere::halo_system.after(fly), skyline::skyline_system, clouds::clouds_system, clouds::lightning_sky_system.after(clouds::clouds_system), wisp::wisp_system.after(fly)))
+        .add_systems(Update, (atmosphere::fog_system, atmosphere::halo_system.after(fly), skyline::skyline_system, city::city_system.after(skyline::skyline_system), clouds::clouds_system, clouds::lightning_sky_system.after(clouds::clouds_system), wisp::wisp_system.after(fly)))
         .add_systems(Update, alertui::alert_ui_system.after(ai::npc_system))
         .add_systems(Update, living::living_hud_system.after(ai::npc_system))
         // Modern Phase 3 (mech.rs): uniforms, framing, the Overwatch seat, lockdowns, killphrases.
@@ -377,6 +377,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         )
         .add_systems(Update, hudfade::hud_fade_system)
         .add_plugins(upscale::UpscalePlugin)
+        .add_plugins(softmirror::SoftMirrorPlugin)
         .add_plugins(ssr::SsrPlugin)
         .add_plugins(lmlights::LmLightsPlugin)
         .add_plugins(grass::GrassPlugin)
@@ -481,13 +482,14 @@ pub(crate) fn add_material_plugins(app: &mut App) {
         .add_plugins(bevy::pbr::MaterialPlugin::<mirror::MirrorMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<water::WaterMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<clouds::CloudMaterial>::default())
+        .add_plugins(bevy::pbr::MaterialPlugin::<city::CityMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<shadowlight::BspMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<skeletal::ActorMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<weather::RainMaterial>::default())
         .add_plugins(bevy::pbr::MaterialPlugin::<scope::GlassMaterial>::default())
         .init_resource::<water::WaterMats>()
         .init_resource::<gpuanim::GpuAnim>()
-        .add_systems(Startup, (gpuanim::setup_anim_shader, mirror::setup_mirror_shader, water::setup_water_shader, clouds::setup_cloud_shader, shadowlight::setup_bsp_shader, skeletal::setup_shader, weather::setup_rain_shader))
+        .add_systems(Startup, (gpuanim::setup_anim_shader, mirror::setup_mirror_shader, water::setup_water_shader, clouds::setup_cloud_shader, city::setup_city_shader, shadowlight::setup_bsp_shader, skeletal::setup_shader, weather::setup_rain_shader))
         .add_systems(
             Update,
             (

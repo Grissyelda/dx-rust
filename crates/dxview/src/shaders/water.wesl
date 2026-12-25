@@ -233,6 +233,9 @@ fn shore_at(p: vec2<f32>) -> vec2<f32> {
     return textureSampleLevel(shore_tex, shore_sampler, uv, 0.0).rg * vec2<f32>(12.75, 1.0);
 }
 
+// The reflection's picture takes in this much more than the view (mirror.rs WATER_WIDER).
+const WIDER: f32 = 1.3;
+
 // Where a direction falls in this view (uv; z > 0 when it is in front).
 fn dir_uv(d: vec3<f32>) -> vec3<f32> {
     let c = view.clip_from_world * vec4<f32>(d, 0.0);
@@ -242,11 +245,17 @@ fn dir_uv(d: vec3<f32>) -> vec3<f32> {
 // What the water mirrors in direction r (up from the surface): the reflection camera's picture is the view from below,
 // left to right. `way` = the way from the eye to the water, and how far what's mirrored lies (metres): a ray that
 // starts out there and not at the eye, so walls close by are met where they stand and not seen under.
-fn mirrored(r: vec3<f32>, dark: vec3<f32>, way: vec4<f32>) -> vec3<f32> {
-    let q = dir_uv(normalize(way.xyz + vec3<f32>(r.x, -r.y, r.z) * way.w));
-    let uv = clamp(vec2<f32>(1.0 - q.x, q.y), vec2<f32>(0.002), vec2<f32>(0.998));
-    let c = textureSampleLevel(reflection_texture, reflection_sampler, uv, 0.0).rgb;
+// `lod`: which of the picture's smaller copies (softmirror.rs).
+fn mirrored(r: vec3<f32>, dark: vec3<f32>, way: vec4<f32>, lod: f32) -> vec3<f32> {
+    let q = mirror_uv(r, way);
+    let uv = clamp(q.xy, vec2<f32>(0.002), vec2<f32>(0.998));
+    let c = textureSampleLevel(reflection_texture, reflection_sampler, uv, lod).rgb;
     return select(dark, c, q.z > 0.0);
+}
+
+fn mirror_uv(r: vec3<f32>, way: vec4<f32>) -> vec3<f32> {
+    let q = dir_uv(normalize(way.xyz + vec3<f32>(r.x, -r.y, r.z) * way.w));
+    return vec3<f32>(0.5 - (q.x - 0.5) / WIDER, 0.5 + (q.y - 0.5) / WIDER, q.z);
 }
 
 fn scene_color(px: vec2<f32>) -> vec3<f32> {
@@ -329,6 +338,19 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
     }
     let up = select(-1.0, 1.0, above);
     let n = normalize(vec3<f32>(-g.x, 1.0, -g.y)) * up;
+
+    // How much of the mirrored picture this pixel takes in (its neighbours mirror other spots): a sharp picture read
+    // there would sparkle.
+    var mirror_dir = reflect(-v, n);
+    // A facet turned so far that it looks down sees more water: turned up again.
+    mirror_dir.y = max(abs(mirror_dir.y), 0.015);
+    let mirror_way = vec4<f32>(-to_eye, mix(10.0, 400.0, open));
+    let mirror_px = mirror_uv(mirror_dir, mirror_way).xy * vec2<f32>(textureDimensions(reflection_texture));
+    let step_x = length(dpdx(mirror_px));
+    let step_y = length(dpdy(mirror_px));
+    let step_long = max(step_x, step_y);
+    // (Mostly by its narrow way: the long way is up the streaks, read several times below.)
+    let mirror_lod = log2(max(max(min(step_x, step_y), step_long * 0.18), 1.0));
 
     // ---- how much water is behind this pixel, and what the waves bend into view there
     var path = 1000.0;
@@ -453,6 +475,8 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
         body *= mix(vec3<f32>(0.80, 0.78, 0.86), vec3<f32>(1.30, 1.26, 1.10), smoothstep(0.2, 0.8, silt));
     }
     body += water.tint.rgb * vec3<f32>(0.6, 1.3, 1.1) * pow(max(crest, 0.0), 2.0) * (1.0 - v.y) * 2.0;
+    // From high up and far off the night sea is all but black.
+    body *= mix(1.0, 0.45, smoothstep(25.0, 180.0, dist));
     // Shallower water along walls and shores scatters more of the light off its bed.
     body *= 1.0 + 0.6 * exp(-shore * 0.5);
     body += light * vec3<f32>(0.010, 0.030, 0.032) * clamp(1.0 + lean * 2.0, 0.4, 2.0);
@@ -470,25 +494,23 @@ fn modern_water(in: VertexOutput, is_front: bool, t: f32) -> FragmentOutput {
     let dark = vec3<f32>(0.004, 0.006, 0.011);
     var refl = dark;
     if (water.m.y > 0.5) {
-        var r = reflect(-v, n);
-        // A facet turned so far that it looks down sees more water: turned up again.
-        r.y = max(abs(r.y), 0.015);
+        let r = mirror_dir;
         // The waves too small for this pixel smear the picture along the line of sight: lights become long streaks.
-        let way = vec4<f32>(-to_eye, mix(10.0, 400.0, open));
+        // (Six readings up the streak, each of a copy of the picture coarse enough to reach the next.)
         let smear = min(sv * 2.0, 0.35);
+        let apart = smear * 0.55 * f32(textureDimensions(reflection_texture).y) * view.clip_from_view[1][1] * 0.5 / WIDER;
+        let lod = clamp(max(mirror_lod, log2(max(apart, 1.0)) - 2.3), 0.0, 5.0);
         if (smear > 0.012) {
-            refl = mirrored(normalize(vec3<f32>(r.x, max(r.y - smear * 0.55, 0.01), r.z)), dark, way) * 0.2
-                + mirrored(r, dark, way) * 0.3
-                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 0.6, r.z)), dark, way) * 0.25
-                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 1.3, r.z)), dark, way) * 0.15
-                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 2.2, r.z)), dark, way) * 0.10;
+            refl = mirrored(normalize(vec3<f32>(r.x, max(r.y - smear * 0.55, 0.01), r.z)), dark, mirror_way, lod) * 0.18
+                + mirrored(r, dark, mirror_way, lod) * 0.26
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 0.55, r.z)), dark, mirror_way, lod) * 0.22
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 1.1, r.z)), dark, mirror_way, lod) * 0.16
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 1.65, r.z)), dark, mirror_way, lod) * 0.11
+                + mirrored(normalize(vec3<f32>(r.x, r.y + smear * 2.2, r.z)), dark, mirror_way, lod) * 0.07;
         } else {
-            refl = mirrored(r, dark, way);
+            refl = mirrored(r, dark, mirror_way, lod);
         }
     }
-    // Windows and lamps are far brighter than the picture of them can hold: the waves mirror them as they are.
-    let shine = dot(refl, vec3<f32>(0.3, 0.6, 0.1));
-    refl *= 1.0 + 3.0 * smoothstep(0.02, 0.35, shine);
     col = mix(col, refl, fres);
     alpha = mix(alpha, 1.0, fres);
     if (indoor) {
