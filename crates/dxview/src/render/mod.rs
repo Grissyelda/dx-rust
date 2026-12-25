@@ -32,6 +32,7 @@ pub(crate) mod skyfollow;
 pub(crate) mod city;
 pub(crate) mod skyline;
 pub(crate) mod softmirror;
+pub(crate) mod wetness;
 pub(crate) mod sprite;
 pub(crate) mod ssr;
 pub(crate) mod tonemap;

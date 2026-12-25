@@ -29,6 +29,8 @@ pub struct Atlas {
     /// Each lightmapped surface's block and where its texels are in the world, for adding lights to the atlas after
     /// the bake (dxview's lmlights.rs). lib.rs keeps only the surfaces drawn lit outside the sky room.
     pub patches: Vec<Patch>,
+    /// The strongest lights' shadows again, finer (fine.rs).
+    pub fine: Option<crate::fine::Fine>,
 }
 
 /// One surface's block of the atlas. Unreal units.
@@ -112,7 +114,10 @@ pub struct Baked {
     pub(crate) width: u32,
     height: u32,
     pub(crate) rgba: Vec<u8>,
-    mask: Vec<u8>,
+    /// (Alpha: how open to the sky, once fine.rs has been over it; 0 until then.)
+    pub(crate) mask: Vec<u8>,
+    /// The mask without the lights' own shape (spotlight cones): their shadows alone. Emptied by `into_atlas`.
+    pub(crate) reach: Vec<u8>,
     rects: HashMap<usize, Rect>, // surface index -> atlas rect (includes 1px border offset)
     /// Surface -> its three strongest lights (indices into `table`, -1 = none), in mask channel order.
     surf_lights: HashMap<usize, [i32; 3]>,
@@ -257,6 +262,7 @@ pub fn bake(pkg: &Package, model: &Model, classes: &mut ClassDb, zone_ambient: &
     let height = (y + shelf_h).max(2).next_power_of_two().max(64);
     let mut rgba = vec![0u8; (atlas_w * height * 4) as usize];
     let mut mask = vec![0u8; (atlas_w * height * 4) as usize];
+    let mut reach = vec![0u8; (atlas_w * height * 4) as usize];
     let mut surf_lights: HashMap<usize, [i32; 3]> = HashMap::new();
     let mut table: Vec<LightInfo> = Vec::new();
     let mut patches: Vec<Patch> = Vec::new();
@@ -331,6 +337,7 @@ pub fn bake(pkg: &Package, model: &Model, classes: &mut ClassDb, zone_ambient: &
         // How much each light gives the surface over all its texels (for picking its three strongest).
         let mut total = vec![0.0f32; infos.len()];
         let mut vis_tex: Vec<Vec<f32>> = vec![vec![0.0; u_clamp * v_clamp]; infos.len()];
+        let mut bits_tex: Vec<Vec<f32>> = vis_tex.clone();
         let stride = u_clamp.div_ceil(8);
         let block = stride * v_clamp;
 
@@ -360,6 +367,7 @@ pub fn bake(pkg: &Package, model: &Model, classes: &mut ClassDb, zone_ambient: &
                     }
                     // The light's shape (spotlight cones) goes in with the shadow, so the remastered lighting's
                     // per-light reach (the mask) carries it too.
+                    bits_tex[k][ty * u_clamp + tx] = vis / 16.0;
                     let vis = vis / 16.0 * l.spot(p);
                     if vis <= 0.0 {
                         continue;
@@ -406,15 +414,17 @@ pub fn bake(pkg: &Package, model: &Model, classes: &mut ClassDb, zone_ambient: &
                 let sy = yy.saturating_sub(1).min(v_clamp - 1);
                 let o = (((ay as usize + yy) * atlas_w as usize) + ax as usize + xx) * 4;
                 rgba[o..o + 4].copy_from_slice(&tex[sy * u_clamp + sx]);
-                let mut m = [0u8, 0, 0, 255];
+                let (mut m, mut b) = ([0u8; 4], [0u8; 4]);
                 for (c, &k) in order.iter().enumerate() {
+                    b[c] = (bits_tex[k][sy * u_clamp + sx] * 255.0).round() as u8;
                     m[c] = (vis_tex[k][sy * u_clamp + sx] * 255.0).round().clamp(0.0, 255.0) as u8;
                 }
                 mask[o..o + 4].copy_from_slice(&m);
+                reach[o..o + 4].copy_from_slice(&b);
             }
         }
     }
-    Baked { width: atlas_w, height, rgba, mask, rects, surf_lights, table, patches }
+    Baked { width: atlas_w, height, rgba, mask, reach, rects, surf_lights, table, patches }
 }
 
 /// All static lights referenced by the level BSP.
@@ -476,7 +486,12 @@ impl Baked {
         [f(ids[0]), f(ids[1]), f(ids[2]), 1.0]
     }
 
+    /// The surface's three strongest lights themselves.
+    pub fn lights_of(&self, si: usize) -> [Option<LightInfo>; 3] {
+        self.surf_lights.get(&si).copied().unwrap_or([-1; 3]).map(|i| usize::try_from(i).ok().and_then(|i| self.table.get(i).copied()))
+    }
+
     pub fn into_atlas(self) -> Atlas {
-        Atlas { width: self.width, height: self.height, rgba: self.rgba, mask: self.mask, lights: self.table, patches: self.patches }
+        Atlas { width: self.width, height: self.height, rgba: self.rgba, mask: self.mask, lights: self.table, patches: self.patches, fine: None }
     }
 }

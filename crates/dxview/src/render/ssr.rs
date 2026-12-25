@@ -72,8 +72,8 @@ pub fn ssr_system(
             let want = SsrSettings {
                 a: Vec4::new(
                     if lv == 2 { 1.0 } else { 0.75 },
-                    if lv == 2 { 28.0 } else { 20.0 },
-                    if lv == 2 { 40.0 } else { 25.0 },
+                    if lv == 2 { 30.0 } else { 24.0 },
+                    if lv == 2 { 90.0 } else { 60.0 },
                     if env_on!("DXVIEW_SSR_DEBUG") { 1.0 } else { 0.0 },
                 ),
             };

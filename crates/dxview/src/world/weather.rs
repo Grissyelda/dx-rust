@@ -595,7 +595,8 @@ pub fn weather_system(
     }
     {
         let want = ((st.density - 3.0) / 6.0).clamp(0.0, 1.0);
-        let w = wetness();
+        // (A map found in the rain has been rained on.)
+        let w = if st.height <= 300.0 || !st.spawned { want } else { wetness() };
         let w = if want > w { (w + dt / 30.0).min(want) } else { (w - dt / 90.0).max(want) };
         WETNESS.store(w.to_bits(), std::sync::atomic::Ordering::Relaxed);
     }

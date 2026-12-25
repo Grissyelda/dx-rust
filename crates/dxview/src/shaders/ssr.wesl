@@ -62,6 +62,15 @@ fn scene_color(uv: vec2<f32>, blur: f32) -> vec3<f32> {
             + textureSampleLevel(screen_texture, screen_sampler, uv + vec2<f32>(-d.x * 0.5, d.y), 0.0).rgb * 0.16
             + textureSampleLevel(screen_texture, screen_sampler, uv + vec2<f32>(d.x * 0.5, -d.y), 0.0).rgb * 0.16;
     }
+    // A wet film smears what it mirrors up and down.
+    if (blur > 3.0) {
+        let u = vec2<f32>(0.0, blur * 3.0 / f32(textureDimensions(screen_texture).y));
+        c = c * 0.4
+            + textureSampleLevel(screen_texture, screen_sampler, uv + u, 0.0).rgb * 0.2
+            + textureSampleLevel(screen_texture, screen_sampler, uv - u, 0.0).rgb * 0.2
+            + textureSampleLevel(screen_texture, screen_sampler, uv + u * 2.2, 0.0).rgb * 0.1
+            + textureSampleLevel(screen_texture, screen_sampler, uv - u * 2.2, 0.0).rgb * 0.1;
+    }
     // Lamps and coronas picked up by a ray are kept in the range of a lit wall (no sparks under bloom).
     let l = max(max(c.r, c.g), c.b);
     return c * min(1.0, 1.5 / max(l, 1e-4));
@@ -119,7 +128,8 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         ng = -ng;
     }
     // Mostly the flat surface's mirror direction, a little of the bumps.
-    let nr = normalize(mix(ng, n, 0.3));
+    // (Standing water has none: bsp_shadow.wesl's puddles.)
+    let nr = normalize(mix(ng, n, 0.15 * (1.0 - smoothstep(0.35, 0.6, k))));
     let r = reflect(-v, nr);
     if (dot(r, ng) <= 0.01) {
         return vec4<f32>(c.rgb, 1.0);
@@ -144,13 +154,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
             let ray_z = view_z(q.z);
             let scene_z = view_z(scene);
             if (ray_z < scene_z) {
-                if (scene_z - ray_z > 0.6 + s * 0.08) {
-                    // Passed behind something thick: the picture doesn't hold what's there.
-                    break;
-                }
                 var a = prev;
                 var b = s;
-                for (var j = 0; j < 4; j += 1) {
+                for (var j = 0; j < 6; j += 1) {
                     let m = 0.5 * (a + b);
                     let qm = project(start + r * m);
                     let sm = depth_at(qm.xy);
@@ -161,6 +167,13 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                     }
                 }
                 let qh = project(start + r * b);
+                let sh = depth_at(qh.xy);
+                if (sh > 0.0 && view_z(sh) - view_z(qh.z) > 0.25 + b * 0.05) {
+                    // Passed behind something nearer (a post, a person): it may come out again on the other side.
+                    prev = s;
+                    s *= 1.3;
+                    continue;
+                }
                 // A grazing ray finding the surface it left (the same floor a little further on, by depth
                 // precision): not a reflection of anything. What it found must stand off the surface's plane.
                 let hd = depth_at(qh.xy);

@@ -158,6 +158,10 @@ pub(crate) struct BatchShared {
     pub(crate) modern_water: bool,
     pub(crate) mask_ph: Handle<Image>,
     pub(crate) relight_imgs: Option<(Handle<Image>, Handle<Image>)>,
+    /// Fine Shadows' tiles and their index.
+    pub(crate) fine_imgs: Option<(Handle<Image>, Handle<Image>)>,
+    /// Weathered Surfaces' nooks.
+    pub(crate) nook_img: Option<Handle<Image>>,
     pub(crate) relief_maps: std::collections::HashMap<usize, dx_level::relief::Relief>,
     pub(crate) relief_mats: std::collections::HashSet<AssetId<StandardMaterial>>,
     pub(crate) relief_t0: std::time::Instant,
@@ -359,6 +363,12 @@ pub(crate) fn batch_tables(
         .as_ref()
         .filter(|a| !a.mask.is_empty())
         .map(|a| (ast.images.add(relight::mask_image(a)), ast.images.add(relight::light_image(&a.lights))));
+    let fine_imgs = level.lightmap.as_ref().and_then(|a| a.fine.as_ref()).filter(|_| relight::fine_on()).map(|f| {
+        let (t, i) = relight::fine_images(f);
+        (ast.images.add(t), ast.images.add(i))
+    });
+    let nook_img = level.lightmap.as_ref().and_then(|a| a.fine.as_ref().map(|f| (f, a.width))).filter(|(f, _)| relight::weathered() && !f.nook.is_empty()).map(|(f, w)| ast.images.add(relight::nook_image(f, w)));
+    wetness::note_level(relight_imgs.as_ref().map(|r| r.1.clone()));
     grass::build(commands, level, lb.lightmap.clone());
     let relief_mats: std::collections::HashSet<AssetId<StandardMaterial>> = Default::default();
     let relief_t0 = std::time::Instant::now();
@@ -395,6 +405,8 @@ pub(crate) fn batch_tables(
         modern_water,
         mask_ph,
         relight_imgs,
+        fine_imgs,
+        nook_img,
         relief_maps,
         relief_mats,
         relief_t0,
@@ -684,6 +696,11 @@ pub(crate) fn spawn_batch_entity<'c>(
                     if let Some((mask, lights)) = bs.relight_imgs.as_ref() {
                         bm.extension.mask = Some(mask.clone());
                         bm.extension.lights = Some(lights.clone());
+                        bm.extension.nook = bs.nook_img.clone();
+                        if let Some((tiles, index)) = bs.fine_imgs.as_ref() {
+                            bm.extension.fine = Some(tiles.clone());
+                            bm.extension.fine_index = Some(index.clone());
+                        }
                     }
                     // Panning surfaces scroll in the shader (BspShadowParams.u), so the material never changes.
                     if let Some((_, speed, _)) = lb.scrollers.0.iter().find(|(m, _, w)| m.id() == mat.id() && !*w) {
@@ -1158,6 +1175,7 @@ pub(crate) fn drop_texture_pixels(mut level: ResMut<LevelRes>) {
         freed += a.rgba.capacity() + a.mask.capacity();
         a.rgba = Vec::new();
         a.mask = Vec::new();
+        a.fine = None;
     }
     for (t, k) in lvl.textures.iter_mut().zip(keep) {
         if !k && !t.mips.is_empty() {

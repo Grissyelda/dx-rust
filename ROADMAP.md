@@ -25,6 +25,21 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
 6. **Accessibility** (in, being tested): subtitle sizes, sound captions, color-blind options, aim assist, flash and
    shake limits.
+7. **A richer world** (under way): the look and life of the places themselves, realistic rather than flashy, with the
+   original's models. In this order:
+   - **Lighting and weather**: finer shadows from the level's own lamps (done), bounced light (done), ground that gets
+     wet in the rain (done).
+   - **Surfaces, signs and windows**: sharper textures with real grain, deeper brick, grime where walls meet the ground;
+     signs and lit windows that throw their light on the street, windows with curtains and depth behind them.
+   - **Statue and stonework**: finer detail and proper floodlighting on the statue and its base.
+   - **Harbor life**: searchlights, patrol boats with wakes, buoy lights, distant helicopters.
+   - **Rain on things**: drops on glass, the scope and JC's coat, water running off roof edges.
+   - **Heavier firefights**: gun smoke that hangs in the light, brighter flashes, chips and dust off cover, steam from
+     grates.
+   - **Living interiors**: screens that light the room, drifting dust, swaying cables.
+   - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark.
+   - **Street detail**: gutters, cables, pipes, ledges and curbs.
+   - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows.
 
 ## 3.0: VR
 A proper VR game rather than a flat game in a headset: full motion controls and VR gameplay throughout, physical

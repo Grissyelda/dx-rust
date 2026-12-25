@@ -554,16 +554,17 @@ fn cache_key(baked: &Baked, albedo_of: &[[f32; 3]], only: &[usize]) -> u64 {
     h
 }
 
-fn cache_path(name: &str, key: u64) -> Option<PathBuf> {
+/// Where a map's bake is kept (`kind`: the file's ending).
+pub(crate) fn cache_path(name: &str, key: u64, kind: &str) -> Option<PathBuf> {
     let dir = CACHE_DIR.read().ok()?.clone()?;
     let stem: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' }).collect();
-    Some(dir.join(format!("{stem}-{key:016x}.bounce")))
+    Some(dir.join(format!("{stem}-{key:016x}.{kind}")))
 }
 
 type Cached = (Vec<(usize, Vec<[f32; 3]>)>, Vec<([f32; 3], i32, [f32; 3])>);
 
 fn load_cache(name: &str, key: u64) -> Option<Cached> {
-    let bytes = std::fs::read(cache_path(name, key)?).ok()?;
+    let bytes = std::fs::read(cache_path(name, key, "bounce")?).ok()?;
     let mut r = Reader { b: &bytes, at: 0 };
     if r.u32()? != 0x4243_4e42 || r.u32()? != BAKE_VERSION {
         return None;
@@ -590,7 +591,7 @@ fn load_cache(name: &str, key: u64) -> Option<Cached> {
 }
 
 fn save_cache(name: &str, key: u64, patches: &[(usize, Vec<[f32; 3]>)], probes: &[([f32; 3], i32, [f32; 3])]) {
-    let Some(path) = cache_path(name, key) else { return };
+    let Some(path) = cache_path(name, key, "bounce") else { return };
     let mut b: Vec<u8> = Vec::new();
     let u32b = |b: &mut Vec<u8>, v: u32| b.extend_from_slice(&v.to_le_bytes());
     u32b(&mut b, 0x4243_4e42);
@@ -615,21 +616,27 @@ fn save_cache(name: &str, key: u64, patches: &[(usize, Vec<[f32; 3]>)], probes: 
             b.extend_from_slice(&f16_bits(*x).to_le_bytes());
         }
     }
+    write_cache(&path, &b);
+}
+
+/// Put a bake on disk, and take older ones of the same map and kind away.
+pub(crate) fn write_cache(path: &std::path::Path, b: &[u8]) {
+    let end = format!(".{}", path.extension().and_then(|e| e.to_str()).unwrap_or("bounce"));
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
         // Older bakes of the same map go (only ours: same stem, .bounce).
         if let (Ok(rd), Some(stem)) = (std::fs::read_dir(dir), path.file_name().and_then(|f| f.to_str()).and_then(|f| f.rsplit_once('-')).map(|(s, _)| s.to_string())) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().to_string();
-                if n.ends_with(".bounce") && n.rsplit_once('-').is_some_and(|(s, _)| s == stem) && e.path() != path {
+                if n.ends_with(&end) && n.rsplit_once('-').is_some_and(|(s, _)| s == stem) && e.path() != *path {
                     let _ = std::fs::remove_file(e.path());
                 }
             }
         }
     }
     let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, &b).is_ok() {
-        let _ = std::fs::rename(&tmp, &path);
+    if std::fs::write(&tmp, b).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 

@@ -33,6 +33,7 @@ struct BspShadowParams {
     r: vec4<f32>,
     s: vec4<f32>,
     u: vec4<f32>,
+    w: vec4<f32>,
 }
 
 // Bindless (shadowlight.rs): the material's slot picks its params and textures out of shared arrays. `bsp` and the
@@ -46,6 +47,10 @@ struct BspShadowIndices {
     lights: u32,        // 103
     detail: u32,        // 104
     detail_sampler: u32, // 105
+    fine: u32,          // 106
+    fine_index: u32,    // 107
+    nook: u32,          // 108
+    nook_sampler: u32,  // 109
 }
 @if(BINDLESS)
 @group(constants::MATERIAL_BIND_GROUP) @binding(110) var<storage> bsp_indices: array<BspShadowIndices>;
@@ -87,6 +92,55 @@ fn detail_sample(uv: vec2<f32>) -> vec4<f32> {
 @if(!BINDLESS)
 @group(constants::MATERIAL_BIND_GROUP) @binding(105) var detail_tex_sampler: sampler;
 
+@if(BINDLESS)
+fn fine_sample(uv: vec2<f32>) -> f32 {
+    return textureSampleLevel(bindless_textures_2d[bsp_ix.fine], bindless_samplers_filtering[bsp_ix.mask_sampler], uv, 0.0).r;
+}
+@if(BINDLESS)
+fn nook_sample(uv: vec2<f32>) -> f32 {
+    return textureSampleLevel(bindless_textures_2d[bsp_ix.nook], bindless_samplers_filtering[bsp_ix.nook_sampler], uv, 0.0).r;
+}
+@if(BINDLESS)
+fn fine_index_load(c: vec2<i32>) -> vec4<f32> {
+    return textureLoad(bindless_textures_2d[bsp_ix.fine_index], c, 0);
+}
+@if(BINDLESS)
+fn fine_sizes() -> array<vec2<f32>, 3> {
+    return array<vec2<f32>, 3>(
+        vec2<f32>(textureDimensions(bindless_textures_2d[bsp_ix.mask])),
+        vec2<f32>(textureDimensions(bindless_textures_2d[bsp_ix.fine])),
+        vec2<f32>(textureDimensions(bindless_textures_2d[bsp_ix.fine_index]))
+    );
+}
+@if(!BINDLESS)
+@group(constants::MATERIAL_BIND_GROUP) @binding(106) var fine_tiles: texture_2d<f32>;
+@if(!BINDLESS)
+@group(constants::MATERIAL_BIND_GROUP) @binding(107) var fine_index: texture_2d<f32>;
+@if(!BINDLESS)
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var nook_tex: texture_2d<f32>;
+@if(!BINDLESS)
+@group(constants::MATERIAL_BIND_GROUP) @binding(109) var nook_sampler: sampler;
+@if(!BINDLESS)
+fn nook_sample(uv: vec2<f32>) -> f32 {
+    return textureSampleLevel(nook_tex, nook_sampler, uv, 0.0).r;
+}
+@if(!BINDLESS)
+fn fine_sample(uv: vec2<f32>) -> f32 {
+    return textureSampleLevel(fine_tiles, relight_mask_sampler, uv, 0.0).r;
+}
+@if(!BINDLESS)
+fn fine_index_load(c: vec2<i32>) -> vec4<f32> {
+    return textureLoad(fine_index, c, 0);
+}
+@if(!BINDLESS)
+fn fine_sizes() -> array<vec2<f32>, 3> {
+    return array<vec2<f32>, 3>(
+        vec2<f32>(textureDimensions(relight_mask)),
+        vec2<f32>(textureDimensions(fine_tiles)),
+        vec2<f32>(textureDimensions(fine_index))
+    );
+}
+
 @if(!BINDLESS)
 fn bsp_load(instance_index: u32) {}
 @if(!BINDLESS)
@@ -100,6 +154,147 @@ fn lights_load(c: vec2<i32>) -> vec4<f32> {
 @if(!BINDLESS)
 fn detail_sample(uv: vec2<f32>) -> vec4<f32> {
     return textureSample(detail_tex, detail_tex_sampler, uv);
+}
+
+// How much of each of the surface's three lights reaches this spot: the bake's mask, or where a shadow's edge runs
+// through its block, Fine Shadows' tile (dx_level::fine: blocks of 8 texels, tiles of 34 with one all round, 240 a row).
+fn reach_at(uv: vec2<f32>, was: vec4<f32>) -> vec4<f32> {
+    let size = fine_sizes();
+    if (size[2].x < 1.5) {
+        return was;
+    }
+    let px = uv * size[0];
+    let block = floor(px / 8.0);
+    let ids = fine_index_load(vec2<i32>(block));
+    var now = was;
+    let at = 1.0 + (px - block * 8.0) * 4.0;
+    for (var c: u32 = 0u; c < 3u; c = c + 1u) {
+        if (ids[c] > 0.5) {
+            let t = ids[c] - 1.0;
+            let row = floor(t / 240.0 + 0.0001);
+            now[c] = fine_sample((vec2<f32>(t - row * 240.0, row) * 34.0 + at) / size[1]);
+        }
+    }
+    return now;
+}
+
+// Wet Ground (wetness.rs): how rain has changed this spot. The relit highlights read `wet_rough` / `wet_shine`.
+var<private> wet_rough: f32;
+var<private> wet_shine: f32;
+
+fn wet_hash(c: vec2<f32>) -> f32 {
+    let q = fract(vec3<f32>(c.xyx) * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+fn wet_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(wet_hash(i), wet_hash(i + vec2<f32>(1.0, 0.0)), u.x), mix(wet_hash(i + vec2<f32>(0.0, 1.0)), wet_hash(i + vec2<f32>(1.0, 1.0)), u.x), u.y);
+}
+
+// Rings where drops fall into standing water (its slope).
+fn wet_rings(p: vec2<f32>, t: f32, rain: f32) -> vec2<f32> {
+    var g = vec2<f32>(0.0);
+    let base = floor(p / 0.32);
+    for (var k = 0; k < 4; k++) {
+        let c = base + vec2<f32>(f32(k & 1), f32(k >> 1)) - step(fract(p / 0.32), vec2<f32>(0.5));
+        let h = wet_hash(c);
+        if (h > rain) {
+            continue;
+        }
+        let age = fract(t / (0.7 + h) + h * 7.0);
+        let v = p - (c + 0.3 + 0.4 * vec2<f32>(wet_hash(c + 3.1), wet_hash(c + 7.7))) * 0.32;
+        let d = length(v);
+        let x = (d - age * 0.13) * 90.0;
+        g += v / max(d, 1e-3) * sin(x) * exp(-x * x * 0.18) * (1.0 - age);
+    }
+    return g * 0.10;
+}
+
+struct Wet {
+    // What's left of the surface's own brightness, and how much water stands on it.
+    dark: f32,
+    puddle: f32,
+    slope: vec2<f32>,
+    // Reflections are on (ssr.rs): the pools mirror what's on screen.
+    mirrors: f32,
+    // The thin film of water on top (0..1).
+    film: f32,
+}
+
+fn wet_ground(wp: vec3<f32>, n: vec3<f32>, soak: f32, open: f32, base: vec3<f32>, t: f32) -> Wet {
+    var out: Wet;
+    out.dark = 1.0;
+    out.puddle = 0.0;
+    out.slope = vec2<f32>(0.0);
+    let sky = lights_load(vec2<i32>(0, 1));
+    out.mirrors = sky.w;
+    out.film = 0.0;
+    let wet = sky.x * open;
+    if (wet < 0.01 || soak < 0.1) {
+        return out;
+    }
+    let up = smoothstep(0.55, 0.95, n.y);
+    let broad = wet_noise(wp.xz * 0.35);
+    let small = wet_noise(wp.xz * 1.4 + 17.3);
+    // Walls take the rain in runs down from their tops, and less of it.
+    let along = dot(wp.xz, vec2<f32>(-n.z, n.x));
+    let runs = 0.25 + 0.75 * wet_noise(vec2<f32>(along * 2.2, wp.y * 0.22));
+    let taken = wet * mix(runs * 0.55, 0.78 + 0.22 * small, up);
+    // Pores fill and swallow light; paint and metal only shine.
+    let pores = select(select(0.7, 0.25, soak > 0.45), 1.0, soak > 0.8);
+    out.dark = 1.0 - 0.36 * pores * taken;
+    if (soak > 0.45) {
+        wet_rough = mix(wet_rough, min(wet_rough, 0.38), taken * 0.85);
+        wet_shine = wet_shine + 0.28 * taken;
+        out.film = taken * up;
+    }
+    // Standing water: a few shallow pools on level ground, first in the darker, lower bits of the picture.
+    if (soak > 0.45 && n.y > 0.985) {
+        let deep = broad * 0.66 + small * 0.34 - (dot(base, vec3<f32>(0.3, 0.6, 0.1)) - 0.12) * 0.35;
+        let edge = mix(1.02, 0.69, wet * wet);
+        out.puddle = smoothstep(edge, edge + 0.07, deep) * smoothstep(0.6, 1.0, open);
+        if (out.puddle > 0.0) {
+            out.dark *= mix(1.0, 0.5, out.puddle);
+            wet_rough = mix(wet_rough, 0.13, out.puddle);
+            wet_shine = mix(wet_shine, 0.75, out.puddle);
+            if (sky.y > 0.05) {
+                out.slope = wet_rings(wp.xz, t, sky.y * 0.8) * out.puddle;
+            }
+        }
+    }
+    return out;
+}
+
+// Weathered Surfaces (relight.rs `wear`): dirt where it gathers, uneven tone over long walls, and the material's own
+// grain up close. What's left of the surface's colour.
+fn weathered(wp: vec3<f32>, n: vec3<f32>, tucked: f32, open: f32, dirt: f32, grain: f32) -> vec3<f32> {
+    let level_face = abs(n.y) > 0.7;
+    let p = select(vec2<f32>(dot(wp.xz, vec2<f32>(-n.z, n.x)), wp.y), wp.xz, level_face);
+    // Long walls and floors: a little darker here, a little lighter there.
+    let tone = wet_noise(p * 0.45 + 5.1) * 0.6 + wet_noise(p * 1.7) * 0.4;
+    // Dirt: in blotches on the ground, drawn out downward on walls.
+    let blotch = select(wet_noise(vec2<f32>(p.x * 3.1, p.y * 0.7)), wet_noise(p * 2.3 + 40.0), level_face) * 0.6 + wet_noise(p * 7.0 + 9.0) * 0.4;
+    let much = dirt * mix(0.4, 1.0, open);
+    let grime = smoothstep(0.28, 0.95, tucked * 1.5 + (blotch - 0.5) * 0.55) * much;
+    var c = mix(vec3<f32>(1.0), vec3<f32>(0.42, 0.39, 0.34), grime);
+    c *= 1.0 + (tone - 0.5) * 0.34 * much;
+    // Grain, as fine as the pixels can show.
+    if (grain > 0.0) {
+        let foot = max(length(fwidth(wp)), 1e-5);
+        let near_a = 1.0 - smoothstep(0.25, 0.7, foot * 70.0);
+        let near_b = 1.0 - smoothstep(0.25, 0.7, foot * 210.0);
+        if (near_a > 0.0) {
+            var g = (wet_noise(p * 70.0) - 0.5) * 0.32 * near_a;
+            if (near_b > 0.0) {
+                g += (wet_noise(p * 210.0 + 3.7) - 0.5) * 0.34 * near_b;
+            }
+            c *= 1.0 + g * grain;
+        }
+    }
+    return c;
 }
 
 // Remastered lighting (relight.rs): the lightmap relit per pixel by the surface's three strongest lights (their ids
@@ -122,7 +317,8 @@ fn ggx(ndh: f32, rough: f32) -> f32 {
 fn relight(lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>, ids: vec4<f32>, uv_b: vec2<f32>, v: vec3<f32>) -> Relit {
     var s = to_srgb(lm);
     var spec = vec3<f32>(0.0);
-    let vis = mask_sample(uv_b);
+    let was = mask_sample(uv_b);
+    let vis = reach_at(uv_b, was);
     let gain = bsp.p.z;
     for (var c: u32 = 0u; c < 3u; c = c + 1u) {
         let idf = ids[c];
@@ -138,7 +334,8 @@ fn relight(lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>,
             continue;
         }
         let l = to / d;
-        let reach = (1.0 - d / lp.w) * vis[c];
+        let near = 1.0 - d / lp.w;
+        let reach = near * vis[c];
         let fd = dot(flat_n, l);
         // The bake lit both sides of a face (|N.L|): lit from behind, mirror the mapped normal through the face.
         var m = mapped_n;
@@ -146,13 +343,14 @@ fn relight(lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>,
             m = m - 2.0 * dot(m, flat_n) * flat_n;
         }
         let mapped = max(dot(m, l * sign(fd + 1e-6)), 0.0);
-        s = s + lc * reach * (mapped - abs(fd)) * gain;
+        // (The lightmap holds this light with the mask's own, coarser shadow: that comes out.)
+        s = s + lc * near * (vis[c] * mapped - was[c] * abs(fd)) * gain;
         // Highlight: GGX with a Schlick Fresnel (metal tints it by... the caller), energy kept modest.
         let h = normalize(l * sign(fd + 1e-6) + v);
         let ndh = max(dot(m, h), 0.0);
         let f = 0.04 + 0.96 * pow(1.0 - max(dot(h, v), 0.0), 5.0);
         // (The peak is capped: a mirror-smooth surface (glass, r 0.08) peaked at ~800 and blew out under bloom.)
-        spec = spec + lc * reach * mapped * min(ggx(ndh, bsp.r.z), 12.0) * f * gain * 0.25;
+        spec = spec + lc * reach * mapped * min(ggx(ndh, wet_rough), 12.0) * f * gain * 0.25;
     }
     s = max(s, vec3<f32>(0.0)) * bsp.s.x + vec3<f32>(bsp.s.y);
     var out: Relit;
@@ -263,7 +461,7 @@ fn baked_reach(lp: vec3<f32>, ids: vec4<f32>, uv_b: vec2<f32>) -> f32 {
         let tp = lights_load(vec2<i32>(id * 2, 0));
         if (distance(tp.xyz, lp) < 0.05) {
             if (vis.x < -0.5) {
-                vis = mask_sample(uv_b);
+                vis = reach_at(uv_b, mask_sample(uv_b));
             }
             return vis[c];
         }
@@ -350,7 +548,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     @if(VERTEX_COLORS)
     pbr_input.material.base_color = pbr_input.material.base_color / max(in.color, vec4<f32>(0.25));
     // The normal-mapped normal (relief maps), kept for remastered lighting before...
-    let mapped_n = normalize(pbr_input.N);
+    var mapped_n = normalize(pbr_input.N);
     // ...the face's own normal, not the normal prepass's (Bevy loads that when MSAA is off; a texel the prepass
     // didn't cover would light the face from the wrong side).
     pbr_input.N = normalize(pbr_input.world_normal);
@@ -368,6 +566,32 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let d = (detail.rgb - 0.5) * 0.5 + 1.0;
     @if(VERTEX_UVS_A && BSP_DETAIL)
     pbr_input.material.base_color = vec4<f32>(pbr_input.material.base_color.rgb * mix(vec3<f32>(1.0), d, a), pbr_input.material.base_color.a);
+    var puddle = 0.0;
+    var pool_mirrors = 0.0;
+    var film = 0.0;
+    var film_mirrors = 0.0;
+    wet_rough = bsp.r.z;
+    wet_shine = bsp.r.y;
+    @if(LIGHTMAP && VERTEX_COLORS && BSP_RELIGHT)
+    if (bsp.w.x > 0.0 && (in.color.x > 0.75 || pbr_input.lightmap_light.g < 0.98)) {
+        let worn = weathered(pbr_input.world_position.xyz, pbr_input.world_normal, nook_sample(in.uv_b), mask_sample(in.uv_b).a, bsp.w.x, bsp.w.y);
+        pbr_input.material.base_color = vec4<f32>(pbr_input.material.base_color.rgb * worn, pbr_input.material.base_color.a);
+    }
+    @if(LIGHTMAP && VERTEX_COLORS && BSP_RELIGHT)
+    if (bsp.r.x > 1.05) {
+        let w = wet_ground(pbr_input.world_position.xyz, pbr_input.world_normal, bsp.r.x - 1.0, mask_sample(in.uv_b).a, pbr_input.material.base_color.rgb, view_bindings::globals.time);
+        puddle = w.puddle;
+        film = w.film;
+        film_mirrors = w.film * w.mirrors * step(0.99, pbr_input.material.base_color.a);
+        pool_mirrors = w.puddle * w.mirrors * step(0.99, pbr_input.material.base_color.a);
+        pbr_input.material.base_color = vec4<f32>(pbr_input.material.base_color.rgb * w.dark, pbr_input.material.base_color.a);
+        if (w.dark < 0.999) {
+            pbr_input.material.perceptual_roughness = min(pbr_input.material.perceptual_roughness, max(wet_rough, 0.38));
+        }
+        if (puddle > 0.0) {
+            mapped_n = normalize(mix(mapped_n, pbr_input.world_normal + vec3<f32>(w.slope.x, 0.0, w.slope.y), puddle));
+        }
+    }
     @if(BSP_RELIGHT)
     var spec = vec3<f32>(0.0);
     @if(BSP_RELIGHT)
@@ -402,7 +626,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let v = normalize(view_bindings::view.world_position.xyz - pbr_input.world_position.xyz);
             let r = relight(pbr_input.lightmap_light, pbr_input.world_position.xyz, pbr_input.world_normal, mapped_n, in.color, in.uv_b, v);
             pbr_input.lightmap_light = r.light;
-            spec = r.spec * bsp.r.y;
+            spec = r.spec * wet_shine;
         }
     }
     // Modern Water's caustics: under a water sheet (u.w = its height + 10000) the light reaching the bottom
@@ -446,8 +670,20 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     out.color = vec4<f32>(out.color.rgb + base * glow, out.color.a);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     // Screen-Space Reflections (ssr.rs): the surface's reflectivity rides in the picture's alpha (0.5 .. 1).
-    if (bsp.u.z > 0.0) {
-        out.color = vec4<f32>(out.color.rgb, 1.0 - 0.5 * bsp.u.z);
+    // Wet ground seen at a low angle gives back the dim glow of the city's sky: a little off the film, more off a pool.
+    if (film > 0.01) {
+        let to_eye = normalize(view_bindings::view.world_position.xyz - pbr_input.world_position.xyz);
+        let low = 1.0 - clamp(dot(normalize(mix(pbr_input.world_normal, mapped_n, 0.5)), to_eye), 0.0, 1.0);
+        let fres = 0.02 + 0.98 * pow(low, 5.0);
+        out.color += vec4<f32>(vec3<f32>(0.016, 0.018, 0.024) * fres * mix(0.6 * film, 1.0, puddle), 0.0);
+    }
+    var mirrors = bsp.u.z;
+    // (The film mirrors lit walls and lamps only as a soft smear.)
+    if (max(pool_mirrors, film_mirrors) > 0.02) {
+        mirrors = max(mirrors, max(pool_mirrors * 0.85, film_mirrors * 0.30));
+    }
+    if (mirrors > 0.0) {
+        out.color = vec4<f32>(out.color.rgb, 1.0 - 0.5 * mirrors);
     }
     return out;
 }

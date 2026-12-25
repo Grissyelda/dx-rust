@@ -52,8 +52,23 @@ pub fn bounce_strength() -> f32 {
     }
 }
 
+/// Fine Shadows: the lamps' shadows traced again at four times the lightmap's detail (dx_level::fine).
+pub fn fine_on() -> bool {
+    on() && setting!("FineShadows") > 0.5
+}
+
+/// Weathered Surfaces: dirt gathers in corners and along the ground, and a close look shows the material's grain.
+pub fn weathered() -> bool {
+    on() && setting!("Weathering") > 0.5
+}
+
+/// Wet Ground (wetness.rs) needs the relit surfaces, and to know what lies open to the sky (dx_level::fine).
+pub fn wet_ground() -> bool {
+    on() && setting!("WetGround") > 0.5
+}
+
 /// The settings that are built into the level's materials (a change reloads the map when switched in play).
-pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "Reflections", "DiegeticScreens"];
+pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "FineShadows", "WetGround", "Weathering", "Reflections", "DiegeticScreens"];
 
 /// What a surface is made of, by its texture's name ("Package.Group.Name").
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -108,18 +123,40 @@ pub fn surface(name: &str) -> Surface {
 /// The light table (dx-level's `Atlas::lights`): 2 texels per light, Bevy-space position + radius (metres), then
 /// Unreal colour x brightness.
 pub fn light_image(lights: &[dx_level::lighting::LightInfo]) -> Image {
-    let w = (lights.len() * 2).max(2) as u32;
-    let mut data: Vec<f32> = Vec::with_capacity(w as usize * 4);
+    let w = (lights.len() * 2).max(4) as u32;
+    let mut data: Vec<f32> = Vec::with_capacity(w as usize * 8);
     for l in lights {
         let p = dx_level::ue_to_bevy(l.pos);
         data.extend_from_slice(&[p[0], p[1], p[2], l.radius * dx_level::METERS_PER_UNIT]);
         data.extend_from_slice(&[l.color[0], l.color[1], l.color[2], 0.0]);
     }
-    while data.len() < w as usize * 4 {
+    // (A second row for what the whole level shares and changes in play: wetness.rs.)
+    while data.len() < w as usize * 8 {
         data.push(0.0);
     }
     let bytes: Vec<u8> = data.iter().flat_map(|f| f.to_le_bytes()).collect();
-    Image::new(Extent3d { width: w, height: 1, depth_or_array_layers: 1 }, TextureDimension::D2, bytes, TextureFormat::Rgba32Float, RenderAssetUsages::RENDER_WORLD)
+    let mut img = Image::new(Extent3d { width: w, height: 2, depth_or_array_layers: 1 }, TextureDimension::D2, bytes, TextureFormat::Rgba32Float, RenderAssetUsages::RENDER_WORLD);
+    img.texture_descriptor.usage |= bevy::render::render_resource::TextureUsages::COPY_DST;
+    img
+}
+
+/// Weathered Surfaces: the nooks, a texel for a texel of the lightmap.
+pub fn nook_image(f: &dx_level::fine::Fine, width: u32) -> Image {
+    let size = Extent3d { width, height: (f.nook.len() as u32 / width.max(1)).max(1), depth_or_array_layers: 1 };
+    let mut img = Image::new(size, TextureDimension::D2, f.nook.clone(), TextureFormat::R8Unorm, RenderAssetUsages::RENDER_WORLD);
+    img.sampler = bevy::image::ImageSampler::linear();
+    img
+}
+
+/// Fine Shadows' tiles (R8) and their index (a texel per block of the mask).
+pub fn fine_images(f: &dx_level::fine::Fine) -> (Image, Image) {
+    let [w, h] = f.size();
+    let mut tiles = f.tiles.clone();
+    tiles.resize((w * h) as usize, 0);
+    let size = |w, h| Extent3d { width: w, height: h, depth_or_array_layers: 1 };
+    let t = Image::new(size(w, h), TextureDimension::D2, tiles, TextureFormat::R8Unorm, RenderAssetUsages::RENDER_WORLD);
+    let i: Vec<u8> = f.index.iter().flat_map(|b| [b[0] as f32, b[1] as f32, b[2] as f32, 0.0]).flat_map(|v| v.to_le_bytes()).collect();
+    (t, Image::new(size(f.blocks[0], f.blocks[1]), TextureDimension::D2, i, TextureFormat::Rgba32Float, RenderAssetUsages::RENDER_WORLD))
 }
 
 /// The visibility mask atlas (same layout as the lightmap).
@@ -204,7 +241,10 @@ pub fn params(name: Option<&str>, p: &mut crate::shadowlight::BspShadowParams) {
     let s = name.map(surface).unwrap_or(MATTE);
     let gain = setting!("RemasterGain");
     let gain = if gain > 0.0 { gain } else { 1.0 };
-    p.r = Vec4::new(if on() { 1.0 } else { 0.0 }, if specular_on() { s.spec } else { 0.0 }, s.roughness, s.metal);
+    // (Past 1: how much the rain changes it.)
+    p.r = Vec4::new(if on() { 1.0 + if wet_ground() { name.map_or(0.0, soaks) } else { 0.0 } } else { 0.0 }, if specular_on() { s.spec } else { 0.0 }, s.roughness, s.metal);
+    let (dirt, grain) = if weathered() { name.map_or((0.0, 0.0), wear) } else { (0.0, 0.0) };
+    p.w = Vec4::new(dirt, grain, 0.0, 0.0);
     p.s = Vec4::new(
         if on() { gain } else { 1.0 },
         if on() { setting!("RemasterAmbient").max(0.0) } else { 0.0 },
@@ -212,6 +252,41 @@ pub fn params(name: Option<&str>, p: &mut crate::shadowlight::BspShadowParams) {
         // Glass never glows (an unlit pane is still a window).
         if emissive_on() && !name.is_some_and(crate::glass::is_glass) { 1.2 } else { 0.0 },
     );
+}
+
+/// How much dirt a surface takes, and how strong its grain is up close. Signs, screens, glass and the like stay clean.
+fn wear(name: &str) -> (f32, f32) {
+    let n = name.to_ascii_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| n.contains(x));
+    let s = surface(name);
+    if s.emissive > 0.0 || has(&["glass", "window", "wndow", "mirror", "water", "sky", "sign", "screen", "poster", "paint", "logo", "book", "map", "clock"]) {
+        (0.0, 0.0)
+    } else if s.metal > 0.0 {
+        (0.6, 0.25)
+    } else if s.roughness < 0.5 {
+        (0.45, 0.12)
+    } else if has(&["carpet", "cloth", "fabric"]) {
+        (0.4, 1.0)
+    } else {
+        (1.0, 1.0)
+    }
+}
+
+/// How rain changes a surface: 0 not at all (glass, lamps, water), 0.3 darker only (grass, soil, cloth), 0.6 a film on
+/// top (metal, tiles, paint), 1 soaks and holds puddles (stone, brick, asphalt).
+fn soaks(name: &str) -> f32 {
+    let n = name.to_ascii_lowercase();
+    let has = |w: &[&str]| w.iter().any(|x| n.contains(x));
+    let s = surface(name);
+    if s.emissive > 0.0 || has(&["glass", "window", "wndow", "mirror", "water", "sky", "sign"]) {
+        0.0
+    } else if has(&["grass", "dirt", "earth", "soil", "carpet", "cloth", "fabric", "leaf", "leaves", "hedge"]) {
+        0.3
+    } else if s.metal > 0.0 || s.roughness < 0.5 {
+        0.6
+    } else {
+        1.0
+    }
 }
 
 #[cfg(test)]
@@ -223,6 +298,10 @@ mod tests {
         assert!(surface("CoreTexMetal.Metal.ClenBrwnRwire_A").metal > 0.0);
         assert!(surface("CoreTexGlass.Glass.ClearGlass").roughness < 0.2);
         assert_eq!(surface("CoreTexBrick.Brick.DrtyReddBrick_A").metal, 0.0);
+        assert_eq!(wear("NYCStreet.Signs.OldSign_A"), (0.0, 0.0));
+        assert_eq!(wear("CoreTexBrick.Brick.DrtyReddBrick_A"), (1.0, 1.0));
+        assert_eq!(soaks("CoreTexGlass.Glass.ClearGlass"), 0.0);
+        assert_eq!(soaks("CoreTexStone.Stone.ClenGreyStone_A"), 1.0);
         assert!(surface("UNATCO.Lights.LightPanel_A").emissive > 0.0);
     }
 }

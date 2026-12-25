@@ -38,7 +38,7 @@ sits (`crate::weapons`, not `crate::hero::weapons`), so files can move without b
 | `modding/` (5) | Support for other people's mods, read from the player's own copies. |
 | `multi/` (21) | Multiplayer: the link, the rooms, deathmatch and its mechanics. |
 | `pawns/` (10) | Everyone and everything that thinks: people, robots, animals. |
-| `render/` (38) | What the GPU draws: the level, light, water, sky and effects. |
+| `render/` (39) | What the GPU draws: the level, light, water, sky and effects. |
 | `session/` (8) | Starting, saving, travelling, settings, and how the app is put together. |
 | `story/` (6) | Conversations, missions and achievements. |
 | `system/` (20) | The machine underneath: platforms, memory, threads, logs, crash reports. |

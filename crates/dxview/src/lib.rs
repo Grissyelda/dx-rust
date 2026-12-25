@@ -196,6 +196,7 @@ pub fn run() {
     dx_level::emissive::set_switch(relight::emissive_on);
     // Bounce Light: one bounce of the level's light baked into the lightmap (cached per map in data_dir/cache).
     dx_level::bounce::set_switch(relight::bounce_strength);
+    dx_level::fine::set_switch(|| relight::fine_on() || relight::wet_ground() || relight::weathered());
     dx_level::bounce::set_cache_dir(Some(unreal_pkg::paths::data_dir().join("cache").join("bounce")));
     unreal_pkg::paths::set_hd_textures_on(setting!("HDTextures") > 0.5);
     init_game_data(&root);

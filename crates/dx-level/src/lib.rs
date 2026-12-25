@@ -30,6 +30,7 @@ pub mod dds;
 pub mod relief;
 pub mod tjunc;
 mod faces;
+pub mod fine;
 mod zones;
 
 pub const METERS_PER_UNIT: f32 = 1.0 / 52.5;
@@ -1123,6 +1124,11 @@ pub fn build_level(
         }
         lights.extend(mesh_lights);
     }
+    // Fine Shadows: the strongest lamps' shadows traced again, finer; and what lies open to the sky.
+    let fine = {
+        let only: Vec<usize> = baked.patches.iter().enumerate().filter(|(_, p)| lit_surfs.contains(&p.surf)).map(|(i, _)| i).collect();
+        fine::build(&mut baked, &only, &batches, name)
+    };
     let nav = nav::NavGraph::build(pkg, classes);
     let bounce_probes = bounce_light(name, &model, &mut baked, &lit_surfs, &tex_cache, &textures, &bsp_collision, &nav);
     let (mesh_actors, actor_list) = actors::build(pkg, classes, &mut lib, &mut textures);
@@ -1191,6 +1197,7 @@ pub fn build_level(
         player_start,
         lightmap: Some({
             let mut atlas = baked.into_atlas();
+            atlas.fine = fine;
             atlas.patches.retain(|p| lit_surfs.contains(&p.surf));
             atlas
         }),

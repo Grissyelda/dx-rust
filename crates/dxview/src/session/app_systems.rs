@@ -378,6 +378,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_systems(Update, hudfade::hud_fade_system)
         .add_plugins(upscale::UpscalePlugin)
         .add_plugins(softmirror::SoftMirrorPlugin)
+        .add_plugins(wetness::WetnessPlugin)
         .add_plugins(ssr::SsrPlugin)
         .add_plugins(lmlights::LmLightsPlugin)
         .add_plugins(grass::GrassPlugin)

@@ -55,6 +55,8 @@ pub struct BspShadowParams {
     /// xy: texture panning speed (PF_AutoUPan / VPan, UV per second), done in the shader on the GPU's clock so the
     /// material never changes after it's made.
     pub u: Vec4,
+    /// Weathered Surfaces: x how much dirt a surface takes, y its grain up close (both 0 = off).
+    pub w: Vec4,
 }
 
 /// Bindless (like StandardMaterial and gpuanim's VertAnim): every BSP material lives in a few shared bind groups, so
@@ -64,7 +66,7 @@ pub struct BspShadowParams {
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
 #[bind_group_data(BspShadowKey)]
 #[data(100, BspShadowParams, binding_array(111))]
-#[bindless(index_table(range(100..106), binding(110)))]
+#[bindless(index_table(range(100..110), binding(110)))]
 pub struct BspShadow {
     pub params: BspShadowParams,
     /// Remastered lighting: how much of each surface's three strongest lights reaches each lightmap texel
@@ -78,6 +80,15 @@ pub struct BspShadow {
     #[texture(104)]
     #[sampler(105)]
     pub detail: Option<Handle<Image>>,
+    /// Fine Shadows (dx_level::fine): the tiles, and which block of the mask has which (tile + 1 per light).
+    #[texture(106)]
+    pub fine: Option<Handle<Image>>,
+    #[texture(107, sample_type = "float", filterable = false)]
+    pub fine_index: Option<Handle<Image>>,
+    /// Weathered Surfaces: how tucked-in each lightmap texel is (dx_level::fine).
+    #[texture(108)]
+    #[sampler(109)]
+    pub nook: Option<Handle<Image>>,
     /// The sky room's faces, drawn far past the map (skyfollow.rs): no dynamic light reaches them.
     pub sky: bool,
     /// A dynamic light here can be a spot light: only the flashlight with Flashlight Cone on (dynlight.rs).
@@ -175,10 +186,14 @@ pub fn bsp_material(base: StandardMaterial) -> BspMaterial {
                 r: Vec4::ZERO,
                 s: Vec4::new(1.0, 0.0, 0.0, 0.0),
                 u: Vec4::ZERO,
+                w: Vec4::ZERO,
             },
             mask: None,
             lights: None,
             detail: None,
+            fine: None,
+            fine_index: None,
+            nook: None,
             sky: false,
             spot_lights: crate::dynlight::flashlight_cone(),
             lm_lights: crate::lmlights::active(),

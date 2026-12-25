@@ -36,6 +36,15 @@
   overlay or notification was enough); only after five seconds in the background without input. And guards' guns are
   lit one a frame, not all at once twice a second. Reading ahead the map behind a nearby exit no longer takes every
   processor core (a 0.1 second hitch the first time a map was seen); it keeps to a few low-priority threads.
+- **Fine Shadows** (*Enhancements*, on in Modern): the shadows of a level's own lamps are worked out again, four times finer
+  than the original's: crisp where something stands, softer further away. The first visit to a map takes longer to
+  load (from a few seconds to half a minute or so, by map and processor); after that it is remembered.
+- **Wet Ground** (*Enhancements*, on in Modern): in the rain, stone and planks darken as they soak and softly give back
+  the light of lamps and lit walls, and a downpour leaves a few shallow puddles with rings in them. Under a roof it stays
+  dry, and it all dries again after the rain.
+- **Weathered Surfaces** (*Enhancements*, on in Modern): dirt gathers along the foot of walls and in corners, long walls lose
+  their wallpaper look, and stone, brick and wood show fine grain up close. Streets are grimier than offices.
+- **Reflections** on floors now find walls, people and lamps further off; before, most of them went missing.
 - **Rain falls again**: in the nightly of 24 December no rain fell and no rain or wind was heard, whatever the Weather setting.
 - **Calmer reflections** (Modern Water): lights mirrored in the waves are smooth streaks instead of sparkling grains, the far
   shore's reflection no longer flickers, and it doesn't go out when you look from high up (the top of the statue).
