@@ -481,7 +481,8 @@ pub fn build(
     };
     let site = Site { eye: Vec3::new(centre.x, eye_y, centre.z), base, ground };
     let city = lay_out(&pano, &site, seed);
-    if city.buildings == 0 {
+    // A sliver of photo between two roofs makes no city: the photo itself stays.
+    if city.buildings < 40 {
         return false;
     }
     println!("city: {} buildings from {base:.0} m out, {} triangles, in {} ms", city.buildings, city.index.len() / 3, t0.elapsed().as_millis());
