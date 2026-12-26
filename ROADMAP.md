@@ -25,8 +25,8 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
 6. **Accessibility** (in, being tested): subtitle sizes, sound captions, color-blind options, aim assist, flash and
    shake limits.
-7. **A richer world** (under way): the look and life of the places themselves, realistic rather than flashy, with the
-   original's models. In this order:
+7. **A richer world** (in, being tested): the look and life of the places themselves, realistic rather than flashy, with the
+   original's models:
    - **Lighting and weather**: finer shadows from the level's own lamps (done), bounced light (done), ground that gets
      wet in the rain (done).
    - **Surfaces, signs and windows**: sharper textures with real grain, deeper brick, grime where walls meet the ground;
@@ -38,8 +38,8 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
      grates (done).
    - **Living interiors**: screens that light the room, drifting dust (done).
    - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark (done).
-   - **Street detail**: gutters, swaying cables, pipes, ledges and curbs.
-   - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows.
+   - **Street detail**: gutters, swaying cables, pipes, ledges and curbs (done).
+   - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows (done).
 
 ## 3.0: VR
 A proper VR game rather than a flat game in a headset: full motion controls and VR gameplay throughout, physical

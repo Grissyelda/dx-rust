@@ -454,6 +454,11 @@ impl std::fmt::Debug for Atlas {
 }
 
 impl Baked {
+    /// The lightmap as it stands: texels across and down, RGBA.
+    pub(crate) fn atlas(&self) -> (u32, u32, &[u8]) {
+        (self.width, self.height, &self.rgba)
+    }
+
     /// Atlas UV of point `p` (Unreal units) on surface `si`.
     pub fn uv1(&self, model: &Model, si: usize, p: [f32; 3]) -> [f32; 2] {
         let full_bright = [2.0 / self.width as f32, 1.0 / self.height as f32];

@@ -131,6 +131,25 @@ fn daltonize(c: vec3<f32>, mode: f32) -> vec3<f32> {
     return clamp(c + add, vec3(0.0), vec3(1.0));
 }
 
+// Film Look (pad1 = how much), in display terms: the darkest tones settle to black instead of grey, shadows lean to a
+// cool night and lamplight to amber, and the picture's corners fall off a little. Nothing lit loses detail.
+fn film(x: vec3<f32>, uv: vec2<f32>, k: f32) -> vec3<f32> {
+    // (A toe: 3% becomes 2.5%, a tenth stays 9.6%, a third gains a hair.)
+    var c = 1.03 * x * (x + 0.006) / (x + 0.014);
+    let l = dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let cool = vec3<f32>(0.93, 1.0, 1.085);
+    let warm = vec3<f32>(1.035, 1.0, 0.95);
+    // Lamplight is known by its colour as well as its brightness; near white is left alone.
+    let amber = clamp((c.r - c.b) * 2.2 + 0.5, 0.0, 1.0);
+    let t = smoothstep(0.08, 0.55, l) * amber;
+    c *= mix(cool, warm, t);
+    c = mix(c, vec3<f32>(l), 0.10 * (1.0 - smoothstep(0.0, 0.25, l)));
+    c = mix(vec3<f32>(dot(c, vec3<f32>(0.2126, 0.7152, 0.0722))), c, 1.0 + 0.07 * smoothstep(0.1, 0.4, l));
+    let q = (uv - 0.5) * vec2<f32>(1.0, 0.82);
+    c *= 1.0 - 0.20 * smoothstep(0.20, 0.85, dot(q, q) * 2.0);
+    return clamp(mix(x, c, k), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var uv = in.uv;
@@ -165,7 +184,10 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
         lin = filmic(lin);
     }
     let display = pow(lin, vec3(1.0 / 2.2));
-    let lifted = pow(display, vec3(1.0 / max(settings.gamma, 0.1)));
+    var lifted = pow(display, vec3(1.0 / max(settings.gamma, 0.1)));
+    if (settings.pad1 > 0.0 && settings.nv <= 0.0) {
+        lifted = film(min(lifted, vec3(1.0)), in.uv, settings.pad1);
+    }
     // Unreal adds the view fog (FlashFog / zone ViewFog) to the finished picture.
     var fogged = min(lifted + vec3(settings.fog_r, settings.fog_g, settings.fog_b), vec3(1.0));
     if (settings.pad0 > 0.5) {

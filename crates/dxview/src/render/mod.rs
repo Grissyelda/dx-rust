@@ -29,6 +29,7 @@ pub(crate) mod shadowlight;
 pub(crate) mod shadows;
 pub(crate) mod shafts;
 pub(crate) mod skyfollow;
+pub(crate) mod cables;
 pub(crate) mod cities;
 pub(crate) mod city;
 pub(crate) mod skyline;

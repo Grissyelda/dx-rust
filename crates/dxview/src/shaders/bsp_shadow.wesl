@@ -22,6 +22,10 @@ import bevy_pbr::render::{
     clustered_forward as clustering,
 };
 import dxview::shadow_spots as spot_shadows;
+@if(DEPTH_PREPASS && BSP_RELIGHT)
+import bevy_pbr::prepass::utils as prepass_utils;
+@if(DEPTH_PREPASS && BSP_RELIGHT)
+import bevy_pbr::render::view_transformations::{position_world_to_clip, depth_ndc_to_view_z};
 @if(BINDLESS)
 import bevy_render::bindless::{bindless_textures_2d, bindless_samplers_filtering};
 @if(BINDLESS)
@@ -417,12 +421,50 @@ fn ggx(ndh: f32, rough: f32) -> f32 {
     return a2 / (3.14159 * d * d);
 }
 
-fn relight(lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>, ids: vec4<f32>, uv_b: vec2<f32>, v: vec3<f32>) -> Relit {
+// Contact shadows: a short walk from the surface toward a lamp through the picture's depth. Whatever stands in the way
+// within a foot and a half - a shoe, a step's edge, a pipe on the wall (not the vertex-animated props: they aren't in the depth picture) - puts its foot in shadow, which the
+// lightmap knows nothing of. 1 = in the light.
+@if(DEPTH_PREPASS && BSP_RELIGHT)
+fn contact(wp: vec3<f32>, n: vec3<f32>, l: vec3<f32>, d: f32, frag: vec2<f32>, dist: f32) -> f32 {
+    let far = min(0.42, d * 0.7);
+    // (Off the surface by more the further away it is: a depth texel covers more there.)
+    let start = wp + n * (0.008 + 0.0028 * dist);
+    let j = fract(52.9829189 * fract(dot(floor(frag), vec2<f32>(0.06711056, 0.00583715))));
+    var dark = 0.0;
+    for (var i = 0; i < 10; i++) {
+        let k = (f32(i) + 0.35 + 0.65 * j) / 10.0;
+        // (Closer steps near the surface.)
+        let p = start + l * far * k * mix(0.45, 1.0, k);
+        let c = position_world_to_clip(p);
+        if (c.w <= 0.01) {
+            break;
+        }
+        let uv = vec2<f32>(c.x / c.w * 0.5 + 0.5, 0.5 - c.y / c.w * 0.5);
+        if (any(uv <= vec2<f32>(0.0)) || any(uv >= vec2<f32>(1.0))) {
+            break;
+        }
+        let px = view_bindings::view.viewport.xy + uv * view_bindings::view.viewport.zw;
+        let scene = prepass_utils::prepass_depth(vec4<f32>(px, 0.0, 0.0), 0u);
+        if (scene <= 0.0) {
+            continue;
+        }
+        // How far in front of the ray the picture is there: behind something thicker than this nothing is known.
+        let gap = depth_ndc_to_view_z(scene) - depth_ndc_to_view_z(c.z / c.w);
+        if (gap > 0.012 + 0.004 * dist && gap < 0.34) {
+            dark = max(dark, 1.0 - 0.75 * k);
+        }
+    }
+    return 1.0 - 0.8 * dark * (1.0 - smoothstep(9.0, 14.0, dist));
+}
+
+fn relight(frag: vec4<f32>, lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>, ids: vec4<f32>, uv_b: vec2<f32>, v: vec3<f32>) -> Relit {
     var s = to_srgb(lm);
     var spec = vec3<f32>(0.0);
     let was = mask_sample(uv_b);
     let vis = reach_at(uv_b, was);
     let gain = bsp.p.z;
+    let dist = distance(wp, view_bindings::view.world_position.xyz);
+    let touch = dist < 14.0 && lights_load(vec2<i32>(0, 1)).z > 0.5;
     for (var c: u32 = 0u; c < 3u; c = c + 1u) {
         let idf = ids[c];
         if (idf < 0.75) {
@@ -447,13 +489,18 @@ fn relight(lm: vec3<f32>, wp: vec3<f32>, flat_n: vec3<f32>, mapped_n: vec3<f32>,
         }
         let mapped = max(dot(m, l * sign(fd + 1e-6)), 0.0);
         // (The lightmap holds this light with the mask's own, coarser shadow: that comes out.)
-        s = s + lc * near * (vis[c] * mapped - was[c] * abs(fd)) * gain;
+        var lit = mapped;
+        @if(DEPTH_PREPASS && BSP_RELIGHT)
+        if (touch && fd > 0.05 && reach * max(lc.r, max(lc.g, lc.b)) * gain > 0.04) {
+            lit = mapped * contact(wp, flat_n, l, d, frag.xy, dist);
+        }
+        s = s + lc * near * (vis[c] * lit - was[c] * abs(fd)) * gain;
         // Highlight: GGX with a Schlick Fresnel (metal tints it by... the caller), energy kept modest.
         let h = normalize(l * sign(fd + 1e-6) + v);
         let ndh = max(dot(m, h), 0.0);
         let f = 0.04 + 0.96 * pow(1.0 - max(dot(h, v), 0.0), 5.0);
         // (The peak is capped: a mirror-smooth surface (glass, r 0.08) peaked at ~800 and blew out under bloom.)
-        spec = spec + lc * reach * mapped * min(ggx(ndh, wet_rough), 12.0) * f * gain * 0.25;
+        spec = spec + lc * reach * lit * min(ggx(ndh, wet_rough), 12.0) * f * gain * 0.25;
     }
     s = max(s, vec3<f32>(0.0)) * bsp.s.x + vec3<f32>(bsp.s.y);
     var out: Relit;
@@ -727,7 +774,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             unlit_glow = bsp.s.w;
         } else {
             let v = normalize(view_bindings::view.world_position.xyz - pbr_input.world_position.xyz);
-            let r = relight(pbr_input.lightmap_light, pbr_input.world_position.xyz, pbr_input.world_normal, mapped_n, in.color, in.uv_b, v);
+            let r = relight(in.position, pbr_input.lightmap_light, pbr_input.world_position.xyz, pbr_input.world_normal, mapped_n, in.color, in.uv_b, v);
             pbr_input.lightmap_light = r.light;
             spec = r.spec * wet_shine;
         }

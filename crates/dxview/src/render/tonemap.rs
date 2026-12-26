@@ -66,6 +66,11 @@ pub fn tonemap_system(
     }
     let exposure = st.now.exp2();
     for mut b in &mut q {
+        // Film Look (gamma.wesl `film`).
+        let film = setting!("FilmLook").clamp(0.0, 1.0);
+        if b.pad1 != film {
+            b.pad1 = film;
+        }
         if b.tm != tm || (b.exposure - exposure).abs() > 1e-4 {
             b.tm = tm;
             b.exposure = exposure;

@@ -385,6 +385,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_plugins(trees::TreesPlugin)
         .add_plugins(statue::StatuePlugin)
         .add_plugins(harbour::HarbourPlugin)
+        .add_plugins(crate::cables::CablesPlugin)
         .add_plugins(crate::interior::InteriorPlugin)
         .add_plugins(glass::GlassPlugin)
         .add_systems(PostUpdate, (upscale::dyn_res_system, upscale::upscale_system).chain().before(bevy::camera::CameraUpdateSystems))

@@ -32,6 +32,7 @@ pub mod tjunc;
 mod faces;
 pub mod fine;
 pub mod floods;
+pub mod street;
 pub mod windows;
 mod zones;
 
@@ -267,6 +268,8 @@ pub struct Level {
     pub name: String,
     pub textures: Vec<TextureImage>,
     pub batches: Vec<Batch>,
+    /// Street Detail's cables (street.rs), strung by dxview.
+    pub cables: Vec<street::Cable>,
     pub player_start: Option<PlayerStart>,
     /// Placed mesh actors (decorations, pickups, characters) in actor-local space.
     pub mesh_actors: Vec<actors::MeshActor>,
@@ -1100,7 +1103,7 @@ pub fn build_level(
         }
     }
     let texture_detail = faces.load_details(&mut lib);
-    let faces::Faces { mut stats, mut textures, mut tex_cache, mut logical, batches, bmin, bmax, zone_sky, sky_area, ladders, floors, walls, floor_groups, lit_surfs, glow_faces, lit_windows, .. } = faces;
+    let faces::Faces { mut stats, mut textures, mut tex_cache, mut logical, mut batches, bmin, bmax, zone_sky, sky_area, ladders, floors, walls, floor_groups, lit_surfs, glow_faces, lit_windows, .. } = faces;
     let mut lights = lighting::collect_lights(pkg, &model, classes);
     // Emissive Surfaces: the glowing faces' light into the lightmap, and their lights for meshes.
     if !glow_faces.is_empty() {
@@ -1152,6 +1155,27 @@ pub fn build_level(
     };
     let nav = nav::NavGraph::build(pkg, classes);
     let bounce_probes = bounce_light(name, &model, &mut baked, &lit_surfs, &tex_cache, &textures, &bsp_collision, &nav);
+    // Street Detail: pipes, gutters, cornices and kerbs on the finished walls (they take the walls' light).
+    let mut cables = Vec::new();
+    if street::on() {
+        let t0 = std::time::Instant::now();
+        let built = street::build(&street::Site {
+            map: name,
+            batches: &batches,
+            textures: &textures,
+            patches: &baked.patches,
+            atlas: baked.atlas(),
+            collision: &bsp_collision,
+            zone_sky: &zone_sky,
+        });
+        if !built.batches.is_empty() {
+            let tris: usize = built.batches.iter().map(|b| b.indices.len() / 3).sum();
+            println!("level: street detail: {} pipes, {:.0} m of gutters and cornices, {:.0} m of kerb, {} cables ({tris} triangles) in {} ms", built.counts.0, built.counts.1, built.counts.2, built.cables.len(), t0.elapsed().as_millis());
+            textures.extend(built.textures);
+            batches.extend(built.batches);
+            cables = built.cables;
+        }
+    }
     let (mesh_actors, actor_list) = actors::build(pkg, classes, &mut lib, &mut textures);
     let movers = {
         let mut resolve = |material: i32, masked_face: bool| -> Option<(usize, bool, f32, f32)> {
@@ -1215,6 +1239,7 @@ pub fn build_level(
         song,
         textures,
         batches,
+        cables,
         player_start,
         lightmap: Some({
             let mut atlas = baked.into_atlas();

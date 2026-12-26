@@ -196,6 +196,7 @@ pub fn run() {
     dx_level::emissive::set_switch(relight::emissive_on);
     dx_level::floods::set_switch(statue::on);
     dx_level::windows::set_switch(relight::lit_windows);
+    dx_level::street::set_switch(cables::on);
     // Bounce Light: one bounce of the level's light baked into the lightmap (cached per map in data_dir/cache).
     dx_level::bounce::set_switch(relight::bounce_strength);
     dx_level::fine::set_switch(|| relight::fine_on() || relight::wet_ground() || relight::weathered());

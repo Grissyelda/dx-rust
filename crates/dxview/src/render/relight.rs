@@ -73,7 +73,7 @@ pub fn wet_ground() -> bool {
 }
 
 /// The settings that are built into the level's materials (a change reloads the map when switched in play).
-pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "FineShadows", "WetGround", "Weathering", "LitWindows", "StatueLight", "Reflections", "DiegeticScreens"];
+pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "FineShadows", "WetGround", "Weathering", "LitWindows", "StatueLight", "StreetDetail", "Reflections", "DiegeticScreens"];
 
 /// What a surface is made of, by its texture's name ("Package.Group.Name").
 #[derive(Clone, Copy, Debug, PartialEq)]

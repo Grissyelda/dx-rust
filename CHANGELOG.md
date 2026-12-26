@@ -55,6 +55,12 @@
   explosion under a roof shakes dust and grit off the ceiling. Street gratings let off soft, turning clouds of steam.
 - **Living Interiors** (*Enhancements*, on in Modern): screens and televisions throw a light on the room that moves with the
   picture, and dust drifts in lit air and in the flashlight's beam. Guards see you no better or worse for it.
+- **Street Detail** (*Enhancements*, on in Modern): downpipes and gutters on the brick houses of Hell's Kitchen, stone
+  cornices, curbstones along raised sidewalks, and a few cables swaying overhead, more of them in Hong Kong. Lit by the
+  same lamps as the walls they hang on. Scenery only: you can't climb or bump into any of it.
+- **Film Look** and **Contact Shadows** (*Enhancements*, on in Modern): deeper blacks, a cooler night against warmer lamps,
+  corners that fall off a little; and a small shadow where feet, steps and pipes meet the floor or wall. What you could
+  make out in the dark, you still can.
 - **Modern Glass** frosts most windows again: with compressed textures (nearly every graphics card) it did nothing.
 - **Fine Shadows** (*Enhancements*, on in Modern): the shadows of a level's own lamps are worked out again, four times finer
   than the original's: crisp where something stands, softer further away. The first visit to a map takes longer to
