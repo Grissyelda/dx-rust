@@ -176,6 +176,16 @@ pub fn hold(key: u64, pos: DVec3, spec: Spec, flicker: f32) {
     }
 }
 
+/// Lights on the walls and floors only, this frame (at, colour x brightness, radius): people, things and what guards
+/// see don't change by them.
+static LOOKS: Mutex<Vec<(DVec3, [f32; 3], f32)>> = Mutex::new(Vec::new());
+
+pub fn hold_look(pos: DVec3, color: [f32; 3], radius: f32) {
+    if let Ok(mut l) = LOOKS.lock() {
+        l.push((pos, color, radius));
+    }
+}
+
 /// The static lights plus whatever dynamic lights are on right now, for vertex lighting.
 pub fn lights(statics: &[LightInfo]) -> Cow<'_, [LightInfo]> {
     let cur = CURRENT.lock().map(|c| c.clone()).unwrap_or_default();
@@ -587,6 +597,14 @@ pub fn dynlight_system(
         }
     }
 
+    if let Ok(mut l) = LOOKS.lock() {
+        active.extend(l.drain(..).map(|(p, c, r)| {
+            let mut i = LightInfo::omni(p.as_vec3().to_array(), c, r);
+            i.emitter = true;
+            (i, Spec::new(0, 255, 0, 0.0))
+        }));
+    }
+
     // The nearest ones become GPU point lights for the BSP. Calibrated so that at half the radius the light adds what
     // the lightmaps give there: ((1 - 0.5) x brightness x 3) in gamma space, then linear. The flashlight's beam
     // always gets a slot (sorted by distance it lost out to nearer lamps, and the pool it threw was gone).
@@ -605,8 +623,8 @@ pub fn dynlight_system(
         match it.next() {
             Some((l, spec)) => {
                 let r_m = l.radius * dx_level::METERS_PER_UNIT;
-                let c = hsv_white(spec.hue, spec.saturation);
                 let b = (l.color[0].max(l.color[1]).max(l.color[2])).max(1e-4);
+                let c = if l.emitter { l.color.map(|v| v / b) } else { hsv_white(spec.hue, spec.saturation) };
                 let k = (1.5 * b).min(1.0).powf(2.2);
                 // Written only when something differs: a changed light is extracted and its clusters redone.
                 let color = Color::srgb(c[0], c[1], c[2]);

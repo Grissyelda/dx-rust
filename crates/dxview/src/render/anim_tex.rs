@@ -9,6 +9,9 @@ use std::sync::Mutex;
 struct Anim {
     handle: Handle<Image>,
     frames: Vec<Image>,
+    /// Each frame's average colour, and all of theirs (what a screen throws on the room: interior.rs).
+    colours: Vec<[f32; 3]>,
+    mean: [f32; 3],
     /// Seconds per frame.
     step: f32,
     t: f32,
@@ -37,6 +40,7 @@ pub fn reset() {
 pub fn register(lib: &mut dx_level::TexLib, path: &str, handle: &Handle<Image>, masked: bool, level: bool) {
     let Some((chain, _min, max)) = lib.anim_chain(path) else { return };
     let mut frames = Vec::new();
+    let mut colours = Vec::new();
     for p in &chain {
         let img = if masked {
             lib.load_image_masked(p)
@@ -44,11 +48,15 @@ pub fn register(lib: &mut dx_level::TexLib, path: &str, handle: &Handle<Image>, 
             lib.load(p).map(|(t, mips)| dx_level::TextureImage { name: p.clone(), width: t.width(), height: t.height(), mips, bc1: false, bc3: false })
         };
         match img {
-            Some(i) => frames.push(crate::make_image(&i)),
+            Some(i) => {
+                colours.push(dx_level::emissive::average_color(&i).unwrap_or([0.3; 3]));
+                frames.push(crate::make_image(&i));
+            }
             None => return,
         }
     }
     let step = if max > 0.0 { 1.0 / max.clamp(0.01, 100.0) } else { 1.0 / 60.0 };
+    let mean = std::array::from_fn(|k| colours.iter().map(|c| c[k]).sum::<f32>() / colours.len().max(1) as f32);
     if let Ok(mut a) = ANIMS.lock() {
         if a.iter().any(|x| x.handle == *handle) {
             return;
@@ -56,8 +64,15 @@ pub fn register(lib: &mut dx_level::TexLib, path: &str, handle: &Handle<Image>, 
         if env_on!("DXVIEW_ANIMLOG") {
             println!("ANIMTEX {path}: {} frames, {:.3} s each", frames.len(), step);
         }
-        a.push(Anim { handle: handle.clone(), frames, step, t: 0.0, at: 0, level, mats: None, seen: 0.0 });
+        a.push(Anim { handle: handle.clone(), frames, colours, mean, step, t: 0.0, at: 0, level, mats: None, seen: 0.0 });
     }
+}
+
+/// The average colour of the picture `id` shows now, and of its whole loop.
+pub fn colour(id: AssetId<Image>) -> Option<([f32; 3], [f32; 3])> {
+    let l = ANIMS.lock().ok()?;
+    let a = l.iter().find(|a| a.handle.id() == id)?;
+    Some((*a.colours.get(a.at)?, a.mean))
 }
 
 /// The images that loop (gpudrive.rs keeps the surfaces showing them CPU-culled).

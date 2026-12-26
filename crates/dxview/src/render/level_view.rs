@@ -134,6 +134,7 @@ pub(crate) struct SetupAssets<'w> {
     pub(crate) mirror_mats: ResMut<'w, Assets<mirror::MirrorMaterial>>,
     pub(crate) water_mats: ResMut<'w, Assets<water::WaterMaterial>>,
     pub(crate) bsp_mats: ResMut<'w, Assets<shadowlight::BspMaterial>>,
+    pub(crate) pane_mats: ResMut<'w, Assets<glass::PaneMaterial>>,
 }
 
 /// What setup's steps make and hand on to the next ones.
@@ -172,7 +173,7 @@ pub(crate) struct BatchShared {
     pub(crate) bsp_cache: std::collections::HashMap<(AssetId<StandardMaterial>, bool, i32), Handle<shadowlight::BspMaterial>>,
     /// Modern Water's caustics: the level's water sheet triangles (Bevy x / z bounds, height), built on first use.
     pub(crate) water_tris: Option<Vec<([f32; 4], f32)>>,
-    pub(crate) glass_mats: std::collections::HashMap<usize, Handle<StandardMaterial>>,
+    pub(crate) glass_mats: std::collections::HashMap<usize, Handle<glass::PaneMaterial>>,
 }
 
 /// Builds the loaded level's entities: surfaces, water, mirrors, mesh actors and movers, the start kit and HUD
@@ -187,7 +188,7 @@ pub(crate) fn setup(
     root_dir: Res<pickups::GameRoot>,
     mirror_mats: ResMut<Assets<mirror::MirrorMaterial>>,
     water_mats: ResMut<Assets<water::WaterMaterial>>,
-    bsp_mats: ResMut<Assets<shadowlight::BspMaterial>>,
+    (bsp_mats, pane_mats): (ResMut<Assets<shadowlight::BspMaterial>>, ResMut<Assets<glass::PaneMaterial>>),
 ) {
     let _prof = crate::prof::scope("main::setup");
     prof::load_mark("start");
@@ -196,7 +197,7 @@ pub(crate) fn setup(
     let modern_water = !perf::lean_rendering() || water::modern() || settings::get("Modern.ModernWater") > 0.5;
     let level = &level_res.0;
     // The asset stores travel together (as ResMut: each is touched only where the steps use it).
-    let mut ast = SetupAssets { meshes, materials, images, mirror_mats, water_mats, bsp_mats };
+    let mut ast = SetupAssets { meshes, materials, images, mirror_mats, water_mats, bsp_mats, pane_mats };
     let (lightmap, lit_lightmap, handles) = level_images(&mut commands, &mut ast, level);
     let mut lb = LevelBuild {
         water_list: water::WaterMats::default(),
@@ -399,7 +400,6 @@ pub(crate) fn batch_tables(
             .filter_map(|b| b.texture)
             .chain(level.movers.iter().flat_map(|m| m.parts.iter()).filter(|p| p.class == SurfaceClass::Translucent).filter_map(|p| p.texture)),
         &mut ast.images,
-        &lb.handles,
     );
     BatchShared {
         modern_water,
@@ -440,6 +440,8 @@ pub(crate) fn spawn_batch(
     if glass_img.is_some() {
         // A plain StandardMaterial multiplies the vertex colour in: the light ids made the pane blinding white.
         mesh.remove_attribute(Mesh::ATTRIBUTE_COLOR);
+        // (Unlit glass has no use for its lightmap's coordinates: where rain falls on it instead.)
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_1, glass::outside(level, b));
     }
     let (mut e, lit_world) = spawn_batch_entity(commands, ast, level, b, mesh, &mat, glass_img, lb, bs);
     if let Some(a) = fixed_bounds {
@@ -624,7 +626,7 @@ pub(crate) fn spawn_batch_entity<'c>(
         // Modern Glass: a frosted pane.
         _ if glass_img.is_some() => {
             let (i, img) = glass_img.unwrap();
-            let gm = bs.glass_mats.entry(i).or_insert_with(|| glass::material(&mut ast.materials, img)).clone();
+            let gm = bs.glass_mats.entry(i).or_insert_with(|| glass::pane(&mut ast.pane_mats, img)).clone();
             commands.spawn((Mesh3d(ast.meshes.add(mesh)), MeshMaterial3d(gm), bevy::light::NotShadowCaster))
         }
         // Water: the WetTexture source picture rippled by the water shader (water.rs).
@@ -998,6 +1000,7 @@ pub(crate) fn register_anim_textures(level: &Level, handles: &[Handle<Image>], r
         anim_tex::register(&mut runtime_assets.lib, &t.name, &handles[i], masked, true);
         scripted_tv::note(&t.name, &handles[i], t);
     }
+    crate::interior::note_level(level, handles);
 }
 
 /// Procedural textures on the level's meshes and surfaces (the augmentation canister's blue Nano_SFX_A glow):

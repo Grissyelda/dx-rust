@@ -385,6 +385,8 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_plugins(trees::TreesPlugin)
         .add_plugins(statue::StatuePlugin)
         .add_plugins(harbour::HarbourPlugin)
+        .add_plugins(crate::interior::InteriorPlugin)
+        .add_plugins(glass::GlassPlugin)
         .add_systems(PostUpdate, (upscale::dyn_res_system, upscale::upscale_system).chain().before(bevy::camera::CameraUpdateSystems))
         .add_systems(Update, achievements::achievements_system.after(ai::npc_system))
         .add_systems(Update, paddiagram::first_time_system)
@@ -474,6 +476,7 @@ pub(crate) fn add_material_plugins(app: &mut App) {
             (
                 bodyfx::fp_body_system.after(skeletal::mirror_skel_system),
                 bodyfx::glow_system.after(bodyfx::fp_body_system),
+                bodyfx::coat_system.after(bodyfx::fp_body_system),
                 healui::heal_ui_system.before(weapons::weapon_system),
                 optfixes::weapon_pointing_system.before(ai::npc_system),
                 optfixes::unconscious_death_system.after(explosion::explosion_system),

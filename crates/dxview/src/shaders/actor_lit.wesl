@@ -254,6 +254,25 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     if (!is_front) {
         n = -n;
     }
+    // Rain on JC (bodyfx.rs coat_system): the cloth a little darker where it lands, and a few beads on the shoulders.
+    var bead = 0.0;
+    @if(VERTEX_COLORS)
+    if (l_wmisc().z > 0.02 && l_misc().z < 0.5) {
+        let soak = l_wmisc().z;
+        let up = smoothstep(-0.3, 0.8, n.y);
+        let patchy = 0.55 + 0.45 * w_noise(rest * 9.0);
+        pbr_input.material.base_color = vec4<f32>(pbr_input.material.base_color.rgb * (1.0 - 0.22 * soak * patchy * (0.35 + 0.65 * up)), pbr_input.material.base_color.a);
+        let q = rest * 95.0;
+        let near = 1.0 - smoothstep(0.35, 0.9, length(fwidth(q)));
+        if (near > 0.0 && n.y > 0.25) {
+            let cell = floor(q);
+            let k = w_hash(cell + 3.7);
+            if (k < 0.16 * soak) {
+                let at = fract(q) - (vec3<f32>(0.5) + (vec3<f32>(w_hash(cell + 11.0), w_hash(cell + 23.0), w_hash(cell + 31.0)) - 0.5) * 0.4);
+                bead = (1.0 - smoothstep(0.10, 0.30, length(at))) * near * smoothstep(0.25, 0.6, n.y);
+            }
+        }
+    }
     let p = in.world_position.xyz;
     var c = vec3<f32>(0.0);
     var spec = vec3<f32>(0.0);
@@ -288,8 +307,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
             let v = max(d / r, 1e-3);
             let lit = l_col(i).rgb * min((1.0 + 2.0 * v * v * v - 3.0 * v * v) / v, 1.0) * shade;
             c = c + lit * 1.5 * max(ndl, 0.0);
-            if (wl.wet > 0.0) {
-                // Wet blood shines.
+            if (wl.wet > 0.0 || bead > 0.0) {
+                // Wet blood and raindrops shine.
                 let h = normalize(to / max(d, 1e-4) + to_eye);
                 spec = spec + lit * pow(max(dot(n, h), 0.0), 70.0);
             }
@@ -303,6 +322,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var shine = vec3<f32>(0.0);
     if (wl.wet > 0.0) {
         shine = pow(clamp(spec * l_misc().y * 0.8, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2)) * wl.wet;
+    }
+    if (bead > 0.0) {
+        // (Each bead picks up whatever light is about, and shines where one is mirrored.)
+        shine += bead * (lin * 0.045 + pow(clamp(spec * l_misc().y, vec3<f32>(0.0), vec3<f32>(1.0)), vec3<f32>(2.2)) * 0.35);
     }
     out.color = vec4<f32>(pbr_input.material.base_color.rgb * lin + shine + wl.glow, pbr_input.material.base_color.a);
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);

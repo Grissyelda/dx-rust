@@ -297,7 +297,7 @@ pub(super) fn turret_turn_and_fire(
         cx.sk.set(m, if t.flash_t > 0.0 { Some(FLASH) } else { None });
     }
     if t.flash_t > 0.0 {
-        crate::dynlight::hold(0xD_1000_0000 | t.actor as u64, t.gun_pos, crate::dynlight::MUZZLE_FLASH, 0.0);
+        crate::dynlight::hold(0xD_1000_0000 | t.actor as u64, t.gun_pos, crate::fx::flash_light(), 0.0);
     }
     // AutoTurretHum on the base while it's on; AutoTurretMove while the gun turns.
     let base_pos = t.base_blocker.map(|b| cx.blockers.list[b].center).unwrap_or(t.gun_pos);

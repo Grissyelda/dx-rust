@@ -438,6 +438,24 @@ pub struct GlowAssets {
     by_aug: HashMap<&'static str, (Handle<StandardMaterial>, Handle<StandardMaterial>)>,
 }
 
+/// Rain on JC's own body, in third person, mirrors and looking down: gathers in half a minute out in it, longer to dry.
+#[allow(clippy::type_complexity)]
+pub fn coat_system(time: Res<Time>, mut wet: Local<f32>, bodies: Query<&SkelBody, Or<(With<crate::skeletal::MirrorSkel>, With<FpBody>)>>, mut mats: ResMut<Assets<crate::skeletal::ActorMaterial>>) {
+    let dt = time.delta_secs().min(0.1);
+    let want = if setting!("WetGround") > 0.5 { (crate::weather::density() / 9.0).clamp(0.0, 1.0) * crate::weather::exposure() } else { 0.0 };
+    *wet += if want > *wet { (want - *wet).min(dt / 25.0) } else { (want - *wet).max(-dt / 60.0) };
+    let now = (*wet * 25.0).round() / 25.0;
+    for s in &bodies {
+        for h in &s.mats {
+            if mats.get(h).is_some_and(|m| m.extension.lights.wmisc.z != now) {
+                if let Some(mut m) = mats.get_mut(h) {
+                    m.extension.lights.wmisc.z = now;
+                }
+            }
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn glow_system(
     mut commands: Commands,

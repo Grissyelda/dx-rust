@@ -50,6 +50,8 @@ struct Gen {
     gravity: bool,
     num: i32,
     spewing: bool,
+    /// The level's own steam (a grating's): smoke puffs that belong to nothing else.
+    steam: bool,
     /// Owned by a faucet (blocker): spews while it's open.
     faucet: Option<usize>,
     /// SetBase(decoration): rides that blocker (offset from its centre); gone with it (DelayedDestroy).
@@ -184,6 +186,7 @@ fn build(level: &dx_level::Level, blockers: &crate::actors::Blockers) -> Vec<Gen
             gravity: b(p, "bGravity", false),
             num: f(p, "numPerSpawn", 1.0) as i32,
             spewing: !triggered || b(p, "bInitiallyOn", true),
+            steam: a.class == "ParticleGenerator" && !b(p, "bGravity", false) && crate::sound::prop(p, "particleTexture").is_none_or(|t| crate::util::contains_ci(&t, "smokepuff")),
             faucet: None,
             follow: None,
             time: 0.0,
@@ -226,6 +229,7 @@ fn build(level: &dx_level::Level, blockers: &crate::actors::Blockers) -> Vec<Gen
             gravity: true,
             num: 5,
             spewing: false,
+            steam: false,
             faucet: Some(bi),
             follow: None,
             time: 0.0,
@@ -303,6 +307,7 @@ fn spec_gen(g: GenSpec) -> Gen {
         gravity: g.gravity,
         num: 1,
         spewing: true,
+        steam: false,
         faucet: None,
         follow: g.follow,
         time: 0.0,
@@ -490,6 +495,22 @@ pub fn particle_system(
             g.size = w;
             g.aspect = h / w.max(1.0);
             g.mat = Some(assets.sprites.material(&mut materials, img));
+        }
+        // Enhanced Effects: a grating's steam in fx.rs's soft clouds, at a rate that suits their size.
+        if g.steam && crate::fx::on() {
+            if let Some(mut v) = g.batch.as_ref().and_then(|(e, _)| sprites.get_mut(*e).ok()) {
+                v.set_if_neq(Visibility::Hidden);
+            }
+            g.parts.clear();
+            g.drawn = 0;
+            if g.spewing {
+                g.time += dt;
+                if g.time > 0.11 {
+                    g.time = 0.0;
+                    crate::fx::steam(g.pos, g.dir * g.eject + DVec3::Z * g.rise, g.life.clamp(0.6, 4.0));
+                }
+            }
+            continue;
         }
         // Spew.
         if g.spewing {

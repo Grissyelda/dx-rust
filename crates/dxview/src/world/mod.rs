@@ -27,3 +27,4 @@ pub(crate) mod weather;
 pub(crate) mod zones;
 pub(crate) mod eaves;
 pub(crate) mod harbour;
+pub(crate) mod interior;

@@ -21,30 +21,37 @@ pub fn is_glass(name: &str) -> bool {
 }
 
 /// The frosted copies of the level's glass textures (texture index -> image), for the textures in `wanted`.
-pub fn images(level: &dx_level::Level, wanted: impl Iterator<Item = usize>, images: &mut Assets<Image>, handles: &[Handle<Image>]) -> HashMap<usize, Handle<Image>> {
+pub fn images(level: &dx_level::Level, wanted: impl Iterator<Item = usize>, images: &mut Assets<Image>) -> HashMap<usize, Handle<Image>> {
     let mut out = HashMap::new();
     if !enabled() {
         return out;
     }
     for i in wanted {
-        if out.contains_key(&i) || !level.textures.get(i).is_some_and(|t| is_glass(&t.name)) {
-            continue;
-        }
-        let Some(src) = handles.get(i).and_then(|h| images.get(h)) else { continue };
-        if let Some(img) = frost(src) {
+        let Some(t) = level.textures.get(i).filter(|t| !out.contains_key(&i) && is_glass(&t.name)) else { continue };
+        if let Some(img) = pixels(t).and_then(|px| frost(&px, t.width as usize, t.height as usize)) {
             out.insert(i, images.add(img));
         }
     }
     out
 }
 
-/// Mip 0 of an RGBA8 image made into frosted glass, with its own mip chain.
-fn frost(src: &Image) -> Option<Image> {
-    if !matches!(src.texture_descriptor.format, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm) {
-        return None;
+/// A level texture's full-size picture as RGBA8. (The level's own copy, not the graphics card's: that one is mostly
+/// compressed, which frosting couldn't read, so most windows stayed clear.)
+fn pixels(t: &dx_level::TextureImage) -> Option<Vec<u8>> {
+    let m = t.mips.first()?;
+    if t.bc3 {
+        return dx_level::dds::decode_level(dx_level::dds::Format::Bc3, m, t.width, t.height).map(|p| p.to_vec());
     }
-    let (w, h) = (src.texture_descriptor.size.width as usize, src.texture_descriptor.size.height as usize);
-    let data = src.data.as_ref()?;
+    if t.bc1 {
+        let mut out = vec![0u8; (t.width * t.height * 4) as usize];
+        unreal_pkg::objects::decode_dxt1(m, t.width as usize, t.height as usize, &mut out)?;
+        return Some(out);
+    }
+    Some(m.clone())
+}
+
+/// An RGBA8 picture made into frosted glass, with its own mip chain.
+fn frost(data: &[u8], w: usize, h: usize) -> Option<Image> {
     if data.len() < w * h * 4 || w == 0 || h == 0 {
         return None;
     }
@@ -66,7 +73,8 @@ fn frost(src: &Image) -> Option<Image> {
         // Frost: a dim blue-grey veil; streaks: the picture itself, lifted a little.
         let k = ((lum - mean) / span).clamp(0.0, 1.0);
         let mix = |c: f32, tint: f32| ((tint * 0.3 * (1.0 - k) + (c * 0.6 + 0.12).min(0.55) * k) * 255.0).round() as u8;
-        let a = 0.1 + 0.32 * k;
+        // (Thin: most windows are two or three faces deep.)
+        let a = 0.05 + 0.18 * k;
         top.extend_from_slice(&[mix(r, 0.74), mix(g, 0.82), mix(b, 0.88), (a * 255.0).round() as u8]);
     }
     // Box-filtered mips (sRGB treated as linear: close enough for a soft veil).
@@ -115,7 +123,11 @@ fn frost(src: &Image) -> Option<Image> {
 
 /// The material of a frosted pane: blended, seen from both sides, unlit (Unreal's glass is unlit too).
 pub fn material(materials: &mut Assets<StandardMaterial>, image: Handle<Image>) -> Handle<StandardMaterial> {
-    materials.add(StandardMaterial {
+    materials.add(look(image))
+}
+
+fn look(image: Handle<Image>) -> StandardMaterial {
+    StandardMaterial {
         base_color_texture: Some(image),
         base_color: Color::WHITE,
         unlit: true,
@@ -123,5 +135,100 @@ pub fn material(materials: &mut Assets<StandardMaterial>, image: Handle<Image>) 
         cull_mode: None,
         alpha_mode: AlphaMode::Blend,
         ..default()
-    })
+    }
 }
+
+/// A window of the level's own: the same glass, and in the rain drops on it (shaders/wet_pane.wesl, with Wet Ground).
+pub type PaneMaterial = bevy::pbr::ExtendedMaterial<StandardMaterial, WetPane>;
+
+#[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone, Default)]
+pub struct WetPane {
+    /// x how wet, y the light of the place.
+    #[uniform(100)]
+    pub rain: Vec4,
+}
+
+pub const PANE_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("41d0c7be-93a5-4e62-8f1d-6b2a70e95c38");
+pub const DROPS_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("f06b2e17-7c4d-4a90-b3e8-15d9a4c8270e");
+
+impl bevy::pbr::MaterialExtension for WetPane {
+    fn fragment_shader() -> bevy::shader::ShaderRef {
+        PANE_SHADER.into()
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+}
+
+pub fn pane(materials: &mut Assets<PaneMaterial>, image: Handle<Image>) -> Handle<PaneMaterial> {
+    materials.add(PaneMaterial { base: look(image), extension: WetPane::default() })
+}
+
+/// Which of a batch's panes have the open sky on one side, a value for each corner.
+pub fn outside(level: &dx_level::Level, b: &dx_level::Batch) -> Vec<[f32; 2]> {
+    let mut out = vec![[0.0; 2]; b.positions.len()];
+    for t in b.indices.chunks_exact(3) {
+        let at = |i: u32| Vec3::from(b.positions[i as usize]);
+        let mid = (at(t[0]) + at(t[1]) + at(t[2])) / 3.0;
+        let n = Vec3::from(b.normals[t[0] as usize]);
+        let open = [0.35, -0.35].into_iter().any(|s| {
+            let u = dx_level::bevy_to_ue((mid + n * s).to_array());
+            let z = level.collision.zone_at(glam::DVec3::new(u[0] as f64, u[1] as f64, u[2] as f64));
+            z > 0 && level.zone_sky.get(z as usize).copied().unwrap_or(false)
+        });
+        if open {
+            if env_on!("DXVIEW_GLASSLOG") {
+                println!("GLASS outside {:.0?} normal {:.1?}", dx_level::bevy_to_ue(mid.to_array()), dx_level::bevy_to_ue(n.to_array()).map(|v| v / 52.5));
+            }
+            for &i in t {
+                out[i as usize] = [1.0, 0.0];
+            }
+        }
+    }
+    out
+}
+
+pub struct GlassPlugin;
+
+impl Plugin for GlassPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_plugins(bevy::pbr::MaterialPlugin::<PaneMaterial>::default())
+            .add_systems(Startup, |mut shaders: ResMut<Assets<Shader>>| {
+                let _ = shaders.insert(&DROPS_SHADER, crate::util::shader("raindrops", include_str!("../shaders/raindrops.wesl")));
+                let _ = shaders.insert(&PANE_SHADER, crate::util::shader("wet_pane", include_str!("../shaders/wet_pane.wesl")));
+            })
+            .add_systems(Update, rain_system);
+    }
+}
+
+/// Drops gather in a few seconds of rain, and are half a minute drying.
+fn rain_system(time: Res<Time>, mut wet: Local<f32>, mut mats: ResMut<Assets<PaneMaterial>>, eye: Query<&Transform, With<crate::FlyCam>>, level: Option<Res<crate::LevelRes>>, mut lit: Local<(f32, f32)>) {
+    let dt = time.delta_secs().min(0.1);
+    let want = if setting!("WetGround") > 0.5 { (crate::weather::density() / 9.0).clamp(0.0, 1.0) } else { 0.0 };
+    *wet += if want > *wet { (want - *wet).min(dt / 4.0) } else { (want - *wet).max(-dt / 30.0) };
+    if *wet <= 0.0 && want <= 0.0 && lit.1 <= 0.0 {
+        return;
+    }
+    lit.1 -= dt;
+    if lit.1 <= 0.0 {
+        lit.1 = 0.5;
+        if let (Some(t), Some(l)) = (eye.iter().next(), &level) {
+            let u = dx_level::bevy_to_ue(t.translation.to_array()).map(|v| v as f64);
+            lit.0 = crate::stealth::light_at(&l.0, glam::DVec3::from(u)).clamp(0.0, 1.0);
+        }
+    }
+    let rain = Vec4::new((*wet * 40.0).round() / 40.0, (lit.0 * 20.0).round() / 20.0, 0.0, 0.0);
+    let old: Vec<_> = mats.iter().filter(|(_, m)| m.extension.rain != rain).map(|(id, _)| id).collect();
+    for id in old {
+        if let Some(mut m) = mats.get_mut(id) {
+            m.extension.rain = rain;
+        }
+    }
+    if *wet <= 0.0 {
+        lit.1 = 0.0;
+    }
+}
+

@@ -349,13 +349,13 @@ pub(super) fn fire_effects(h: &mut Held, cx: &mut WeaponCx, flashes: &mut Query<
             let rt = DVec3::new(r.x as f64, r.z as f64, r.y as f64);
             let e = bevy_to_ue(cam.translation.to_array());
             let e = DVec3::new(e[0] as f64, e[1] as f64, e[2] as f64);
-            crate::fx::muzzle(e + fwd * 40.0 + rt * 8.0 - DVec3::Z * 8.0, fwd);
+            crate::fx::muzzle(e + fwd * 40.0 + rt * 8.0 - DVec3::Z * 8.0, fwd, true);
             crate::wisp::player_shot(e + fwd * 40.0 + rt * 8.0 - DVec3::Z * 8.0, fwd);
             crate::hudfade::note();
         }
         crate::dynlight::flash(
             player.body.location + fwd * player.params.radius * 2.0,
-            crate::dynlight::MUZZLE_FLASH,
+            crate::fx::flash_light(),
             0.1,
         );
     }

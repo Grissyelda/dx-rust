@@ -336,6 +336,8 @@ pub(crate) fn write_wounds(list: &[Rec], dead: f32, mats_list: &[Handle<ActorMat
     for h in mats_list {
         let Some(m) = mats.get(h) else { continue };
         let l = &m.extension.lights;
+        // (z: rain on JC's coat, bodyfx.rs.)
+        let wmisc = wmisc.with_z(l.wmisc.z);
         if l.wpos == wpos && l.winfo == winfo && l.wmisc == wmisc {
             continue;
         }

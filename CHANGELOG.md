@@ -44,7 +44,14 @@
 - **Harbor Life** (*Enhancements*, on in Modern): flashing buoys, patrol boats with wakes and searchlights, a distant
   helicopter, and searchlights over Liberty Island. Scenery only: nothing out there sees you.
 - In the rain, water drips and runs off the edges of roofs and ledges, and goes on for a while after it stops.
-  With *Wet Ground* on, drops gather on the rifle's scope while you stand out in it.
+  With *Wet Ground* on, drops gather on the rifle's scope and on window glass that faces the sky, and JC's coat darkens
+  a little and carries a few beads.
+- **Heavier firefights** (*Enhanced Effects*): gun smoke builds up and hangs in a room, lit by every shot (outdoors the
+  wind takes it); guards' guns flash and spit sparks, and the flash reaches further; chips lie about for a while; an
+  explosion under a roof shakes dust and grit off the ceiling. Street gratings let off soft, turning clouds of steam.
+- **Living Interiors** (*Enhancements*, on in Modern): screens and televisions throw a light on the room that moves with the
+  picture, and dust drifts in lit air and in the flashlight's beam. Guards see you no better or worse for it.
+- **Modern Glass** frosts most windows again: with compressed textures (nearly every graphics card) it did nothing.
 - **Fine Shadows** (*Enhancements*, on in Modern): the shadows of a level's own lamps are worked out again, four times finer
   than the original's: crisp where something stands, softer further away. The first visit to a map takes longer to
   load (from a few seconds to half a minute or so, by map and processor); after that it is remembered.

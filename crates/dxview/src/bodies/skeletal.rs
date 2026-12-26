@@ -514,7 +514,7 @@ pub struct SkelBody {
     pub(crate) root: Entity,
     pub(crate) nodes: Vec<Entity>,
     meshes: Vec<Entity>,
-    mats: Vec<Handle<ActorMaterial>>,
+    pub(crate) mats: Vec<Handle<ActorMaterial>>,
     /// Pose on screen, and the pose a cross-fade started from.
     pub(crate) pose: Vec<Trs>,
     /// Frames left in which the section meshes' Transforms are touched, and whether any was on screen last frame:

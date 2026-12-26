@@ -33,13 +33,12 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
      signs and lit windows that throw their light on the street, windows with curtains and depth behind them (done).
    - **Statue and stonework**: finer detail and proper floodlighting on the statue and its base (done).
    - **Harbor life**: searchlights, patrol boats with wakes, buoy lights, distant helicopters (done).
-   - **Rain on things**: water running off roof edges and drops on the scope (done); drops on window glass and JC's
-     coat.
+   - **Rain on things**: water running off roof edges, drops on the scope and on window glass, JC's coat (done).
    - **Heavier firefights**: gun smoke that hangs in the light, brighter flashes, chips and dust off cover, steam from
-     grates.
-   - **Living interiors**: screens that light the room, drifting dust, swaying cables.
+     grates (done).
+   - **Living interiors**: screens that light the room, drifting dust (done).
    - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark.
-   - **Street detail**: gutters, cables, pipes, ledges and curbs.
+   - **Street detail**: gutters, swaying cables, pipes, ledges and curbs.
    - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows.
 
 ## 3.0: VR

@@ -3,7 +3,10 @@
 //! - Bullet impacts by surface: sparks off metal, dust off stone and concrete, splinters off wood, earth off
 //!   ground, glints off glass, little splashes off water.
 //! - Explosions: a burst of sparks and embers, and dark smoke that rolls up and hangs about.
-//! - Gunfire: a wisp of smoke from the muzzle.
+//! - Gunfire: a wisp of smoke from the muzzle, and in a room it stays: sustained fire fills the air with a haze that
+//!   hangs for a while and lights up with every flash. Outdoors the wind takes it.
+//! - Explosions under a roof shake dust off the ceiling.
+//! - Steam from gratings (particles.rs) in soft, turning clouds.
 //! - Hits on people: a fine spray of blood.
 //! - Electricity (elements.rs): sparks crawling over water.
 //! - Waves breaking on walls (surf.rs, with Modern Water): sheets of drops and the mist they leave.
@@ -85,6 +88,8 @@ struct P {
     hot: f32,
     /// Leaves smoke behind (burning debris): seconds until the next puff.
     trail: Option<f32>,
+    /// Hanging gun smoke: the standing light on it; it takes the passing lights as they come (col.w = how thick).
+    haze: Option<f32>,
 }
 
 impl Default for P {
@@ -107,6 +112,7 @@ impl Default for P {
             spin: 0.0,
             hot: 0.0,
             trail: None,
+            haze: None,
         }
     }
 }
@@ -150,7 +156,9 @@ fn heat(t: f32) -> [f32; 3] {
 enum Req {
     Impact { at: DVec3, normal: DVec3, dir: DVec3, group: Option<String> },
     Explosion { at: DVec3, radius: f32 },
-    Muzzle { at: DVec3, dir: DVec3 },
+    /// `own`: the player's (his gun draws its own flash).
+    Muzzle { at: DVec3, dir: DVec3, own: bool },
+    Steam { at: DVec3, vel: DVec3, life: f32 },
     Blood { at: DVec3, dir: DVec3 },
     Sparks { at: DVec3, n: usize, speed: f64, col: [f32; 4] },
     /// A wave thrown up a wall: where, away from the wall, how high (m).
@@ -179,8 +187,22 @@ pub fn explosion(at: DVec3, radius: f32) {
     push(Req::Explosion { at, radius });
 }
 
-pub fn muzzle(at: DVec3, dir: DVec3) {
-    push(Req::Muzzle { at, dir });
+pub fn muzzle(at: DVec3, dir: DVec3, own: bool) {
+    push(Req::Muzzle { at, dir, own });
+}
+
+/// The light of a gun going off: reaches further with Enhanced Effects.
+pub fn flash_light() -> crate::dynlight::Spec {
+    let mut s = crate::dynlight::MUZZLE_FLASH;
+    if on() {
+        s.radius = 4.6;
+    }
+    s
+}
+
+/// A puff of steam let go at `at`, for `life` seconds.
+pub fn steam(at: DVec3, vel: DVec3, life: f32) {
+    push(Req::Steam { at, vel, life });
 }
 
 pub fn blood(at: DVec3, dir: DVec3) {
@@ -243,7 +265,7 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
     let s = &mut st.seed;
     let mut out: Vec<P> = Vec::new();
     let at_req = match &r {
-        Req::Impact { at, .. } | Req::Explosion { at, .. } | Req::Muzzle { at, .. } | Req::Blood { at, .. } | Req::Sparks { at, .. } | Req::Spray { at, .. } => *at,
+        Req::Impact { at, .. } | Req::Explosion { at, .. } | Req::Muzzle { at, .. } | Req::Blood { at, .. } | Req::Sparks { at, .. } | Req::Spray { at, .. } | Req::Steam { at, .. } => *at,
     };
     match r {
         Req::Spray { at, out: away, high } => {
@@ -381,7 +403,8 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                 out.push(P {
                     pos: at,
                     vel: v * (90.0 + rnd(s) * 240.0),
-                    max: 0.8 + rnd(s) as f32 * 0.8,
+                    // (They lie about for a bit.)
+                    max: 3.5 + rnd(s) as f32 * 4.0,
                     size: (z, z),
                     col: c,
                     col_end: c,
@@ -477,6 +500,54 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                     });
                 }
             }
+            // Under a roof: dust and grit shaken off the ceiling, trickling down a moment later.
+            for _ in 0..12 {
+                let off = DVec3::new(rnd(s) * 2.0 - 1.0, rnd(s) * 2.0 - 1.0, 0.0) * r * 1.5;
+                let from = at + DVec3::Z * 12.0;
+                let side = level.collision.trace(from, from + off, DVec3::ZERO);
+                let p = from + off * (side.fraction * 0.95);
+                let h = level.collision.trace(p, p + DVec3::Z * 640.0, DVec3::ZERO);
+                let top = p + DVec3::Z * (640.0 * h.fraction - 3.0);
+                if h.fraction >= 1.0 || h.normal.z > -0.5 || under_sky(level, top) {
+                    continue;
+                }
+                let late = off.length() as f32 / 900.0 + rnd(s) as f32 * 0.5;
+                for k in 0..3 {
+                    out.push(P {
+                        pos: top + rand_dir(s) * DVec3::new(9.0, 9.0, 0.0),
+                        vel: DVec3::Z * -(10.0 + rnd(s) * 30.0) + rand_dir(s) * 6.0,
+                        life: -late - k as f32 * 0.18,
+                        max: 1.6 + rnd(s) as f32 * 1.2,
+                        size: (3.0, 15.0 + rnd(s) as f32 * 9.0),
+                        col: [0.56, 0.53, 0.48, 0.30],
+                        col_end: [0.56, 0.53, 0.48, 0.0],
+                        gravity: 45.0,
+                        drag: 0.9,
+                        sprite: Sprite::Smoke(k),
+                        rot: (rnd(s) * 6.28) as f32,
+                        spin: (rnd(s) - 0.5) as f32,
+                        ..default()
+                    });
+                }
+                for _ in 0..4 {
+                    let z = 0.4 + rnd(s) as f32 * 0.6;
+                    out.push(P {
+                        pos: top + rand_dir(s) * DVec3::new(12.0, 12.0, 0.0),
+                        life: -late - rnd(s) as f32 * 0.6,
+                        max: 3.0,
+                        size: (z, z),
+                        col: [0.45, 0.43, 0.40, 1.0],
+                        col_end: [0.45, 0.43, 0.40, 1.0],
+                        gravity: 760.0,
+                        drag: 0.3,
+                        bounce: true,
+                        sprite: Sprite::Chip((rnd(s) * 3.0) as u8),
+                        rot: (rnd(s) * 6.28) as f32,
+                        spin: (rnd(s) - 0.5) as f32 * 20.0,
+                        ..default()
+                    });
+                }
+            }
             // The smoke: black at the heart, thinning to grey as it climbs.
             for i in 0..(12 + (r / 26.0) as usize).min(34) {
                 let off = rand_dir(s) * r * 0.3 * rnd(s);
@@ -497,7 +568,65 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
                 });
             }
         }
-        Req::Muzzle { at, dir } => {
+        Req::Steam { at, vel, life } => {
+            let blow = blown(level, at);
+            out.push(P {
+                pos: at + rand_dir(s) * DVec3::new(15.0, 15.0, 2.0),
+                vel: vel * (0.8 + 0.4 * rnd(s)) + rand_dir(s) * 5.0 + blow * 0.5,
+                max: life * (0.9 + rnd(s) as f32 * 0.7),
+                size: (4.0 + rnd(s) as f32 * 3.0, 24.0 + rnd(s) as f32 * 14.0),
+                col: [0.80, 0.82, 0.85, 0.21],
+                col_end: [0.80, 0.82, 0.85, 0.0],
+                gravity: -12.0,
+                drag: 0.5,
+                sprite: Sprite::Smoke((rnd(s) * 4.0) as u8),
+                rot: (rnd(s) * 6.28) as f32,
+                spin: (rnd(s) - 0.5) as f32 * 1.1,
+                ..default()
+            });
+        }
+        Req::Muzzle { at, dir, own } => {
+            if !own {
+                out.push(P { pos: at, max: 0.055, size: (13.0, 7.0), col: [2.6, 1.8, 0.9, 1.0], glow: true, sprite: Sprite::Flash, rot: (rnd(s) * 6.28) as f32, ..default() });
+                for _ in 0..3 {
+                    out.push(P {
+                        pos: at,
+                        vel: (dir + rand_dir(s) * 0.35).normalize_or(dir) * (260.0 + rnd(s) * 420.0),
+                        max: 0.07 + rnd(s) as f32 * 0.10,
+                        size: (0.7, 0.3),
+                        drag: 2.0,
+                        glow: true,
+                        streak: true,
+                        sprite: Sprite::Spark,
+                        hot: 0.9,
+                        ..default()
+                    });
+                }
+            }
+            // What stays in the air: each shot thickens the cloud that's there, or starts one.
+            let spot = at + dir * (14.0 + rnd(s) * 40.0) + rand_dir(s) * 10.0 + DVec3::Z * 5.0;
+            let open = under_sky(level, at);
+            let near = st.ps.iter_mut().find(|p| p.haze.is_some() && p.life < p.max * 0.7 && p.pos.distance(spot) < 38.0);
+            if let Some(p) = near {
+                p.col[3] = (p.col[3] + 0.022).min(if open { 0.08 } else { 0.15 });
+                p.max = (p.life + if open { 2.5 } else { 11.0 }).min(26.0).max(p.max);
+            } else if st.ps.iter().filter(|p| p.haze.is_some()).count() < 70 {
+                let light = (0.10 + 1.3 * crate::stealth::light_at(level, spot)).min(1.0);
+                out.push(P {
+                    pos: spot,
+                    vel: dir * 12.0 + rand_dir(s) * 5.0 + DVec3::Z * 4.0 + blown(level, at),
+                    max: if open { 2.5 + rnd(s) as f32 } else { 9.0 + rnd(s) as f32 * 6.0 },
+                    size: (9.0, 34.0 + rnd(s) as f32 * 18.0),
+                    col: [0.52, 0.52, 0.54, 0.035],
+                    gravity: -0.6,
+                    drag: if open { 0.1 } else { 0.35 },
+                    sprite: Sprite::Smoke((rnd(s) * 4.0) as u8),
+                    rot: (rnd(s) * 6.28) as f32,
+                    spin: (rnd(s) - 0.5) as f32 * 0.22,
+                    haze: Some(light),
+                    ..default()
+                });
+            }
             for _ in 0..3 {
                 out.push(P {
                     pos: at + dir * (rnd(s) * 6.0),
@@ -560,7 +689,7 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
     }
     // Smoke, dust and blood take the light where they are (the glowing ones make their own).
     let lit = (0.12 + 1.5 * crate::stealth::light_at(level, at_req)).min(1.1);
-    for p in out.iter_mut().filter(|p| !p.glow) {
+    for p in out.iter_mut().filter(|p| !p.glow && p.haze.is_none()) {
         for i in 0..3 {
             // (Written as seen; the light is linear.)
             p.col[i] = p.col[i].powf(2.2) * lit;
@@ -568,6 +697,17 @@ fn spawn(st: &mut FxState, r: Req, level: &dx_level::Level) {
         }
     }
     st.ps.extend(out);
+}
+
+/// Open to the sky here?
+fn under_sky(level: &dx_level::Level, p: DVec3) -> bool {
+    let z = level.collision.zone_at(p);
+    z > 0 && level.zone_sky.get(z as usize).copied().unwrap_or(false)
+}
+
+/// The wind on smoke at `p` (none indoors).
+fn blown(level: &dx_level::Level, p: DVec3) -> DVec3 {
+    if under_sky(level, p) { DVec3::new(26.0, 11.0, 0.0) * (0.5 + 4.0 * crate::weather::wind() as f64) } else { DVec3::ZERO }
 }
 
 fn hash2(x: i32, y: i32, s: u32) -> f32 {
@@ -807,9 +947,26 @@ pub fn fx_system(
                 explosion(at + h.normal * 40.0 + f * -200.0, 256.0);
             }
             if k.is_multiple_of(5) {
-                muzzle(e + f * 40.0, f);
+                muzzle(e + f * 40.0, f, false);
                 blood(at + h.normal * 30.0 - f * 120.0, f);
             }
+        }
+    }
+    // DXVIEW_FXTEST=2: a gun going off across the view, and an explosion every 12 s.
+    if std::env::var("DXVIEW_FXTEST").is_ok_and(|v| v == "2") && on() {
+        let e = dx_level::bevy_to_ue(cam.translation.to_array());
+        let e = DVec3::new(e[0] as f64, e[1] as f64, e[2] as f64);
+        let f = cam.forward().as_vec3();
+        let f = DVec3::new(f.x as f64, f.z as f64, f.y as f64);
+        let side = DVec3::new(-f.y, f.x, 0.0).normalize_or_zero();
+        let k = time.elapsed_secs();
+        if (k * 6.0) as u64 != ((k - time.delta_secs()) * 6.0) as u64 {
+            let at = e + f * 170.0 + side * 50.0;
+            muzzle(at, -side, false);
+            crate::dynlight::flash(at, flash_light(), 0.1);
+        }
+        if (k / 12.0) as u64 != ((k - time.delta_secs()) / 12.0) as u64 {
+            explosion(e + f * 260.0, 256.0);
         }
     }
     let reqs: Vec<Req> = REQS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
@@ -832,6 +989,10 @@ pub fn fx_system(
         p.rot += p.spin * dt;
         if p.life >= p.max {
             return false;
+        }
+        // (Not yet: dust still to come loose.)
+        if p.life < 0.0 {
+            return true;
         }
         let d = dt as f64;
         p.vel.z -= p.gravity * d;
@@ -917,7 +1078,7 @@ pub fn fx_system(
         let mut idx = Vec::new();
         // Blended ones far to near, so nearer smoke covers farther.
         // (Each particle's distance is taken once, not twice per comparison.)
-        let mut list: Vec<(f64, &P)> = st.ps.iter().filter(|p| p.glow == glow).map(|p| (if glow { 0.0 } else { p.pos.distance_squared(eye) }, p)).collect();
+        let mut list: Vec<(f64, &P)> = st.ps.iter().filter(|p| p.glow == glow && p.life >= 0.0).map(|p| (if glow { 0.0 } else { p.pos.distance_squared(eye) }, p)).collect();
         if !glow {
             list.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
         }
@@ -932,8 +1093,27 @@ pub fn fx_system(
                 let h = heat(p.hot * (1.0 - t).powf(0.8));
                 c = [h[0], h[1], h[2], (1.0 - t * t).max(0.0)];
             } else if !glow {
+                if let Some(light) = p.haze {
+                    // Hanging smoke, lit by whatever goes off in it.
+                    let at = p.pos.as_vec3();
+                    let mut l = [light; 3];
+                    crate::dynlight::with_current_copy(|now| {
+                        for d in now {
+                            let k = 1.0 - at.distance(Vec3::from(d.pos)) / d.radius.max(1.0);
+                            if k > 0.0 {
+                                for i in 0..3 {
+                                    l[i] += d.color[i] * k * 2.2;
+                                }
+                            }
+                        }
+                    });
+                    for i in 0..3 {
+                        c[i] = (p.col[i] * l[i].min(1.6)).powf(2.2);
+                    }
+                    c[3] = p.col[3] * (p.life / 0.8).min(1.0) * (1.0 - t).min(0.45) / 0.45;
+                }
                 // Smoke and dust fade in quickly as well as out; solid bits stay whole to the last.
-                c[3] *= if puff { (p.life / 0.06).min(1.0) } else { ((1.0 - t) / 0.15).min(1.0) };
+                c[3] *= if p.haze.is_some() { 1.0 } else if puff { (p.life / 0.06).min(1.0) } else { ((1.0 - t) / 0.15).min(1.0) };
             }
             let k = pos.len() as u32;
             let cell = p.sprite.cell();

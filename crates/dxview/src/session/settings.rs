@@ -204,6 +204,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("LitWindows", 0.0),
     ("StatueLight", 0.0),
     ("HarbourLife", 0.0),
+    ("LivingInteriors", 0.0),
     ("Tonemapping", 0.0),
     ("Reflections", 0.0),
     ("EyeAdaptation", 0.0),
