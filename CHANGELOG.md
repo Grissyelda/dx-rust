@@ -19,6 +19,10 @@
   Towers stand where the original's skyline has them, stepped, spired and crowned, with lit windows, floodlit tops,
   blinking roof lights, glowing terminals and traffic along the shore, smoke-lit sky and searchlights. It sinks into the
   haze when it rains, lights up with the lightning and mirrors in the harbour. *Original Photos* keeps the old one.
+- **Hong Kong and Paris have cities of their own** (3D Skyline: *Modern City*): slab towers and tall banks with neon signs
+  and lit edges over Wan Chai, dark hills behind; round Paris, mansard roofs and chimneys to the horizon, domes and
+  church towers in floodlight, and the iron tower. (Paris and the desert bases no longer get a ring of New York towers:
+  the game had taken a picture of clouds for a skyline.)
 - **A storm's own sea** (Modern Water): the tallest crests spill over in ragged whitecaps, what they spill trails behind
   them, and in the thick of it threads of old foam are strung out along the wind. Seen from above, waves show their
   moonlit side and silt hangs in slow clouds.

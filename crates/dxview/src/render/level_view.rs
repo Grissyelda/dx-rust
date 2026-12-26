@@ -454,7 +454,7 @@ pub(crate) fn spawn_batch(
     if b.sky {
         let off = Vec3::from(level.sky_rooms.get(b.sky_room as usize).copied().or(level.sky_origin).unwrap_or([0.0; 3]));
         e.insert((Transform::from_translation(-off), RenderLayers::layer(1), skyfollow::SkyBatch, skyfollow::SkyRoom(b.sky_room)));
-        if b.class == SurfaceClass::Masked {
+        if b.class == SurfaceClass::Masked && b.texture.is_some_and(|t| skyline::is_skyline(&level.textures[t].name)) {
             e.insert(skyline::SkyPanel);
         }
     }

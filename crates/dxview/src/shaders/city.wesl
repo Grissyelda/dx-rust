@@ -15,6 +15,8 @@ struct CityParams {
     haze: vec4<f32>,
     // To the moon, and its strength.
     moon: vec4<f32>,
+    // x: which city (0 New York, 1 Hong Kong, 2 Paris).
+    b: vec4<f32>,
 }
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> p: CityParams;
@@ -68,6 +70,24 @@ fn windows(uv: vec2<f32>, foot: vec2<f32>, bay: vec2<f32>, s: f32, seed: f32, li
     return room(hash1(h * 23.0 + seed), cool) * on * glass * mix(strength, 0.75, many);
 }
 
+// A made-up letter: a few strokes across and down in a square, no two alike.
+fn letter(q: vec2<f32>, h: f32) -> f32 {
+    let f = fract(q);
+    var ink = 0.0;
+    for (var i = 0; i < 3; i++) {
+        let k = f32(i);
+        let y = 0.18 + 0.32 * k + 0.10 * (hash1(h * 71.0 + k) - 0.5);
+        let x0 = 0.14 + 0.25 * step(0.6, hash1(h * 37.0 + k));
+        let x1 = 0.86 - 0.25 * step(0.65, hash1(h * 53.0 + k));
+        ink = max(ink, step(abs(f.y - y), 0.055) * step(x0, f.x) * step(f.x, x1) * step(0.15, hash1(h * 19.0 + k)));
+        let x = 0.24 + 0.26 * k + 0.08 * (hash1(h * 91.0 + k) - 0.5);
+        let y0 = 0.12 + 0.35 * step(0.6, hash1(h * 43.0 + k));
+        let y1 = 0.88 - 0.35 * step(0.6, hash1(h * 61.0 + k));
+        ink = max(ink, step(abs(f.x - x), 0.05) * step(y0, f.y) * step(f.y, y1) * step(0.3, hash1(h * 29.0 + k)));
+    }
+    return ink;
+}
+
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
@@ -82,7 +102,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         // (Whole turns of the horizon, so it meets itself.)
         let bank = 0.72 + 0.20 * sin(uv.x * 9.0 + globals.time * 0.011) + 0.13 * sin(uv.x * 23.0 - globals.time * 0.017 + up * 3.0);
         let fall = pow(1.0 - up, 3.0) * smoothstep(0.0, 0.04, up);
-        let c = mix(vec3<f32>(0.030, 0.021, 0.019), vec3<f32>(0.078, 0.038, 0.014), pow(1.0 - up, 5.0));
+        var c = mix(vec3<f32>(0.030, 0.021, 0.019), vec3<f32>(0.078, 0.038, 0.014), pow(1.0 - up, 5.0));
+        if (p.b.x > 0.5 && p.b.x < 1.5) {
+            // (Hong Kong's is half neon.)
+            c = mix(vec3<f32>(0.020, 0.018, 0.034), vec3<f32>(0.066, 0.034, 0.034), pow(1.0 - up, 4.0));
+        }
         return vec4<f32>(c * fall * bank * tint.r * tint.r * (1.0 - 0.45 * clamp(p.a.w - 1.0, 0.0, 1.0)), 0.0);
     }
     if (kind == 8) {
@@ -106,27 +130,36 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     // (Squares, avenues and terminals burn brighter than the blocks between them.)
     let along = atan2(in.world_position.z, in.world_position.x) * 60.0;
     let busy = 0.25 + 1.5 * pow(vnoise1(along), 3.0) + 0.5 * pow(vnoise1(along * 4.3 + 7.0), 3.0);
-    let street = exp(-max(uv.y, 0.0) / mix(9.0, 24.0, h2));
-    col += tint * vec3<f32>(0.62, 0.27, 0.075) * street * busy * 0.55;
+    let paris = p.b.x > 1.5;
+    let hk = p.b.x > 0.5 && !paris;
+    let street = exp(-max(uv.y, 0.0) / select(mix(9.0, 24.0, h2), 7.0, paris));
+    col += tint * select(vec3<f32>(0.62, 0.27, 0.075), vec3<f32>(0.46, 0.22, 0.13), hk) * street * busy * select(select(0.55, 0.24, hk), 0.15, paris);
 
     if (kind == 0 || kind == 2) {
         // ---- windows
-        let bay = vec2<f32>(mix(2.8, 4.6, h1), mix(3.4, 4.3, h2));
+        var bay = vec2<f32>(mix(2.8, 4.6, h1), mix(3.4, 4.3, h2));
+        if (hk) { bay = vec2<f32>(mix(2.4, 3.4, h1), 2.9); }
+        if (paris) { bay = vec2<f32>(mix(2.3, 2.9, h1), 3.4); }
         let need = max(max(foot.x * 2.8 / bay.x, foot.y * 2.8 / bay.y), 1.0);
         let level = log2(need);
         let k = floor(level);
         let s = exp2(k);
         // One in five stands nearly dark; a few work the whole night. Fewer lights the higher up.
         var lit = select(0.07 + 0.36 * h3 * h3, 0.025, hash1(seed + 0.93) < 0.2) * p.a.w;
+        if (hk) { lit = lit * 1.35 + 0.07; }
+        if (paris) { lit = 0.05 + 0.16 * h3; }
         lit *= mix(1.25, 0.75, clamp(uv.y / max(tall, 1.0), 0.0, 1.0));
         // Offices are cooler and whiter, homes warm.
-        let cool = select(0.10, 0.50, h1 > 0.70);
+        var cool = select(0.10, 0.50, h1 > 0.70);
+        if (hk) { cool = 0.28 + 0.45 * h2; }
+        if (paris) { cool = 0.04; }
         let e = mix(windows(uv, foot, bay, s, seed, lit, cool), windows(uv, foot, bay, s * 2.0, seed, lit, cool), smoothstep(0.35, 1.0, level - k));
-        col += e * mix(1.0, 2.2, hash1(seed + 0.52)) * mix(vec3<f32>(1.0), tint * 1.6, 0.35);
+        // (Close by, a window is a lit room behind glass, not a lamp.)
+        col += e * mix(1.0, select(2.2, 1.3, hk || paris), hash1(seed + 0.52)) * select(1.0, mix(0.5, 1.0, smoothstep(150.0, 600.0, dist)), hk || paris) * mix(vec3<f32>(1.0), tint * 1.6, 0.35);
         // Ribs up the taller fronts catch a little of it.
         col *= 0.88 + 0.12 * stripe(uv.x / (bay.x * 4.0), foot.x / (bay.x * 4.0), 0.12, 0.88);
     }
-    if (kind == 0 && tall > 110.0 && h2 > 0.93) {
+    if (kind == 0 && tall > 110.0 && h2 > select(0.93, 0.80, hk)) {
         // One of the new glass ones: lit in cold bands from within.
         let band = stripe(uv.y / 13.0, foot.y / 13.0, 0.10, 0.62) * (0.5 + 0.5 * hash1(floor(uv.y / 13.0) + seed * 50.0));
         col += vec3<f32>(0.03, 0.17, 0.24) * band * (0.35 + 0.65 * clamp(uv.y / tall, 0.0, 1.0));
@@ -147,6 +180,74 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         else if (h2 > 0.66) { flood = vec3<f32>(1.0, 0.93, 0.82); }
         let ribs = 0.55 + 0.45 * stripe(uv.x / 5.0, foot.x / 5.0, 0.25, 0.85);
         col += flood * mix(0.30, 0.02, sqrt(up)) * ribs * (0.45 + 0.55 * max(dot(n, normalize(vec3<f32>(-away.x, 0.0, -away.z))), 0.0));
+    }
+    if (kind == 9) {
+        // ---- neon: letters glowing on a dark board; far off, its colour alone
+        let cell = floor(uv);
+        let ink = letter(uv, hash3(vec3<f32>(cell, seed * 311.0)));
+        let far = smoothstep(0.05, 0.22, max(foot.x, foot.y));
+        // One in eight has a bad tube; one in six runs its letters in turn.
+        var on = 1.0;
+        if (h1 > 0.88) { on = 0.35 + 0.65 * step(0.25, hash1(floor(t * 9.0) + seed * 77.0) + step(0.5, sin(t * 0.7 + seed * 30.0))); }
+        else if (h1 > 0.72) { on = 0.35 + 0.65 * smoothstep(-0.2, 0.5, sin(t * 1.8 - (uv.x + uv.y) * 0.9 + seed * 20.0)); }
+        let hot = mix(tint, vec3<f32>(1.0), 0.16);
+        col = tint * tint * 0.035 + hot * mix(ink * 1.9, 0.42, far) * on * mix(0.6, 1.2, h3);
+    }
+    if (kind == 10) {
+        // Lines of light up a tower's edges, a slow wave running up them.
+        let wave = 0.55 + 0.45 * sin(uv.y * 0.035 - t * 0.55 + seed * 25.0);
+        col = tint * (0.35 + 0.95 * wave * wave);
+    }
+    if (kind == 11) {
+        // ---- the hills: dark woods, a road's lamps winding up them and a few houses
+        let tree = vnoise1(uv.x / 9.0) * 0.5 + vnoise1(uv.x / 23.0 + uv.y / 15.0) * 0.5;
+        col = vec3<f32>(0.0050, 0.0068, 0.0070) * (0.6 + 0.7 * tree) * (1.0 + 0.8 * moon);
+        let r = max(max(foot.x, foot.y) * 0.8, 1.6);
+        let keep = (1.6 / r) * (1.6 / r);
+        for (var k = 0; k < 2; k++) {
+            let size = select(vec2<f32>(46.0, 30.0), vec2<f32>(30.0, 400.0), k == 1);
+            var q = uv;
+            if (k == 1) { q.y -= 70.0 + 38.0 * sin(uv.x / 210.0) + 200.0; }
+            let id = floor(q / size);
+            let h = hash3(vec3<f32>(id, 3.0 + f32(k)));
+            let at = select(vec2<f32>(0.2 + 0.6 * h, 0.2 + 0.6 * hash1(h * 91.0)), vec2<f32>(0.5, 0.5), k == 1);
+            let d = (fract(q / size) - at) * size;
+            let few = select(step(0.80 + 0.17 * clamp(uv.y / 220.0, 0.0, 1.0), h), step(0.3, h), k == 1);
+            col += mix(vec3<f32>(1.0, 0.62, 0.28), vec3<f32>(0.9, 0.95, 1.0), step(0.93, h)) * exp(-dot(d, d) / (r * r)) * keep * few * 1.6;
+        }
+    }
+    if (kind == 12) {
+        // ---- zinc: seams down the slope, dormers in a row, a few lit
+        let bay = 3.4;
+        let d = stripe(uv.x / bay, foot.x / bay, 0.30, 0.70) * smoothstep(0.7, 1.0, uv.y) * smoothstep(3.6, 3.3, uv.y);
+        let h = hash3(vec3<f32>(floor(uv.x / bay), seed * 517.0, 2.0));
+        let zinc = tint * (vec3<f32>(0.012, 0.014, 0.019) + vec3<f32>(0.030, 0.036, 0.050) * moon);
+        col = zinc * (0.86 + 0.14 * stripe(uv.x / 0.85, foot.x / 0.85, 0.1, 0.9)) + tint * vec3<f32>(0.10, 0.05, 0.02) * exp(-uv.y / 2.0) * busy * 0.4;
+        col = mix(col, room(hash1(h * 23.0), 0.04) * step(h, 0.17) * 0.8 + vec3<f32>(0.008), d * 0.85);
+    }
+    if (kind == 13) {
+        // ---- the iron tower: crossed girders in gold light, brightest over each platform
+        let cell = clamp(tall * 0.05 * (1.15 - uv.y / tall), 3.2, 15.0);
+        let q = vec2<f32>(uv.x, uv.y) / cell;
+        let w = max(max(foot.x, foot.y) / cell, 0.01);
+        let a = abs(fract(q.x + q.y) - 0.5);
+        let b = abs(fract(q.x - q.y) - 0.5);
+        let bar = max(max(smoothstep(0.10 + w, 0.10, 0.5 - a), smoothstep(0.10 + w, 0.10, 0.5 - b)), smoothstep(0.10 + w, 0.10, abs(fract(q.y) - 0.5)));
+        let near = 1.0 - smoothstep(0.25, 0.6, w);
+        if (near > 0.5 && bar < 0.25) {
+            discard;
+        }
+        let deck = select(select(select(0.0, 57.0, uv.y > 57.0), 115.0, uv.y > 115.0), 276.0, uv.y > 276.0);
+        let pool = exp(-(uv.y - deck) / 42.0);
+        col = tint * (0.16 + 0.42 * pool) * mix(0.62, 0.55 + 0.45 * bar, near);
+    }
+    if (kind == 14) {
+        // ---- stone in floodlight, strongest at its foot; columns and ledges in relief
+        let up = clamp(uv.y / max(tall, 1.0), 0.0, 1.0);
+        let ribs = 0.62 + 0.38 * stripe(uv.x / 3.6, foot.x / 3.6, 0.22, 0.86);
+        let ledge = 0.80 + 0.20 * stripe(uv.y / 11.0, foot.y / 11.0, 0.10, 0.96);
+        let facing = 0.45 + 0.55 * abs(dot(n, normalize(vec3<f32>(away.x, 0.0, away.z))));
+        col += tint * vec3<f32>(1.0, 0.74, 0.42) * mix(0.34, 0.10, sqrt(up)) * ribs * ledge * facing;
     }
     if (kind == 3) {
         // Masts and plant rooms: against the sky only.

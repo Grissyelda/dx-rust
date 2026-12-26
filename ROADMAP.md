@@ -37,7 +37,7 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Heavier firefights**: gun smoke that hangs in the light, brighter flashes, chips and dust off cover, steam from
      grates (done).
    - **Living interiors**: screens that light the room, drifting dust (done).
-   - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark.
+   - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark (done).
    - **Street detail**: gutters, swaying cables, pipes, ledges and curbs.
    - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows.
 

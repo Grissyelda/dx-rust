@@ -241,7 +241,7 @@ pub fn dust_system(
     let dt = time.delta_secs().min(0.1);
     let t = time.elapsed_secs_wrapped();
     // A few at a time find out what light they're in.
-    for _ in 0..(if inside { 9 } else { 0 }) {
+    for _ in 0..(if inside { 4 } else { 0 }) {
         st.next = (st.next + 1) % MOTES;
         let m = &mut st.motes[st.next];
         m.want = light(lvl, m.p).unwrap_or(Vec3::ZERO);

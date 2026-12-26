@@ -390,7 +390,7 @@ impl Enhance {
                 let mut t = debug_mode_choice();
                 t.key = "Skyline".into();
                 t.label = "3D Skyline".into();
-                t.help = "The city across the water (New York). Modern City: a night-time downtown in real 3D - towers standing where the original skyline photos have them, with lit windows, floodlit crowns, blinking roof lights and a waterfront with traffic, sinking into the haze when it rains. Original Photos: the photos themselves, cut into buildings at their own distances.".into();
+                t.help = "The city round the map (New York, Hong Kong, Paris). Modern City: a night-time city in real 3D; in New York - towers standing where the original skyline photos have them, with lit windows, floodlit crowns, blinking roof lights and a waterfront with traffic, sinking into the haze when it rains. Original Photos (New York only): the photos themselves, cut into buildings at their own distances.".into();
                 t.kind = ChoiceKind::Enum(vec!["Off".into(), "Modern City".into(), "Original Photos".into()]);
                 t.value = setting!("Skyline");
                 t.saved = t.value;

@@ -110,6 +110,9 @@ pub fn skyline_system(
         let mut photo = false;
         if want == 1 {
             photo = crate::city::build(&mut commands, &mut meshes, &mut cities, lvl, (centre, half), &mut seed);
+            if !photo {
+                crate::city::build_own(&mut commands, &mut meshes, &mut cities, lvl, (centre, half), &mut seed);
+            }
         }
         if want == 2 {
             photo = build_photo_skyline(&mut commands, &mut meshes, &mut materials, &mut images, lvl, centre, half, &mut seed);
@@ -172,6 +175,11 @@ pub struct Panorama {
     pub e_hi: f32,
 }
 
+/// A picture of a city, not of clouds or the moon?
+pub fn is_skyline(texture: &str) -> bool {
+    !["cloud", "moon", "star"].iter().any(|w| crate::util::contains_ci(texture, w))
+}
+
 pub fn panorama(lvl: &dx_level::Level) -> Option<Panorama> {
     let origin = Vec3::from(lvl.sky_origin?);
     struct Tri {
@@ -184,6 +192,10 @@ pub fn panorama(lvl: &dx_level::Level) -> Option<Panorama> {
     let (mut e_lo, mut e_hi) = (f32::MAX, f32::MIN);
     for b in lvl.batches.iter().filter(|b| b.sky && b.class == dx_level::SurfaceClass::Masked) {
         let Some(ti) = b.texture else { continue };
+        // (Clouds and the moon are see-through pictures too: taken for a skyline they put a Manhattan round Paris.)
+        if !is_skyline(&lvl.textures[ti].name) {
+            continue;
+        }
         if let std::collections::hash_map::Entry::Vacant(e) = decoded.entry(ti) {
             let Some(px) = mip0_rgba(&lvl.textures[ti]) else { continue };
             e.insert(px);

@@ -2,7 +2,7 @@
 //! the original's sky has its skyline photos (New York), they lay it out: the tallest towers follow the photo's roofline
 //! as seen from the middle of the map and take their stone's colour from it, so the silhouette everyone knows is still
 //! there. In front of them stand rows of lower blocks down to a waterfront with lamps and traffic. The lights are drawn by
-//! shaders/city.wesl, never finer than the picture can show.
+//! shaders/city.wesl, never finer than the picture can show. Hong Kong and Paris have no photos: cities.rs lays them out.
 
 use crate::skyline::{Panorama, SkylinePart};
 use bevy::asset::RenderAssetUsages;
@@ -20,6 +20,8 @@ pub struct CityParams {
     pub a: Vec4,
     pub haze: Vec4,
     pub moon: Vec4,
+    /// x: which city (0 New York, 1 Hong Kong, 2 Paris).
+    pub b: Vec4,
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -57,7 +59,7 @@ pub fn setup_city_shader(mut shaders: ResMut<Assets<Shader>>) {
 
 /// What a wall is (the shader's `kind`).
 #[derive(Clone, Copy)]
-enum Kind {
+pub(crate) enum Kind {
     Windows = 0,
     Plain = 1,
     Crown = 2,
@@ -69,6 +71,15 @@ enum Kind {
     /// Behind it all: the city's light in the smoke over it, and searchlights.
     Glow = 7,
     Beam = 8,
+    /// Neon: letters in a glowing colour, and thin lines of light up a tower's edges.
+    Sign = 9,
+    Strip = 10,
+    /// A dark ridge with a few lamps.
+    Hill = 11,
+    /// Zinc roofs with dormers; the iron tower; stone in floodlight.
+    Mansard = 12,
+    Lattice = 13,
+    Monument = 14,
 }
 
 /// The city's mesh being put together.
@@ -85,23 +96,23 @@ pub struct Build {
 
 /// One building's own look.
 #[derive(Clone, Copy)]
-struct Look {
-    seed: f32,
-    tint: [f32; 3],
+pub(crate) struct Look {
+    pub seed: f32,
+    pub tint: [f32; 3],
     /// Its height over the street, metres.
-    tall: f32,
+    pub tall: f32,
 }
 
 /// An upright box: middle of its foot, half sizes along its own two directions, and the way it is turned.
 #[derive(Clone, Copy)]
-struct Block {
-    foot: Vec3,
-    half: Vec2,
-    turn: f32,
+pub(crate) struct Block {
+    pub foot: Vec3,
+    pub half: Vec2,
+    pub turn: f32,
 }
 
 impl Block {
-    fn corners(&self) -> [Vec2; 4] {
+    pub fn corners(&self) -> [Vec2; 4] {
         let (s, c) = self.turn.sin_cos();
         [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(a, b)| {
             let (x, z) = (a * self.half.x, b * self.half.y);
@@ -112,7 +123,7 @@ impl Block {
 
 impl Build {
     /// `from`: a point behind the face (inside the building).
-    fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], look: &Look, kind: Kind, from: Vec3) {
+    pub(crate) fn quad(&mut self, p: [Vec3; 4], uv: [[f32; 2]; 4], look: &Look, kind: Kind, from: Vec3) {
         let n = (p[1] - p[0]).cross(p[3] - p[0]).normalize_or(Vec3::Y);
         let n = if n.dot((p[0] + p[2]) * 0.5 - from) < 0.0 { -n } else { n };
         let k = self.pos.len() as u32;
@@ -127,7 +138,7 @@ impl Build {
     }
 
     /// The walls and roof of `b` from height `lo` to `hi` over the street; `narrow` = how much smaller the top is.
-    fn block(&mut self, b: &Block, lo: f32, hi: f32, narrow: f32, look: &Look, kind: Kind) {
+    pub(crate) fn block(&mut self, b: &Block, lo: f32, hi: f32, narrow: f32, look: &Look, kind: Kind) {
         let c = b.corners();
         let mid = Vec2::new(b.foot.x, b.foot.z);
         let top = c.map(|p| mid + (p - mid) * narrow);
@@ -219,9 +230,14 @@ impl Build {
         }
     }
 
-    fn beacon(&mut self, foot: Vec3, at: f32, look: &Look) {
+    pub(crate) fn beacon(&mut self, foot: Vec3, at: f32, look: &Look) {
         let b = Block { foot, half: Vec2::splat(1.6), turn: 0.6 };
         self.block(&b, at, at + 3.2, 1.0, look, Kind::Beacon);
+    }
+
+    #[cfg(test)]
+    pub fn points(&self) -> &[[f32; 3]] {
+        &self.pos
     }
 
     fn mesh(self) -> Mesh {
@@ -438,9 +454,9 @@ pub fn lights(pano: &Panorama, site: &Site, seed: &mut u64) -> Build {
 const CLEAR: f32 = 1.0 / 9500.0;
 const STORMY: f32 = 1.0 / 1900.0;
 
-fn params(ground: f32, lvl: &dx_level::Level) -> CityParams {
+fn params(ground: f32, lvl: &dx_level::Level, which: f32) -> CityParams {
     let moon = crate::shafts::moon_dir(lvl).unwrap_or(Vec3::new(0.3, 0.8, 0.5));
-    CityParams { a: Vec4::new(ground, CLEAR, 0.0, 1.0), haze: Vec4::new(0.036, 0.021, 0.013, 0.0), moon: moon.extend(1.0) }
+    CityParams { a: Vec4::new(ground, CLEAR, 0.0, 1.0), haze: Vec4::new(0.036, 0.021, 0.013, 0.0), moon: moon.extend(1.0), b: Vec4::new(which, 0.0, 0.0, 0.0) }
 }
 
 /// How far out the towers begin: a mile and more across a harbour, a few streets away where the photo towers over the map
@@ -487,13 +503,46 @@ pub fn build(
     }
     println!("city: {} buildings from {base:.0} m out, {} triangles, in {} ms", city.buildings, city.index.len() / 3, t0.elapsed().as_millis());
     let glow = lights(&pano, &site, seed);
+    spawn(commands, meshes, materials, city, glow, params(ground, lvl, 0.0));
+    true
+}
+
+/// Hong Kong or Paris, which have no photos to follow (cities.rs).
+pub fn build_own(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<CityMaterial>,
+    lvl: &dx_level::Level,
+    (centre, half): (Vec3, f32),
+    seed: &mut u64,
+) {
+    use crate::skyline::City;
+    let which = crate::skyline::city(&lvl.name);
+    // (VersaLife's sky holds the original's own model of the street outside; the chateau stands in the country; and
+    // nobody is to know where Everett's house is.)
+    let m = lvl.name.to_ascii_lowercase();
+    if m.contains("versalife") || m.contains("chateau") || m.contains("everett") {
+        return;
+    }
+    let t0 = std::time::Instant::now();
+    let site = crate::cities::site(lvl, centre, half);
+    let (city, glow, k) = match which {
+        Some(City::HongKong) => (crate::cities::hong_kong(&site, seed), crate::cities::glow(&site, 1.1), 1.0),
+        Some(City::Paris) => (crate::cities::paris(&site, seed), crate::cities::glow(&site, 0.75), 2.0),
+        _ => return,
+    };
+    println!("city: {} buildings from {:.0} m out, street at {:.0} m, {} triangles, in {} ms", city.buildings, site.base, site.ground, city.index.len() / 3, t0.elapsed().as_millis());
+    spawn(commands, meshes, materials, city, glow, params(site.ground, lvl, k));
+}
+
+fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<CityMaterial>, city: Build, glow: Build, params: CityParams) {
     for (what, light) in [(city, false), (glow, true)] {
         if what.pos.is_empty() {
             continue;
         }
         commands.spawn((
             Mesh3d(meshes.add(what.mesh())),
-            MeshMaterial3d(materials.add(CityMaterial { params: params(ground, lvl), light })),
+            MeshMaterial3d(materials.add(CityMaterial { params, light })),
             Transform::default(),
             RenderLayers::from_layers(&[0, crate::mirror::WORLD_LAYER]),
             SkylinePart,
@@ -502,7 +551,6 @@ pub fn build(
             bevy::light::NotShadowReceiver,
         ));
     }
-    true
 }
 
 /// The air thickens in the rain, and lightning shows the city for a moment.
