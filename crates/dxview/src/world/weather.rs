@@ -295,6 +295,8 @@ pub struct WeatherState {
     ceil_new: u32,
     /// The drawn level's roofs (built once per map).
     roofs: Option<Roofs>,
+    /// Where water runs off them (eaves.rs).
+    eaves: Option<crate::eaves::Eaves>,
     /// GPU rain (see weather_system): when each drop / splashlet slot frees up, the next slot to fill, when the next
     /// batch is spawned, the last clock reading, and old-style water rings still to come (time, place).
     drop_end: Vec<f32>,
@@ -320,7 +322,7 @@ const BATCH: f32 = 0.2;
 #[derive(Default)]
 pub(crate) struct Roofs {
     cells: std::collections::HashMap<(i32, i32), Vec<u32>>,
-    tris: Vec<[DVec3; 3]>,
+    pub(crate) tris: Vec<[DVec3; 3]>,
 }
 
 const ROOF_CELL: f64 = 128.0;
@@ -361,7 +363,7 @@ impl Roofs {
     }
 
     /// The highest drawn surface straight below `p` (within `depth` units), as its height.
-    fn below(&self, p: DVec3, depth: f64) -> Option<f64> {
+    pub(crate) fn below(&self, p: DVec3, depth: f64) -> Option<f64> {
         let key = ((p.x / ROOF_CELL).floor() as i32, (p.y / ROOF_CELL).floor() as i32);
         let mut best: Option<f64> = None;
         for &i in self.cells.get(&key)? {
@@ -828,37 +830,15 @@ pub fn weather_system(
             let (p0, v0) = (bv(pos), bv(vel));
             let top_y = bv(DVec3::new(0.0, 0.0, col_top))[1];
             new_drops.push((slot, [p0[0], p0[1], p0[2], t0, v0[0], v0[1], v0[2], t_end_abs, len * dx_level::METERS_PER_UNIT, glow, top_y, 0.0]));
-            // Precipitator.Impact: a crown of 3-5 droplets thrown out round the impact, mostly up off the surface
-            // (only where it's seen).
+            // (Only where it's seen.)
             if let Some((at, n)) = lands.filter(|_| !snow) {
                 if (at - eye).dot(fwd) > 0.0 && at.distance(eye) < 1500.0 {
-                    let t1 = if n.z.abs() < 0.9 { n.cross(DVec3::Z) } else { n.cross(DVec3::X) }.normalize_or_zero();
-                    let t2 = n.cross(t1);
-                    let count = 3 + (rnd(&mut seed) * 3.0) as usize;
-                    let a0 = rnd(&mut seed) * std::f64::consts::TAU;
-                    let nb = {
-                        let v = bv(n);
-                        Vec3::from(v).normalize_or(Vec3::Y)
-                    };
-                    let base = Vec3::from(bv(at));
-                    for k in 0..count {
-                        let sslot = st.splash_next % MAX_SPLASHES;
-                        if st.splash_end[sslot] > t_batch {
-                            break;
-                        }
-                        let a = a0 + k as f64 / count as f64 * std::f64::consts::TAU + (rnd(&mut seed) - 0.5) * 0.8;
-                        let out = (t1 * a.cos() + t2 * a.sin()) * (25.0 + rnd(&mut seed) * 45.0);
-                        let up = n * (45.0 + rnd(&mut seed) * 55.0);
-                        let slife = (0.18 + rnd(&mut seed) * 0.17) as f32;
-                        let st0 = t0 + t_end as f32;
-                        st.splash_end[sslot] = st0 + slife;
-                        st.splash_next = sslot + 1;
-                        let sp = bv(at + n * 0.5);
-                        let sv = bv(out + up);
-                        new_splashes.push((sslot, [sp[0], sp[1], sp[2], st0, sv[0], sv[1], sv[2], slife, nb.x, nb.y, nb.z, nb.dot(base)]));
-                    }
+                    crown(&mut st, &mut seed, at, n, t0 + t_end as f32, t_batch, &mut new_splashes);
                 }
             }
+        }
+        if !snow {
+            run_off(&mut st, lvl, &mut seed, me, eye, t_batch, &mut new_drops, &mut new_splashes);
         }
     }
     st.seed = seed;
@@ -1164,6 +1144,99 @@ pub fn setup_rain_shader(mut shaders: ResMut<Assets<Shader>>) {
     let _ = shaders.insert(&RAIN_SHADER, crate::util::shader("rain", include_str!("../shaders/rain.wesl")));
 }
 
+/// Between `c` and `at` straight below it: where the water begins, if `at` is in water.
+pub(crate) fn water_surface(lvl: &dx_level::Level, c: DVec3, at: DVec3) -> Option<f64> {
+    crate::actors::water_at(lvl, at)?;
+    let (mut a, mut b) = (c, at);
+    if crate::actors::water_at(lvl, a).is_some() {
+        return Some(a.z + 1.0);
+    }
+    for _ in 0..12 {
+        let m = (a + b) * 0.5;
+        if crate::actors::water_at(lvl, m).is_some() {
+            b = m;
+        } else {
+            a = m;
+        }
+    }
+    Some(b.z)
+}
+
+/// Precipitator.Impact: a crown of 3-5 droplets thrown out round the impact, mostly up off the surface.
+fn crown(st: &mut WeatherState, seed: &mut u64, at: DVec3, n: DVec3, when: f32, t_batch: f32, out: &mut Vec<(usize, [f32; 12])>) {
+    let t1 = if n.z.abs() < 0.9 { n.cross(DVec3::Z) } else { n.cross(DVec3::X) }.normalize_or_zero();
+    let t2 = n.cross(t1);
+    let count = 3 + (rnd(seed) * 3.0) as usize;
+    let a0 = rnd(seed) * std::f64::consts::TAU;
+    let nb = Vec3::from(bv(n)).normalize_or(Vec3::Y);
+    let base = Vec3::from(bv(at));
+    for k in 0..count {
+        let sslot = st.splash_next % MAX_SPLASHES;
+        if st.splash_end[sslot] > t_batch {
+            break;
+        }
+        let a = a0 + k as f64 / count as f64 * std::f64::consts::TAU + (rnd(seed) - 0.5) * 0.8;
+        let away = (t1 * a.cos() + t2 * a.sin()) * (25.0 + rnd(seed) * 45.0);
+        let up = n * (45.0 + rnd(seed) * 55.0);
+        let slife = (0.18 + rnd(seed) * 0.17) as f32;
+        st.splash_end[sslot] = when + slife;
+        st.splash_next = sslot + 1;
+        let sp = bv(at + n * 0.5);
+        let sv = bv(away + up);
+        out.push((sslot, [sp[0], sp[1], sp[2], when, sv[0], sv[1], sv[2], slife, nb.x, nb.y, nb.z, nb.dot(base)]));
+    }
+}
+
+/// Water off the eaves near the player (eaves.rs): as much as the roofs are wet, so it goes on after the rain.
+fn run_off(st: &mut WeatherState, lvl: &dx_level::Level, seed: &mut u64, me: DVec3, eye: DVec3, t_batch: f32, drops: &mut Vec<(usize, [f32; 12])>, splashes: &mut Vec<(usize, [f32; 12])>) {
+    let wet = wetness();
+    if wet < 0.05 {
+        return;
+    }
+    let Some(roofs) = st.roofs.take() else { return };
+    let mut eaves = st.eaves.take().unwrap_or_else(|| crate::eaves::Eaves::build(&roofs));
+    eaves.update(&roofs, lvl, me);
+    const FALL: f64 = 950.0;
+    // At most so many a batch, whatever roofs there are.
+    const MOST: f64 = 260.0;
+    let all: f64 = eaves.near.iter().map(|d| d.runs as f64 * wet as f64 * if d.runs >= 1.0 { 3.0 } else { 0.8 }).sum();
+    let share = (MOST / all.max(1.0)).min(1.0);
+    if env_on!("DXVIEW_RAINLOG") {
+        eprintln!("RAIN eaves {} drip points near, {all:.0} drops wanted a batch", eaves.near.len());
+    }
+    for d in &eaves.near {
+        // A stream is many drops a batch, most points let one go now and then.
+        let want = d.runs as f64 * wet as f64 * if d.runs >= 1.0 { 3.0 } else { 0.8 };
+        let want = want * share;
+        let n = want.floor() as usize + (rnd(seed) < want.fract()) as usize;
+        for _ in 0..n {
+            let slot = st.drop_next % MAX_DROPS;
+            if st.drop_end[slot] > t_batch {
+                break;
+            }
+            let from = d.from + DVec3::new(rnd(seed) - 0.5, rnd(seed) - 0.5, 0.0) * 3.0;
+            let secs = (2.0 * (from.z - d.land.z).max(1.0) / FALL).sqrt() as f32;
+            let t0 = t_batch + rnd(seed) as f32 * BATCH;
+            st.drop_end[slot] = t0 + secs;
+            st.drop_next = slot + 1;
+            let p = bv(from);
+            let len = (3.0 + rnd(seed) as f32 * 5.0) * dx_level::METERS_PER_UNIT;
+            // (No column to fade in from: its top is far over it. The last: it falls faster and faster.)
+            drops.push((slot, [p[0], p[1], p[2], t0, 0.0, -0.2, 0.0, t0 + secs, len, 0.7 + rnd(seed) as f32 * 0.3, p[1] + 1000.0, FALL as f32 * dx_level::METERS_PER_UNIT]));
+            let at = d.land.with_x(from.x).with_y(from.y);
+            if d.water {
+                if !crate::water::modern() && at.distance(eye) < 1000.0 {
+                    st.rings_due.push((t0 + secs, at));
+                }
+            } else if at.distance(eye) < 900.0 {
+                crown(st, seed, at, d.normal, t0 + secs, t_batch, splashes);
+            }
+        }
+    }
+    st.eaves = Some(eaves);
+    st.roofs = Some(roofs);
+}
+
 /// Where rain coming down a 16-unit cell lands: straight down from the cell's ceiling `top` (the collision, a drawn
 /// roof over it, water on the way down), cached per cell.
 fn land_cell(ws: &mut WeatherState, lvl: &dx_level::Level, lkey: (i32, i32, i32), top: f64, me_z: f64) -> Option<Land> {
@@ -1190,21 +1263,7 @@ fn land_cell(ws: &mut WeatherState, lvl: &dx_level::Level, lkey: (i32, i32, i32)
             }
             // Water on the way down: if where it ends is in water, the surface is somewhere between (bisect).
             let at = DVec3::new(c.x, c.y, z.max(low.z) + 0.5);
-            let water = crate::actors::water_at(lvl, at).map(|_| {
-                let (mut a, mut b) = (c, at);
-                if crate::actors::water_at(lvl, a).is_some() {
-                    return a.z + 1.0;
-                }
-                for _ in 0..12 {
-                    let m = (a + b) * 0.5;
-                    if crate::actors::water_at(lvl, m).is_some() {
-                        b = m;
-                    } else {
-                        a = m;
-                    }
-                }
-                b.z
-            });
+            let water = water_surface(lvl, c, at);
             Land { z, n, water }
         };
     ws.landing.insert(lkey, land);

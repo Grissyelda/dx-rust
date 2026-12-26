@@ -69,6 +69,57 @@ impl bevy::pbr::MaterialExtension for OnTop {
     }
 }
 
+/// The scope camera's picture on the lens, with raindrops on the glass when it's out in the rain (shaders/lens.wesl).
+#[derive(Asset, bevy::render::render_resource::AsBindGroup, Reflect, Debug, Clone)]
+pub struct LensMaterial {
+    #[uniform(0)]
+    pub look: LensLook,
+    #[texture(1)]
+    #[sampler(2)]
+    pub picture: Handle<Image>,
+}
+
+#[derive(bevy::render::render_resource::ShaderType, Reflect, Debug, Clone, Copy)]
+pub struct LensLook {
+    /// rgb the glass's cast, a how wet it is.
+    pub tint: Vec4,
+    pub now: Vec4,
+}
+
+pub const LENS_SHADER: Handle<Shader> = bevy::asset::uuid_handle!("b7e4d9a2-15c8-4f3a-a6d0-3c92f07be1d4");
+
+pub fn setup_lens_shader(mut shaders: ResMut<Assets<Shader>>) {
+    let _ = shaders.insert(&LENS_SHADER, crate::util::shader("lens", include_str!("../shaders/lens.wesl")));
+}
+
+impl Material for LensMaterial {
+    fn fragment_shader() -> bevy::shader::ShaderRef {
+        LENS_SHADER.into()
+    }
+    // In the transparent pass (drawn after the scope's body), fully opaque.
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+    fn enable_prepass() -> bool {
+        false
+    }
+    fn enable_shadows() -> bool {
+        false
+    }
+    fn specialize(
+        _: &bevy::pbr::MaterialPipeline,
+        d: &mut bevy::render::render_resource::RenderPipelineDescriptor,
+        _: &bevy::mesh::MeshVertexBufferLayoutRef,
+        _: bevy::pbr::MaterialPipelineKey<Self>,
+    ) -> Result<(), bevy::render::render_resource::SpecializedMeshPipelineError> {
+        if let Some(ds) = d.depth_stencil.as_mut() {
+            ds.depth_compare = Some(bevy::render::render_resource::CompareFunction::Always);
+            ds.depth_write_enabled = Some(false);
+        }
+        Ok(())
+    }
+}
+
 fn glass_mat(base: StandardMaterial) -> GlassMaterial {
     GlassMaterial { base, extension: OnTop {} }
 }
@@ -91,6 +142,9 @@ pub struct ScopeState {
     vel: Vec3,
     firing: bool,
     body: Option<Handle<StandardMaterial>>,
+    lens: Option<Handle<LensMaterial>>,
+    /// Rain gathered on the glass (0..1).
+    wet: f32,
     lit: f32,
 }
 
@@ -326,7 +380,7 @@ pub fn scope_system(
     mut cam: Query<(&mut Camera, &mut Transform, &mut Projection), (With<ScopeCam>, Without<crate::FlyCam>, Without<ScopeGlass>)>,
     mut glass: Query<(&ScopeGlass, &mut Transform, &mut Visibility), (Without<ScopeCam>, Without<crate::FlyCam>)>,
     (mut meshes, mut materials, mut plain, mut images): (ResMut<Assets<Mesh>>, ResMut<Assets<GlassMaterial>>, ResMut<Assets<StandardMaterial>>, ResMut<Assets<Image>>),
-    (time, level): (Res<Time>, Res<crate::LevelRes>),
+    (time, level, mut lenses): (Res<Time>, Res<crate::LevelRes>, ResMut<Assets<LensMaterial>>),
 ) {
     let on = active(&zoom, &weapons) && !crate::thirdperson::active();
     ACTIVE.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -369,16 +423,10 @@ pub fn scope_system(
             RenderLayers::from_layers(&layers),
             ScopeCam,
         ));
-        let lens = materials.add(glass_mat(StandardMaterial {
-            // A faint cool cast through the glass.
-            base_color: Color::srgb(0.93, 0.97, 1.0),
-            base_color_texture: Some(image),
-            unlit: true,
-            fog_enabled: false,
-            // In the transparent pass (drawn after the scope's body), fully opaque.
-            alpha_mode: AlphaMode::Blend,
-            ..default()
-        }));
+        // (A faint cool cast through the glass.)
+        let cast = Color::srgb(0.93, 0.97, 1.0).to_linear();
+        let lens = lenses.add(LensMaterial { look: LensLook { tint: Vec4::new(cast.red, cast.green, cast.blue, 0.0), now: Vec4::ZERO }, picture: image });
+        st.lens = Some(lens.clone());
         let sheen = materials.add(glass_mat(StandardMaterial {
             base_color_texture: Some(images.add(sheen_image())),
             unlit: true,
@@ -395,10 +443,9 @@ pub fn scope_system(
         }));
         let layer = RenderLayers::layer(crate::weapons::VIEW_LAYER);
         let unit = meshes.add(disc(1.0));
-        for (k, (mesh, mat)) in [(unit.clone(), lens), (unit.clone(), rim), (unit, sheen)].into_iter().enumerate() {
-            commands.spawn((
-                Mesh3d(mesh),
-                MeshMaterial3d(mat),
+        for (k, mat) in [None, Some(rim), Some(sheen)].into_iter().enumerate() {
+            let mut e = commands.spawn((
+                Mesh3d(unit.clone()),
                 Transform::from_xyz(0.0, 0.0, -LENS_D),
                 Visibility::Hidden,
                 layer.clone(),
@@ -407,6 +454,10 @@ pub fn scope_system(
                 bevy::light::NotShadowReceiver,
                 bevy::camera::visibility::NoFrustumCulling,
             ));
+            match mat {
+                Some(m) => e.insert(MeshMaterial3d(m)),
+                None => e.insert(MeshMaterial3d(lens.clone())),
+            };
         }
         // The body: opaque, its shading in its vertices.
         let mat = plain.add(StandardMaterial { unlit: true, fog_enabled: false, cull_mode: None, double_sided: true, ..default() });
@@ -469,6 +520,18 @@ pub fn scope_system(
         (st.last, st.off, st.vel) = (None, Vec3::ZERO, Vec3::ZERO);
     }
     st.firing = firing;
+    // Out in the rain the glass gathers drops in a few seconds; inside, or once it's over, they dry off slowly.
+    let rain = if setting!("WetGround") > 0.5 { (crate::weather::density() / 9.0).clamp(0.0, 1.0) * crate::weather::exposure() } else { 0.0 };
+    st.wet += if rain > st.wet { (rain - st.wet).min(dt / 4.0) } else { (rain - st.wet).max(-dt / 20.0) };
+    if on {
+        let wet = (st.wet * 50.0).round() / 50.0;
+        if let Some(h) = st.lens.as_ref().filter(|h| wet > 0.0 || lenses.get(*h).is_some_and(|m| m.look.tint.w > 0.0)) {
+            if let Some(mut m) = lenses.get_mut(h) {
+                m.look.tint.w = wet;
+                m.look.now.x = time.elapsed_secs_wrapped();
+            }
+        }
+    }
     let rise = (1.0 - st.up / 0.16).max(0.0);
     let rest = Vec3::new(st.off.x, st.off.y - rise * rise * 1.1, st.off.z) * r;
     for (k, mut g, mut v) in &mut glass {

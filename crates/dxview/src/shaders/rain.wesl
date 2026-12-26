@@ -86,16 +86,17 @@ fn vertex(v: Vertex) -> Out {
         if (t < 0.0 || now >= b.w || c.y <= 0.0) {
             return hidden();
         }
-        head = a.xyz + b.xyz * t;
+        // (c.w: water let go off a roof's edge, falling faster and faster; the rain itself is long at its full speed.)
+        head = a.xyz + b.xyz * t - vec3<f32>(0.0, 0.5 * c.w * t * t, 0.0);
         let dir = normalize(b.xyz - vec3<f32>(params.y, 0.0, params.z));
         // Far streaks get wider and dimmer by the same amount (the same light on screen) instead of thinning to
         // flickering sub-pixel lines.
         let spread = max(length(view.world_position - head) * UU / 400.0, 1.0);
-        tail = head - dir * c.x;
+        tail = head - dir * c.x * select(1.0, clamp(0.2 + t * 2.2, 0.0, 1.0), c.w > 0.0);
         // Fading in under the column's top (over 700 units) hides where the rain begins.
         let under = clamp((c.z - head.y) * UU / 700.0, 0.0, 1.0);
         g = c.y * 0.55 / spread * under * under;
-        half = 0.35 * spread / UU;
+        half = select(0.35, 0.55, c.w > 0.0) * spread / UU;
     } else {
         // A splashlet: thrown out of the impact and falling back; gone when back down to the surface.
         if (t < 0.0 || t >= b.w || b.w <= 0.0) {

@@ -57,6 +57,11 @@ pub fn fine_on() -> bool {
     on() && setting!("FineShadows") > 0.5
 }
 
+/// Lit Windows (dx_level::windows).
+pub fn lit_windows() -> bool {
+    setting!("LitWindows") > 0.5
+}
+
 /// Weathered Surfaces: dirt gathers in corners and along the ground, and a close look shows the material's grain.
 pub fn weathered() -> bool {
     on() && setting!("Weathering") > 0.5
@@ -68,7 +73,7 @@ pub fn wet_ground() -> bool {
 }
 
 /// The settings that are built into the level's materials (a change reloads the map when switched in play).
-pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "FineShadows", "WetGround", "Weathering", "Reflections", "DiegeticScreens"];
+pub const RELOAD_KEYS: &[&str] = &["RemasteredLighting", "ReliefMaps", "MaterialSpecular", "EmissiveSurfaces", "ModernGlass", "BounceLight", "FineShadows", "WetGround", "Weathering", "LitWindows", "StatueLight", "Reflections", "DiegeticScreens"];
 
 /// What a surface is made of, by its texture's name ("Package.Group.Name").
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -245,6 +250,11 @@ pub fn params(name: Option<&str>, p: &mut crate::shadowlight::BspShadowParams) {
     p.r = Vec4::new(if on() { 1.0 + if wet_ground() { name.map_or(0.0, soaks) } else { 0.0 } } else { 0.0 }, if specular_on() { s.spec } else { 0.0 }, s.roughness, s.metal);
     let (dirt, grain) = if weathered() { name.map_or((0.0, 0.0), wear) } else { (0.0, 0.0) };
     p.w = Vec4::new(dirt, grain, 0.0, 0.0);
+    if let Some(w) = name.filter(|_| lit_windows()).and_then(dx_level::windows::pane) {
+        p.w.z = if w.curtains { 2.0 } else { 1.0 };
+        p.w.w = w.dark;
+        p.win = Vec4::from_array(w.rect);
+    }
     p.s = Vec4::new(
         if on() { gain } else { 1.0 },
         if on() { setting!("RemasterAmbient").max(0.0) } else { 0.0 },

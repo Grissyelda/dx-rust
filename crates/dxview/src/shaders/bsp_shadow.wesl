@@ -34,6 +34,8 @@ struct BspShadowParams {
     s: vec4<f32>,
     u: vec4<f32>,
     w: vec4<f32>,
+    // Lit Windows: where in the picture the panes are.
+    win: vec4<f32>,
 }
 
 // Bindless (shadowlight.rs): the material's slot picks its params and textures out of shared arrays. `bsp` and the
@@ -295,6 +297,107 @@ fn weathered(wp: vec3<f32>, n: vec3<f32>, tucked: f32, open: f32, dirt: f32, gra
         }
     }
     return c;
+}
+
+// Lit Windows (dx_level::windows): the same arithmetic as its `hash`.
+fn window_hash(c: vec2<i32>, seed: u32) -> u32 {
+    var h = (bitcast<u32>(c.x) * 73856093u) ^ (bitcast<u32>(c.y) * 19349663u) ^ (seed * 83492791u);
+    h = h * 747796405u + 2891336453u;
+    let w = ((h >> ((h >> 28u) + 4u)) ^ h) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+
+// What a lit window gives off at this spot, and how much of the wall's own look that replaces: the room behind the glass (a box lit from its ceiling, seen at the angle
+// you look in), a curtain or blind before it, now and then only a television; or the light through painted curtains.
+fn window_light(uv: vec2<f32>, wp: vec3<f32>, n: vec3<f32>, base: vec3<f32>, seed: u32, t: f32) -> vec4<f32> {
+    // How far a whole picture reaches across and down the wall, in metres.
+    let dp1 = dpdx(wp);
+    let dp2 = dpdy(wp);
+    let du1 = dpdx(uv);
+    let du2 = dpdy(uv);
+    let cell = floor(uv);
+    let f = uv - cell;
+    let rect = bsp.win;
+    if (any(f < rect.xy) || any(f > rect.zw)) {
+        return vec4<f32>(0.0);
+    }
+    let h = window_hash(vec2<i32>(cell), seed);
+    if (h % 6u != 0u) {
+        return vec4<f32>(0.0);
+    }
+    let what = (h >> 8u) & 255u;
+    let tv = what < 26u;
+    let vary = f32((h >> 16u) & 255u) / 255.0;
+    // Old bulbs and tubes: mostly warm, each a little different.
+    var lamp = mix(vec3<f32>(1.0, 0.56, 0.23), vec3<f32>(1.0, 0.76, 0.46), vary) * (0.65 + 0.35 * f32((h >> 24u) & 255u) / 255.0);
+    if (tv) {
+        let beat = floor(t * (1.3 + vary));
+        let cut = wet_hash(vec2<f32>(beat, f32(seed) + vary * 97.0));
+        let shimmer = wet_noise(vec2<f32>(t * 5.0, vary * 50.0));
+        lamp = mix(vec3<f32>(0.30, 0.45, 0.85), vec3<f32>(0.55, 0.55, 0.65), cut) * (0.18 + 0.30 * cut + 0.10 * shimmer);
+    }
+    if (bsp.w.z > 1.5) {
+        // Painted curtains, lit from behind: brighter in the middle, dim where the frame is.
+        let c = (f - rect.xy) / (rect.zw - rect.xy) - 0.5;
+        let lum = dot(base, vec3<f32>(0.3, 0.6, 0.1));
+        let cloth = smoothstep(0.015, 0.10, lum);
+        return vec4<f32>(lamp * min(0.10 + lum * 0.75, 0.40) * cloth * (1.0 - 0.9 * dot(c, c)), cloth * 0.8);
+    }
+    let glass = 1.0 - smoothstep(bsp.w.w * 0.6, bsp.w.w * 1.5, max(base.r, max(base.g, base.b)));
+    if (glass < 0.01) {
+        return vec4<f32>(0.0);
+    }
+    let det = du1.x * du2.y - du2.x * du1.y;
+    if (abs(det) < 1e-12) {
+        return vec4<f32>(lamp * 0.15 * glass, glass);
+    }
+    let across = (dp1 * du2.y - dp2 * du1.y) / det;
+    let down = (dp2 * du1.x - dp1 * du2.x) / det;
+    let span = rect.zw - rect.xy;
+    var p = (f - rect.xy) / span;
+    let look = normalize(wp - view_bindings::view.world_position.xyz);
+    // Pane widths and heights per metre of looking in; `p.y` runs from the top of the window down.
+    var d = vec2<f32>(dot(look, across) / max(dot(across, across), 1e-6), dot(look, down) / max(dot(down, down), 1e-6)) / span;
+    if (down.y > 0.0) {
+        p.y = 1.0 - p.y;
+        d.y = -d.y;
+    }
+    let into = max(dot(look, -n), 0.03);
+    let foot = length(fwidth(p));
+    // The room: wider than the window, its ceiling a little above, its floor below the sill.
+    let deep = 2.6 + 1.6 * vary;
+    let tz = deep / into;
+    let tx = (select(-0.45, 1.45, d.x > 0.0) - p.x) / select(d.x, select(-1e-4, 1e-4, d.x > 0.0), abs(d.x) < 1e-4);
+    let ty = (select(-0.22, 1.7, d.y > 0.0) - p.y) / select(d.y, select(-1e-4, 1e-4, d.y > 0.0), abs(d.y) < 1e-4);
+    let far = min(tz, min(tx, ty));
+    let hit = vec3<f32>(p + d * far, into * far);
+    var paint = vec3<f32>(0.62, 0.55, 0.44);
+    if (far == ty) {
+        paint = select(vec3<f32>(0.80, 0.78, 0.72), vec3<f32>(0.24, 0.16, 0.10), d.y > 0.0);
+    } else if (far == tz) {
+        // Something stands or hangs against the back wall.
+        let a = f32((h >> 12u) & 15u) / 15.0;
+        if (hit.y > 0.62 && abs(hit.x - a) < 0.33) {
+            paint *= 0.35;
+        } else if (hit.y > 0.12 && hit.y < 0.42 && abs(hit.x - 1.0 + a) < 0.16) {
+            paint *= 0.55;
+        }
+    }
+    let from_lamp = length(vec3<f32>((hit.xy - vec2<f32>(0.5, -0.1)) * vec2<f32>(1.3, 1.5), hit.z - deep * 0.55));
+    var c = paint * lamp * 0.95 / (0.7 + 0.45 * from_lamp * from_lamp);
+    // Net curtains to the sides, a blind let part of the way down, or nothing.
+    if (what > 150u) {
+        let open = 0.10 + 0.24 * vary;
+        let fold = 0.78 + 0.22 * cos(p.x * 62.0 + vary * 9.0) * (1.0 - smoothstep(0.02, 0.05, foot));
+        let cloth = lamp * vec3<f32>(0.40, 0.34, 0.27) * fold * (1.0 - 0.35 * p.y);
+        c = mix(c, cloth, smoothstep(open, open + 0.03, abs(p.x - 0.5)));
+    } else if (what > 96u) {
+        let to = 0.35 + 0.65 * vary;
+        let slat = mix(0.5, smoothstep(0.55, 0.80, fract(p.y * 17.0)), 1.0 - smoothstep(0.015, 0.035, foot));
+        let blind = lamp * mix(vec3<f32>(0.13, 0.11, 0.085), vec3<f32>(0.42, 0.37, 0.28), slat);
+        c = mix(blind, c, smoothstep(to, to + 0.02, p.y));
+    }
+    return vec4<f32>(c * glass * 0.52, glass * 0.8);
 }
 
 // Remastered lighting (relight.rs): the lightmap relit per pixel by the surface's three strongest lights (their ids
@@ -668,6 +771,12 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     @if(!BSP_RELIGHT)
     let glow = bsp.s.z;
     out.color = vec4<f32>(out.color.rgb + base * glow, out.color.a);
+    @if(VERTEX_COLORS && VERTEX_UVS_A)
+    if (bsp.w.z > 0.5) {
+        // (Its w: how much of the wall's own look it takes the place of.)
+        let l = window_light(vin.uv, pbr_input.world_position.xyz, pbr_input.world_normal, base, u32(max(in.color.a - 0.5, 0.0)), view_bindings::globals.time);
+        out.color = vec4<f32>(out.color.rgb * (1.0 - l.w) + l.rgb, out.color.a);
+    }
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     // Screen-Space Reflections (ssr.rs): the surface's reflectivity rides in the picture's alpha (0.5 .. 1).
     // Wet ground seen at a low angle gives back the dim glow of the city's sky: a little off the film, more off a pool.

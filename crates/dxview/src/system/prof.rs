@@ -757,7 +757,7 @@ pub fn cpu_asset_report_system(
         if b > 0 {
             mb += b;
             mc += 1;
-            mbig.push((b, m.count_vertices(), id));
+            mbig.push((b, verts(m), id));
         }
     }
     mbig.sort_by(|a, b| b.0.cmp(&a.0));
@@ -854,7 +854,7 @@ pub fn scene_stats_system(
             st.mesh_mod += 1;
             mesh_ids.push(*id);
             if let Some(m) = meshes.get(*id) {
-                st.mesh_bytes += m.count_vertices() as u64 * 48;
+                st.mesh_bytes += verts(m) as u64 * 48;
             }
         }
     }
@@ -1377,7 +1377,7 @@ pub fn bounds_report_system(
         return;
     }
     for (e, m, name) in &bevy_changed {
-        let v = meshes.get(&m.0).map_or(0, |m| m.count_vertices() as u64);
+        let v = meshes.get(&m.0).map_or(0, |m| verts(m) as u64);
         big.0 += 1;
         big.1 += v;
         if v > 2000 && big.2.len() < 6 && !big.2.iter().any(|x| x.0 == v) {
@@ -1396,7 +1396,7 @@ pub fn bounds_report_system(
         for m in &bounded {
             if ids.contains(&m.0.id()) {
                 acc.0 += 1;
-                acc.1 += meshes.get(&m.0).map_or(0, |m| m.count_vertices() as u64);
+                acc.1 += meshes.get(&m.0).map_or(0, |m| verts(m) as u64);
             }
         }
     }
@@ -1802,4 +1802,9 @@ pub fn change_census_system(
         sum[6] as f64 / f
     );
     *acc = ([0; 7], 0);
+}
+
+/// A mesh's vertices; 0 for one only the graphics card has (counting those panics).
+fn verts(m: &bevy::mesh::Mesh) -> usize {
+    if m.try_attribute(bevy::mesh::Mesh::ATTRIBUTE_POSITION).is_ok() { m.count_vertices() } else { 0 }
 }

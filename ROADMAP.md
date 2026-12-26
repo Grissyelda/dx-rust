@@ -30,10 +30,11 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Lighting and weather**: finer shadows from the level's own lamps (done), bounced light (done), ground that gets
      wet in the rain (done).
    - **Surfaces, signs and windows**: sharper textures with real grain, deeper brick, grime where walls meet the ground;
-     signs and lit windows that throw their light on the street, windows with curtains and depth behind them.
-   - **Statue and stonework**: finer detail and proper floodlighting on the statue and its base.
-   - **Harbor life**: searchlights, patrol boats with wakes, buoy lights, distant helicopters.
-   - **Rain on things**: drops on glass, the scope and JC's coat, water running off roof edges.
+     signs and lit windows that throw their light on the street, windows with curtains and depth behind them (done).
+   - **Statue and stonework**: finer detail and proper floodlighting on the statue and its base (done).
+   - **Harbor life**: searchlights, patrol boats with wakes, buoy lights, distant helicopters (done).
+   - **Rain on things**: water running off roof edges and drops on the scope (done); drops on window glass and JC's
+     coat.
    - **Heavier firefights**: gun smoke that hangs in the light, brighter flashes, chips and dust off cover, steam from
      grates.
    - **Living interiors**: screens that light the room, drifting dust, swaying cables.

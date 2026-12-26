@@ -36,6 +36,15 @@
   overlay or notification was enough); only after five seconds in the background without input. And guards' guns are
   lit one a frame, not all at once twice a second. Reading ahead the map behind a nearby exit no longer takes every
   processor core (a 0.1 second hitch the first time a map was seen); it keeps to a few low-priority threads.
+- **Lit Windows** (*Enhancements*, on in Modern): in New York and Hong Kong about one window in six has a light on: a
+  room you see into at an angle, curtains, blinds, now and then only a television. The light falls on the wall and the
+  street below.
+- **Floodlit Statue** (*Enhancements*, on in Modern): the Statue of Liberty is weathered copper in floodlight, with
+  shadows in its folds, and lamps shine up the pedestal. The damage stays, and so does the head in the yard.
+- **Harbor Life** (*Enhancements*, on in Modern): flashing buoys, patrol boats with wakes and searchlights, a distant
+  helicopter, and searchlights over Liberty Island. Scenery only: nothing out there sees you.
+- In the rain, water drips and runs off the edges of roofs and ledges, and goes on for a while after it stops.
+  With *Wet Ground* on, drops gather on the rifle's scope while you stand out in it.
 - **Fine Shadows** (*Enhancements*, on in Modern): the shadows of a level's own lamps are worked out again, four times finer
   than the original's: crisp where something stands, softer further away. The first visit to a map takes longer to
   load (from a few seconds to half a minute or so, by map and processor); after that it is remembered.

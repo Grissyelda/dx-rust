@@ -56,7 +56,10 @@ pub struct BspShadowParams {
     /// material never changes after it's made.
     pub u: Vec4,
     /// Weathered Surfaces: x how much dirt a surface takes, y its grain up close (both 0 = off).
+    /// Lit Windows: z 1 dark panes, 2 painted curtains (0 = no windows), w how bright glass may be.
     pub w: Vec4,
+    /// Lit Windows: where in the picture the panes are.
+    pub win: Vec4,
 }
 
 /// Bindless (like StandardMaterial and gpuanim's VertAnim): every BSP material lives in a few shared bind groups, so
@@ -187,6 +190,7 @@ pub fn bsp_material(base: StandardMaterial) -> BspMaterial {
                 s: Vec4::new(1.0, 0.0, 0.0, 0.0),
                 u: Vec4::ZERO,
                 w: Vec4::ZERO,
+                win: Vec4::ZERO,
             },
             mask: None,
             lights: None,

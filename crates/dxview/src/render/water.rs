@@ -382,6 +382,7 @@ pub fn note_indoor(id: AssetId<WaterMaterial>) {
 
 /// Another map: its own water materials come next.
 pub fn reset_level() {
+    crate::harbour::note_sea(None);
     if let Ok(mut v) = INDOOR.lock() {
         v.clear();
     }
@@ -1108,6 +1109,7 @@ pub fn ocean_ring(
     if !open.iter().any(|o| *o) {
         return None;
     }
+    crate::harbour::note_sea(Some(crate::harbour::Sea { min: Vec3::new(plane.min.x, y, plane.min.z), max: Vec3::new(plane.max.x, y, plane.max.z), open }));
     // The sheet's texture mapping, continued: uv = A (x, z) + c from one of its triangles.
     let mut map: Option<[f32; 6]> = None;
     'find: for b in batches.iter().filter(|b| b.class == dx_level::SurfaceClass::Water && !b.sky) {

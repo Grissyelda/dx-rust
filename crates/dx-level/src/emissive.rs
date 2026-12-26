@@ -107,6 +107,8 @@ pub struct Emitter {
     /// Colour x brightness (as LightInfo's colour).
     pub color: [f32; 3],
     pub radius: f32,
+    /// A lamp aimed along `normal`: light only in a wide cone, and none on surfaces edge-on to it.
+    pub beam: bool,
 }
 
 fn gain() -> f32 {
@@ -207,6 +209,7 @@ pub fn emitters(faces: &[GlowFace], statics: &[LightInfo]) -> (Vec<Emitter>, Vec
                 two_sided: f0.two_sided,
                 color: [color[0] * b * share, color[1] * b * share, color[2] * b * share],
                 radius,
+                beam: false,
             });
         }
         // For meshes: one light a little out from the surface's middle, shining out of it.
@@ -341,6 +344,11 @@ pub fn add_to_bake(baked: &mut Baked, em: &[Emitter], col: &BspCollision) -> usi
     texels
 }
 
+/// Whether the level is in the way from `a` to `b`.
+pub(crate) fn hits(col: &BspCollision, a: DVec3, b: DVec3) -> bool {
+    col.trace(a, b, DVec3::ZERO).fraction < 0.999
+}
+
 /// The emitters' light on one surface's texels (None if none reaches it).
 fn light_patch(p: &crate::lighting::Patch, em: &[Emitter], col: &BspCollision) -> Option<Vec<[f32; 3]>> {
     let pn = v3(p.normal);
@@ -391,7 +399,13 @@ fn light_patch(p: &crate::lighting::Patch, em: &[Emitter], col: &BspCollision) -
             let cos_r = if p.two_sided { raw_r.abs() } else { raw_r };
             let cos_e = if e.two_sided { raw_e.abs() } else { raw_e };
             let wrap = |c: f64| ((c + WRAP) / (1.0 + WRAP)).max(0.0);
-            let f = (1.0 - d as f32 / e.radius) * (wrap(cos_r) * wrap(cos_e)) as f32;
+            let shape = if e.beam {
+                let k = ((cos_e - 0.45) / 0.45).clamp(0.0, 1.0);
+                cos_r.max(0.0) * k * k * (3.0 - 2.0 * k)
+            } else {
+                wrap(cos_r) * wrap(cos_e)
+            };
+            let f = (1.0 - d as f32 / e.radius) * shape as f32;
             // Nothing behind the glowing face (one-sided), nor on the back of a one-sided surface.
             if f <= 0.0 || (!e.two_sided && (q - ep).dot(en) < -1.0) || (!p.two_sided && (ep - q).dot(pn) < -1.0) {
                 return None;

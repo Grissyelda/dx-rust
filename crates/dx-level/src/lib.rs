@@ -31,6 +31,8 @@ pub mod relief;
 pub mod tjunc;
 mod faces;
 pub mod fine;
+pub mod floods;
+pub mod windows;
 mod zones;
 
 pub const METERS_PER_UNIT: f32 = 1.0 / 52.5;
@@ -1098,7 +1100,7 @@ pub fn build_level(
         }
     }
     let texture_detail = faces.load_details(&mut lib);
-    let faces::Faces { mut stats, mut textures, mut tex_cache, mut logical, batches, bmin, bmax, zone_sky, sky_area, ladders, floors, walls, floor_groups, lit_surfs, glow_faces, .. } = faces;
+    let faces::Faces { mut stats, mut textures, mut tex_cache, mut logical, batches, bmin, bmax, zone_sky, sky_area, ladders, floors, walls, floor_groups, lit_surfs, glow_faces, lit_windows, .. } = faces;
     let mut lights = lighting::collect_lights(pkg, &model, classes);
     // Emissive Surfaces: the glowing faces' light into the lightmap, and their lights for meshes.
     if !glow_faces.is_empty() {
@@ -1122,6 +1124,25 @@ pub fn build_level(
                 }
             }
         }
+        lights.extend(mesh_lights);
+    }
+    // Floodlit Statue: the lamps on its pedestal.
+    if floods::on() {
+        let em = floods::lamps(name, &bsp_collision);
+        if !em.is_empty() {
+            let texels = emissive::add_to_bake(&mut baked, &em, &bsp_collision);
+            println!("level: {} floodlights on the pedestal lit {texels} lightmap texels", em.len());
+        }
+    }
+    // Lit Windows: each throws its light on what's round it.
+    if windows::on() {
+        let t0 = std::time::Instant::now();
+        let (em, mesh_lights) = lit_windows.lights(|p, d| {
+            let p = glam::DVec3::new(p[0] as f64, p[1] as f64, p[2] as f64);
+            emissive::hits(&bsp_collision, p, p - glam::DVec3::Z * d as f64)
+        });
+        emissive::add_to_bake(&mut baked, &em, &bsp_collision);
+        println!("level: {} lit windows ({} near the ground) in {} ms", em.len(), mesh_lights.len(), t0.elapsed().as_millis());
         lights.extend(mesh_lights);
     }
     // Fine Shadows: the strongest lamps' shadows traced again, finer; and what lies open to the sky.

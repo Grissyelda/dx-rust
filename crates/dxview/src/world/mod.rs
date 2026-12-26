@@ -25,3 +25,5 @@ pub(crate) mod trash;
 pub(crate) mod triggers;
 pub(crate) mod weather;
 pub(crate) mod zones;
+pub(crate) mod eaves;
+pub(crate) mod harbour;

@@ -41,6 +41,10 @@ pub(crate) struct Faces {
     /// Emissive Surfaces: the faces that glow (emissive.rs), and each glowing texture's average colour.
     pub glow_faces: Vec<emissive::GlowFace>,
     glow_color: HashMap<usize, Option<[f32; 3]>>,
+    /// Lit Windows.
+    pub lit_windows: windows::Lit,
+    panes: HashMap<usize, Option<windows::Pane>>,
+    windows_on: bool,
 }
 
 impl Faces {
@@ -66,6 +70,9 @@ impl Faces {
             lit_surfs: std::collections::HashSet::new(),
             glow_faces: Vec::new(),
             glow_color: HashMap::new(),
+            lit_windows: Default::default(),
+            panes: HashMap::new(),
+            windows_on: windows::on(),
         }
     }
 
@@ -387,7 +394,11 @@ impl Faces {
         let (model, tjunctions) = (cx.model, &cx.tjunctions);
         let (zone_pan, sky_zones, sky_room_list) = (&cx.zones.pan, &cx.zones.sky_zones, &cx.zones.sky_rooms);
         let room_of_zone = |z: usize| cx.zones.room_of(z);
-        let Faces { textures, logical, batches, batch_index, bmin, bmax, stats, .. } = self;
+        let pane = match tex_idx {
+            Some(i) if self.windows_on && !is_sky => *self.panes.entry(i).or_insert_with(|| windows::pane(&self.textures[i].name)),
+            _ => None,
+        };
+        let Faces { textures, logical, batches, batch_index, bmin, bmax, stats, lit_windows, .. } = self;
         let (tw, th) = tex_idx
             .map(|i| logical.get(&i).copied().unwrap_or((textures[i].width as f32, textures[i].height as f32)))
             .unwrap_or((256.0, 256.0));
@@ -500,6 +511,19 @@ impl Faces {
             b.uvs1.truncate(first as usize);
             b.light_ids.truncate(first as usize);
             return;
+        }
+        // Lit Windows: the wall's number rides in the light ids' alpha (1 + n; the shader divides it back out).
+        if let Some(pane) = pane {
+            let nv = model.vectors.get(surf.v_normal as usize).copied().unwrap_or([node.plane[0], node.plane[1], node.plane[2]]);
+            let l = (nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]).sqrt().max(1e-9);
+            let nu = [nv[0] / l, nv[1] / l, nv[2] / l];
+            let seed = windows::seed(nu, base);
+            for id in &mut b.light_ids[first as usize..] {
+                id[3] = 1.0 + seed as f32;
+            }
+            // (The node's own corners: the fan's centre isn't one.)
+            let corners: Vec<([f32; 3], [f32; 2])> = loop_pts[..loop_pts.len() - centre.is_some() as usize].iter().enumerate().filter_map(|(k, p)| p.map(|p| (p, b.uvs[first as usize + k]))).collect();
+            lit_windows.face(&pane, seed, nu, &corners);
         }
         // Bevy front faces are counter-clockwise around the normal; Unreal's polys mostly run the other way.
         let flip = {
