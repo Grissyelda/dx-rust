@@ -419,6 +419,8 @@ fn finish_frame(mut f: PadFrame, any_event: bool, prev: &mut Vec<PadBtn>) {
         }
         f.pad_last = true;
     }
+    let ui = crate::keybinds::UI_MODE.load(std::sync::atomic::Ordering::Relaxed) || crate::consys::third_person();
+    crate::onehand::pad(&mut f, ui);
     f.just = f.held.iter().copied().filter(|b| !prev.contains(b)).collect();
     if !f.held.is_empty() || f.ls.length() > 0.3 || f.rs.length() > 0.3 {
         PAD_BUSY_AT.store(now_ms(), std::sync::atomic::Ordering::Relaxed);
@@ -493,7 +495,12 @@ pub fn defaults() -> Vec<Option<PadBtn>> {
     PAD_ACTIONS.iter().map(|a| a.2).collect()
 }
 
+/// The bindings in force: a one-handed layout's (onehand.rs) or the player's own.
 pub fn bindings() -> Vec<Option<PadBtn>> {
+    crate::onehand::pad_map().unwrap_or_else(own_bindings)
+}
+
+pub fn own_bindings() -> Vec<Option<PadBtn>> {
     let mut g = BINDS.lock().unwrap_or_else(|e| e.into_inner());
     if g.is_none() {
         let mut map = defaults();

@@ -63,7 +63,7 @@ pub(super) const ACCESSIBILITY: [(&str, &[&str]); 5] = [
     (
         "Controls",
         &[
-            "KeyBindings", "PadBindings", "ToggleCrouch", "ToggleLean", "ToggleWalk", "ToggleFire", "MouseSensitivity", "PadAimSlowdown",
+            "OneHanded", "KeyBindings", "PadBindings", "ToggleCrouch", "ToggleLean", "ToggleWalk", "ToggleAim", "ToggleFire", "MouseSensitivity", "PadAimSlowdown",
             "PadLookSensitivityH", "PadLookSensitivityV", "PadSwapSticks", "PadRumble", "TouchSize", "TouchFire",
         ],
     ),
@@ -542,6 +542,8 @@ impl Enhance {
             ("ScreenDistortion", "Screen Distortion", "The swaying, narrowing view when you're drunk, drugged or poisoned. The harm itself stays.", &["Full", "Reduced", "Off"][..]),
             ("ToggleLean", "Lean", "Toggle: press once to lean and again to stand straight, instead of holding the key. Walking off ends it.", &["Hold", "Toggle"][..]),
             ("ToggleWalk", "Walk / Run Key", "Toggle: press once to change between walking and running, instead of holding the key.", &["Hold", "Toggle"][..]),
+            ("OneHanded", "One-Handed Layout", "Everything with the mouse alone, one side of the keyboard or half a controller.", &["Off", "Mouse Only", "Left Keyboard", "Right Keyboard", "Left Controller", "Right Controller"][..]),
+            ("ToggleAim", "Aim", "Toggle: with Modern Aiming, press the scope key once to bring the sights up and again to lower them, instead of holding it. Scopes always work that way.", &["Hold", "Toggle"][..]),
             ("ToggleFire", "Fire", "Toggle: with a gun in your hands, press once to keep firing and again to stop, instead of holding the button.", &["Hold", "Toggle"][..]),
             ("PadSwapSticks", "Swap Sticks", "The controller's right stick moves and the left one looks.", &["Off", "On"][..]),
             ("GameSpeed", "Game Speed", "Slows the world down to give you more time to see, aim and react. Conversations and your own turning keep their speed. Single player only.", &["100%", "90%", "80%", "70%", "60%", "50%"][..]),

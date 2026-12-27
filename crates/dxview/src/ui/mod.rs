@@ -4,6 +4,7 @@ pub(crate) mod alertui;
 pub(crate) mod sightmarks;
 pub(crate) mod narrate;
 pub(crate) mod augdisplay;
+pub(crate) mod actionwheel;
 pub(crate) mod augwheel;
 pub(crate) mod classic_hud;
 pub(crate) mod computers;

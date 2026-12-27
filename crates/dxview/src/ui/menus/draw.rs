@@ -789,6 +789,8 @@ pub(super) fn help_text(top_w: &Win, assets: &mut RuntimeAssets) -> String {
             }
         }
         (Body::Enhance(en), _) => match en.sel {
+            // (Each layout's keys, as it's gone through.)
+            Some(Row::Item(i)) if en.items[i].key == "OneHanded" => crate::onehand::help(en.items[i].value as usize).to_string(),
             Some(Row::Item(i)) => en.items[i].help.clone(),
             Some(Row::Master) => format!("Every enhancement at once: Classic is the original game, Modern your own mix (all of them the first time). In play, {} switches with a wipe.", crate::keybinds::key_of(crate::keybinds::LOOK_SWITCH)),
             Some(Row::Group(g)) => format!("Show or hide the {} settings (Enter / click; Left closes). Type to search every setting.", en.groups().get(g).cloned().unwrap_or_default()),

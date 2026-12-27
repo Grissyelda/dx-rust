@@ -21,7 +21,7 @@ key away.
 
 EASIER TO SEE, HEAR AND PLAY (NEW)
 Settings > Accessibility can read the menus and the world aloud, and gathers text and crosshair sizes, color-blind options, sound captions, markers, limits on \
-flashes and shaking, toggles instead of held keys, and game speed and difficulty helps.
+flashes and shaking, toggles instead of held keys, one-handed layouts, and game speed and difficulty helps.
 
 THINGS TO TRY
 - Real-time shadows, remastered lighting with relief on the walls, glowing lamps and screens, light shafts and fog.

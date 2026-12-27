@@ -181,6 +181,22 @@ fn box_line(line: &[[f32; 4]], rad: usize, mut put: impl FnMut(usize, [f32; 4]))
     }
 }
 
+/// A line written on a canvas: where (x, y, w, h in its units) and what.
+pub type Said = ((i32, i32, i32, i32), String);
+
+/// Whether canvases note their text (Read Aloud, narrate.rs; this file is the launcher's too, which never does).
+static NOTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn noting() -> bool {
+    NOTING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Sets it; returns what it was.
+#[allow(dead_code)]
+pub fn set_noting(on: bool) -> bool {
+    NOTING.swap(on, std::sync::atomic::Ordering::Relaxed)
+}
+
 #[derive(Clone)]
 pub struct Canvas {
     pub w: i32,
@@ -192,7 +208,7 @@ pub struct Canvas {
     /// HD Interface: art enlarged smoothly and letters redrawn at the canvas's own resolution (scale 2 and up).
     hd: bool,
     /// The text written on it and where, while Read Aloud is on (narrate.rs).
-    pub said: Vec<crate::narrate::Said>,
+    pub said: Vec<Said>,
 }
 
 impl Canvas {
@@ -452,11 +468,11 @@ impl Canvas {
     pub fn cached(&mut self, key: impl std::hash::Hash, draw: impl FnOnce(&mut Canvas)) {
         use std::hash::{Hash, Hasher};
         /// (Kept as bytes: a 3x screen is 2.7 million pixels.)
-        type Kept = (u64, Vec<[u8; 4]>, Vec<crate::narrate::Said>);
+        type Kept = (u64, Vec<[u8; 4]>, Vec<Said>);
         static LAYERS: std::sync::Mutex<Vec<Kept>> = std::sync::Mutex::new(Vec::new());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut h);
-        (self.w, self.h, self.s, self.hd, hd_epoch(), crate::narrate::on()).hash(&mut h);
+        (self.w, self.h, self.s, self.hd, hd_epoch(), noting()).hash(&mut h);
         let k = h.finish();
         if let Ok(g) = LAYERS.lock() {
             if let Some((_, px, said)) = g.iter().find(|(kk, px, _)| *kk == k && px.len() == self.px.len()) {
@@ -630,7 +646,7 @@ impl Canvas {
 
     /// Read Aloud: `s` is written here (text drawn letter by letter elsewhere says so itself).
     pub fn note(&mut self, x: i32, y: i32, w: i32, h: i32, s: &str) {
-        if crate::narrate::on() && !s.trim().is_empty() {
+        if noting() && !s.trim().is_empty() {
             let (mx, my, k) = (x + w / 2, y + h / 2, self.clip);
             if my >= k.1 && my < k.3 && mx >= k.0 && x < k.2 {
                 self.said.push(((x, y, w, h), s.to_string()));

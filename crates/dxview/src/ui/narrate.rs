@@ -11,18 +11,15 @@
 
 use crate::voice;
 use bevy::prelude::*;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 type Rect = (i32, i32, i32, i32);
 /// A piece of text and where it was written (canvas units).
-pub type Said = (Rect, String);
-
-static RECORD: AtomicBool = AtomicBool::new(false);
+pub use crate::uicanvas::Said;
 
 /// Whether canvases note their text (and screens hand it over).
 pub fn on() -> bool {
-    RECORD.load(Ordering::Relaxed)
+    crate::uicanvas::noting()
 }
 
 fn game_too() -> bool {
@@ -143,6 +140,13 @@ pub fn line(text: &str) {
     }
 }
 
+/// What the action wheel points at (actionwheel.rs).
+pub fn wheel(text: &str) {
+    if on() {
+        voice::say(text, true);
+    }
+}
+
 /// What the player is looking at (frobui.rs), every frame it's shown.
 pub fn label(text: &str) {
     if game_too() {
@@ -186,7 +190,7 @@ pub fn narrate_system(
     mut st: Local<State>,
 ) {
     let want = setting!("ReadAloud") > 0.5;
-    if RECORD.swap(want, Ordering::Relaxed) != want {
+    if crate::uicanvas::set_noting(want) != want {
         // (Screens drawn before it was on hold no text: they're drawn again, uicanvas::hd_epoch.)
         if !want {
             voice::stop();

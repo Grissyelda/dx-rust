@@ -124,8 +124,13 @@ pub const MENU_KEY: KeyCode = KeyCode::Home;
 
 #[derive(Resource)]
 pub struct Bindings {
-    /// Physical input for each entry of ACTIONS.
+    /// Physical input for each entry of ACTIONS, as in force: the player's own, or a one-handed layout's (onehand.rs).
     pub map: Vec<Input>,
+    /// The player's own.
+    pub own: Vec<Input>,
+    /// Actions a one-handed layout holds itself, this frame and the last.
+    forced: Vec<usize>,
+    forced_was: Vec<usize>,
     pub open: bool,
     /// Waiting for a key for this action; capture starts after a short delay so the click that chose it
     /// isn't taken as the new binding.
@@ -146,7 +151,10 @@ pub struct Bindings {
 impl Default for Bindings {
     fn default() -> Self {
         let mut b = Bindings {
-            map: ACTIONS.iter().map(|a| a.1).collect(),
+            map: Vec::new(),
+            own: ACTIONS.iter().map(|a| a.1).collect(),
+            forced: Vec::new(),
+            forced_was: Vec::new(),
             open: false,
             waiting: None,
             built: false,
@@ -158,6 +166,7 @@ impl Default for Bindings {
             kb_buttons: default(),
         };
         b.load();
+        b.map = b.own.clone();
         b
     }
 }
@@ -296,7 +305,7 @@ impl Bindings {
                 continue;
             };
             if let Some(inp) = all.iter().find(|c| format!("{c:?}") == value) {
-                self.map[i] = *inp;
+                self.own[i] = *inp;
             }
         }
     }
@@ -304,7 +313,7 @@ impl Bindings {
     fn save(&self) {
         let text: String = ACTIONS
             .iter()
-            .zip(&self.map)
+            .zip(&self.own)
             .map(|(a, b)| format!("{} = {b:?}\n", a.0))
             .collect();
         if let Err(e) = std::fs::write(save_path(), text) {
@@ -314,9 +323,11 @@ impl Bindings {
 
     /// The physical input bound to an action was pressed this frame (works while a menu has the input).
     pub fn action_just_pressed(&self, name: &str) -> bool {
-        match ACTIONS
-            .iter()
-            .position(|a| a.0 == name)
+        let at = ACTIONS.iter().position(|a| a.0 == name);
+        if at.is_some_and(|i| self.forced.contains(&i) && !self.forced_was.contains(&i)) {
+            return true;
+        }
+        match at
             .map(|i| self.map[i])
         {
             Some(Input::Key(k)) => self.keys.just_pressed(k),
@@ -333,6 +344,10 @@ impl Bindings {
             .filter(|(_, b)| **b == phys)
             .map(|(a, _)| a.1)
             .collect();
+        // The left button fires (and takes the mouse for looking) in a layout that has it elsewhere, too.
+        if out.is_empty() && phys == M(MouseButton::Left) && self.map != self.own {
+            out.push(phys);
+        }
         // Keys no action uses (Escape, Enter, Backspace...) pass through unchanged.
         if out.is_empty() && !ACTIONS.iter().any(|a| a.1 == phys) {
             out.push(phys);
@@ -391,9 +406,14 @@ pub fn remap_system(
     let b = &mut *b;
     if let Some(m) = PENDING_MAP.lock().ok().and_then(|mut p| p.take()) {
         if m.len() == b.map.len() {
-            b.map = m;
+            b.own = m;
             b.save();
         }
+    }
+    let layout = crate::onehand::layout();
+    let map = crate::onehand::key_map(layout, &b.own);
+    if map != b.map {
+        b.map = map;
     }
     if let Ok(mut n) = NOW.lock() {
         if *n != b.map {
@@ -450,13 +470,45 @@ pub fn remap_system(
     let ui = windows.iter().next().is_some_and(|(_, c)| c.grab_mode != CursorGrabMode::Locked) || b.open || vcur;
     UI_MODE.store(ui, std::sync::atomic::Ordering::Relaxed);
     let snap_ok = crate::snap::swap_frame();
-    let pad = crate::gamepad::outputs(&b.map, time.delta_secs().min(0.1), ui, snap_ok && ui);
+    let mut pad = crate::gamepad::outputs(&b.map, time.delta_secs().min(0.1), ui, snap_ok && ui);
     // Steam Input's own scrolling for the pad (issue #54): only ours counts while the pad is in use.
     if steam_echo {
         scroll.delta = Vec2::ZERO;
     }
     if pad.scroll != 0.0 {
         scroll.delta.y += pad.scroll;
+    }
+    // The one-handed layouts (onehand.rs), from the real keys and mouse.
+    let place = if b.open || crate::netplay::chat_open() {
+        crate::onehand::Place::Other
+    } else if ui {
+        if crate::consys::choosing() {
+            crate::onehand::Place::Choices
+        } else if !crate::menus::open()
+            && ((crate::inventory_screen::persona_open() && !crate::inventory_screen::editing()) || (crate::computers::open() && !crate::computers::typing()))
+        {
+            crate::onehand::Place::Cursor
+        } else {
+            crate::onehand::Place::Other
+        }
+    } else if b.capture || crate::cinematic::active() || crate::consys::third_person() {
+        crate::onehand::Place::Other
+    } else {
+        crate::onehand::Place::Play
+    };
+    std::mem::swap(&mut b.forced, &mut b.forced_was);
+    b.forced.clear();
+    let one = crate::onehand::step(time.delta_secs().min(0.1), &b.kb_keys, &b.kb_buttons, motion.delta, place);
+    b.forced.extend(one.actions.iter().filter_map(|a| ACTIONS.iter().position(|x| x.0 == *a)));
+    pad.inputs.extend(one.phys);
+    if vcur {
+        // (A live terminal's cursor glides: about the screen's width in two seconds.)
+        let w = windows.iter().next().map_or(1000.0, |(w, _)| w.physical_width() as f32);
+        pad.cursor += one.glide * w * 0.5 * time.delta_secs().min(0.1);
+    }
+    scroll.delta.y += one.scroll;
+    if snap_ok && ui {
+        pad.snap = pad.snap.or(one.snap);
     }
     // Touch (touch.rs): its held inputs merge with the pad's below, its finger is the cursor in a screen.
     let (touch_inputs, touch_cursor, touch_scroll) = crate::touch::outputs();
@@ -577,7 +629,11 @@ pub fn remap_system(
     if cine {
         scroll.delta = Vec2::ZERO;
     }
+    let wheel = crate::onehand::wheel_open();
     for (p, pressed, just_pressed, just_released) in phys {
+        if wheel && pressed && p != Input::Key(KeyCode::Escape) {
+            continue;
+        }
         for out in b.outputs(p) {
             match out {
                 Input::Key(k) => {
@@ -591,6 +647,22 @@ pub fn remap_system(
                     }
                 }
             }
+        }
+    }
+    {
+        // The layout's own actions, whatever they're bound to.
+        for i in 0..ACTIONS.len() {
+            let (now, was) = (b.forced.contains(&i), b.forced_was.contains(&i));
+            if now || was {
+                match ACTIONS[i].1 {
+                    Input::Key(k) => apply(&mut keys, k, now, !was, was),
+                    Input::Mouse(m) => apply(&mut buttons, m, now, !was, was),
+                }
+            }
+        }
+        // With the wheel up only it is worked, and the menu key.
+        if crate::onehand::wheel_open() {
+            scroll.delta = Vec2::ZERO;
         }
     }
     latches.step(&mut keys, &mut buttons, !ui && !cine && !crate::consys::third_person());
@@ -777,7 +849,7 @@ pub fn bind_menu_system(
         return;
     }
     if reset.iter().any(|i| *i == Interaction::Pressed) {
-        b.map = ACTIONS.iter().map(|a| a.1).collect();
+        b.own = ACTIONS.iter().map(|a| a.1).collect();
         b.waiting = None;
         b.save();
         hud.text = "Key bindings reset to defaults".into();
@@ -796,7 +868,7 @@ pub fn bind_menu_system(
                 Input::Mouse(m) => b.buttons.just_pressed(*m),
             });
             if let Some(inp) = got {
-                assign(&mut b.map, i, inp);
+                assign(&mut b.own, i, inp);
                 b.waiting = None;
                 b.save();
             }
@@ -823,10 +895,10 @@ pub fn bind_menu_system(
         let s = if b.waiting.map(|w| w.0) == Some(l.0) {
             "press a key...".to_string()
         } else {
-            input_name(b.map[l.0])
+            input_name(b.own[l.0])
         };
         // Two actions on one input both fire: shown in orange.
-        let clash = b.map.iter().filter(|m| **m == b.map[l.0]).count() > 1;
+        let clash = b.own.iter().filter(|m| **m == b.own[l.0]).count() > 1;
         let c = if clash {
             Color::srgb(1.0, 0.6, 0.2)
         } else {
@@ -849,6 +921,9 @@ mod tests {
     fn rebound_key_drives_the_action_and_old_key_goes_quiet() {
         let mut b = Bindings {
             map: ACTIONS.iter().map(|a| a.1).collect(),
+            own: Vec::new(),
+            forced: Vec::new(),
+            forced_was: Vec::new(),
             open: false,
             waiting: None,
             built: true,

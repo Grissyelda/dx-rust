@@ -12,7 +12,8 @@
 //! - **Crosshair Size / Color**, **People / Item Markers** (ui/sightmarks.rs).
 //! - **Mono Sound**: both ears get everything.
 //! - **Screen Distortion**: the swaying, narrowing view when drunk, drugged or poisoned.
-//! - **Lean / Walk / Fire toggles** ([`Latches`], in keybinds.rs) and **Swap Sticks**.
+//! - **Lean / Walk / Aim / Fire toggles** ([`Latches`], in keybinds.rs), **Swap Sticks** and **One-Handed Layouts**
+//!   (input/onehand.rs).
 //! - **Game Speed**, **Damage Taken**, **Hacking Time**: single player only.
 
 use bevy::input::ButtonInput;
@@ -133,8 +134,10 @@ pub fn friendly() -> [f32; 3] {
 pub fn access_system(mut b: bevy::prelude::Query<&mut crate::dynlight::Brightness>, weapons: Option<Res<crate::weapons::Weapons>>) {
     crate::uicanvas::set_blind_palette(color_blind() > 0);
     imsim_audio::set_mono(setting!("MonoSound") > 0.5);
-    let gun = weapons.is_some_and(|w| w.held.as_ref().is_some_and(|h| !h.stats.item && !h.stats.hand_to_hand));
+    let gun = weapons.as_ref().is_some_and(|w| w.held.as_ref().is_some_and(|h| !h.stats.item && !h.stats.hand_to_hand));
     GUN_IN_HAND.store(gun, Ordering::Relaxed);
+    let sights = weapons.is_some_and(|w| w.held.as_ref().is_some_and(|h| crate::aimmode::on() && !h.stats.has_scope && crate::aimmode::sightable(h)));
+    SIGHTS_IN_HAND.store(sights, Ordering::Relaxed);
     let mode = color_blind() as f32;
     for mut b in &mut b {
         if b.pad0 != mode {
@@ -146,6 +149,8 @@ pub fn access_system(mut b: bevy::prelude::Query<&mut crate::dynlight::Brightnes
 // -------------------------------------------------------------------------------------- press instead of hold
 
 static GUN_IN_HAND: AtomicBool = AtomicBool::new(false);
+/// It has sights to aim down and no scope (a scope's key is a switch as it is).
+static SIGHTS_IN_HAND: AtomicBool = AtomicBool::new(false);
 
 /// An input that stays held from one press to the next.
 #[derive(Default, Clone, Copy)]
@@ -186,11 +191,12 @@ pub struct Latches {
     right: Latch,
     walk: Latch,
     fire: Latch,
+    aim: Latch,
 }
 
 impl Latches {
     pub fn step(&mut self, keys: &mut ButtonInput<KeyCode>, buttons: &mut ButtonInput<MouseButton>, play: bool) {
-        let lean = play && setting!("ToggleLean") > 0.5;
+        let lean = play && (setting!("ToggleLean") > 0.5 || crate::onehand::on());
         // Leaning ends when you walk off, or lean the other way.
         if [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD].iter().any(|k| keys.pressed(*k)) {
             self.left.on = false;
@@ -205,6 +211,8 @@ impl Latches {
         self.left.step(keys, KeyCode::KeyQ, lean);
         self.right.step(keys, KeyCode::KeyE, lean);
         self.walk.step(keys, KeyCode::ShiftLeft, play && setting!("ToggleWalk") > 0.5);
+        let aim = setting!("ToggleAim") > 0.5 || crate::onehand::on();
+        self.aim.step(keys, KeyCode::KeyZ, play && aim && SIGHTS_IN_HAND.load(Ordering::Relaxed));
         // Fire: guns only (a blow, a tool or a medkit is one press as it is).
         self.fire.step(buttons, MouseButton::Left, play && GUN_IN_HAND.load(Ordering::Relaxed) && setting!("ToggleFire") > 0.5);
     }

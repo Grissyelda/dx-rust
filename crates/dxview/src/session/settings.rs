@@ -134,6 +134,8 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("ToggleLean", 0.0),
     ("ToggleWalk", 0.0),
     ("ToggleFire", 0.0),
+    ("ToggleAim", 0.0),
+    ("OneHanded", 0.0),
     ("PadSwapSticks", 0.0),
     ("GameSpeed", 0.0),
     ("DamageTaken", 0.0),
@@ -499,7 +501,7 @@ pub fn always_run() -> bool {
     setting!("AlwaysRun") < 0.5
 }
 pub fn toggle_crouch() -> bool {
-    setting!("ToggleCrouch") < 0.5
+    setting!("ToggleCrouch") < 0.5 || crate::onehand::on()
 }
 pub fn invert_mouse() -> bool {
     setting!("InvertMouse") < 0.5

@@ -25,6 +25,7 @@ pub(super) fn term_frame(cx: &mut CompCx, fr: &CompFrame, wheel: &mut MessageRea
             // (A live terminal is walked away from: the keys move you, diegetic.rs puts it down.)
             let walk = !typing
                 && !crate::diegetic::live()
+                && !crate::onehand::on()
                 && [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD, KeyCode::ArrowUp, KeyCode::ArrowDown]
                     .iter()
                     .any(|k| binds.keys.just_pressed(*k));

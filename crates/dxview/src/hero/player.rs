@@ -255,9 +255,9 @@ pub(crate) fn look_step(
         let k = 0.0022 * crate::settings::mouse_sensitivity() / 3.0;
         let inv = if crate::settings::invert_mouse() { -1.0 } else { 1.0 };
         // The gamepad's right stick turns at a rate (gamepad.rs).
-        let pad = gamepad::look_delta(time.delta_secs()) + touch::look_delta();
+        let pad = gamepad::look_delta(time.delta_secs()) + touch::look_delta() + crate::onehand::look_delta(time.delta_secs());
         // (The desktop touch test: the mouse is a finger, so its motion isn't mouse look.)
-        let mouse = if touch::emulating() { Vec2::ZERO } else { motion.delta };
+        let mouse = if touch::emulating() || crate::onehand::wheel_open() { Vec2::ZERO } else { motion.delta };
         let dyaw = mouse.x * k + pad.x;
         let dpitch = -inv * mouse.y * k + pad.y;
         looked = dyaw != 0.0 || dpitch != 0.0;

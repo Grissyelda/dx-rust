@@ -47,7 +47,7 @@ pub fn takes(b: PadBtn) -> bool {
 }
 
 /// The F-key action for an aug hotkey (3..12).
-fn action_for(hotkey: i32) -> Option<&'static str> {
+pub fn action_for(hotkey: i32) -> Option<&'static str> {
     Some(match hotkey {
         3 => "Augmentation F3",
         4 => "Augmentation F4",
@@ -64,7 +64,7 @@ fn action_for(hotkey: i32) -> Option<&'static str> {
 }
 
 /// Switchable installed augs: (hotkey, name, small icon, on, energy rate per minute).
-fn augs() -> Vec<(i32, String, String, bool, f32)> {
+pub fn augs() -> Vec<(i32, String, String, bool, f32)> {
     let g = crate::abilities::lock();
     let mut v: Vec<(i32, String, String, bool, f32)> = g
         .as_ref()

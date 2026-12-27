@@ -56,6 +56,13 @@ pub fn persona_open() -> bool {
     SCREEN_OPEN.load(Ordering::Relaxed)
 }
 
+static EDITING: AtomicBool = AtomicBool::new(false);
+
+/// Something is being typed into the open screen (a note, the search).
+pub fn editing() -> bool {
+    EDITING.load(Ordering::Relaxed)
+}
+
 /// A screen asked to open from elsewhere (the light notes screen over a terminal).
 static OPEN_REQ: std::sync::Mutex<Option<usize>> = std::sync::Mutex::new(None);
 
@@ -574,6 +581,7 @@ fn toggle_screen(cx: &mut InvCx, npcs: &mut Query<&mut crate::ai::Npc>) -> bool 
     // While a note is being typed into, its keys aren't screen hotkeys (PersonaEditWindow keeps all but Tab
     // and Escape); with a message box up, Escape answers it.
     let editing = st.open && st.persona.editing();
+    EDITING.store(editing, Ordering::Relaxed);
     let f1 = binds.action_just_pressed("Inventory screen") && st.bot.is_none() && !editing;
     let f2 = binds.action_just_pressed("Goals / notes screen") && st.bot.is_none() && !editing;
     let want = if f1 {

@@ -535,6 +535,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
 fn reset_modules() {
     crate::water::reset_level();
     crate::access::reset_level();
+    crate::onehand::reset_level();
     crate::flinch::reset_level();
     crate::touch::reset_level();
     crate::wounds::reset_level();

@@ -222,7 +222,7 @@ pub(super) fn apply_acts(
                 }
                 if let Some(w) = w.as_mut() {
                     if let Body::Keys(k) = &mut w.body {
-                        k.map = binds.map.clone();
+                        k.map = binds.own.clone();
                     }
                     if let Body::Choices { choices } = &mut w.body {
                         // Screen Resolution shows the window's size.

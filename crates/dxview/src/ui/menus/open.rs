@@ -142,7 +142,7 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
             f = frame(assets, "MenuScreenCustomizeKeys");
             f.class = class.to_string();
             f.title = "Controller Bindings".into();
-            Body::Keys(Keys { sel: Some(0), scroll: 0, waiting: false, map: Vec::new(), note: String::new(), pad: true, pad_map: crate::gamepad::bindings() })
+            Body::Keys(Keys { sel: Some(0), scroll: 0, waiting: false, map: Vec::new(), note: String::new(), pad: true, pad_map: crate::gamepad::own_bindings() })
         }
         "MenuScreenSaveGame" | "MenuScreenLoadGame" => {
             let mut sl = SaveLoad::new(class == "MenuScreenSaveGame");

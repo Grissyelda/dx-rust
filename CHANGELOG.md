@@ -140,7 +140,11 @@
     foes, a ring for others) and over items nearby.
   - **Hearing**: captions for sounds with the side they come from, and mono sound for one ear.
   - **Motion and flashes**: softer or no screen flashes, camera shake and drunken sway; lights that don't flicker.
-  - **Controls**: toggles instead of holding for leaning, walking and firing; controller aim assist; swapped sticks.
+  - **One-Handed Layout**: the whole game with the mouse alone, the left or right side of the keyboard, or half a
+    controller. Leaning, crouching and aiming stay on from press to press, and an action wheel (hold its button, point,
+    let go) has everything there's no key left for. The keys also work the inventory and terminals. Your own bindings are
+    kept and come back when it's off.
+  - **Controls**: toggles instead of holding for leaning, walking, aiming and firing; controller aim assist; swapped sticks.
   - **Pace and difficulty** (single player): game speed down to half, less damage taken, more time when hacking; longer
     infolinks and overheard lines, and conversations that wait for you.
 - *HUD Scale: Large* no longer pushes the belt off a 4:3 screen.

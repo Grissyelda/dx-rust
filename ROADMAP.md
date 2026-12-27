@@ -25,7 +25,7 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
 6. **Accessibility** (in, being tested): a menu of its own with Read Aloud, text sizes, sound captions and mono sound, color-blind
    options, markers, motion and flash limits, toggles instead of holds, aim assist, game speed and difficulty helps.
-   Next: one-handed control layouts.
+   Read Aloud and the one-handed layouts (mouse only, one side of the keyboard, half a controller) are the newest.
 7. **A richer world** (in, being tested): the look and life of the places themselves, realistic rather than flashy, with the
    original's models:
    - **Lighting and weather**: finer shadows from the level's own lamps (done), bounced light (done), ground that gets
