@@ -172,7 +172,7 @@ impl Btn {
             Btn::LeanR => ("Lean right", true),
             Btn::Inv => ("Inventory screen", false),
             Btn::Chat => ("Chat (multiplayer)", false),
-            Btn::Scores => ("Classic / Modern (scores in multiplayer)", true),
+            Btn::Scores => (crate::keybinds::LOOK_SWITCH, true),
             Btn::Fire | Btn::FireL => ("Fire / throw", true),
             Btn::Menu | Btn::Keyboard | Btn::Back | Btn::Skip | Btn::EditDone | Btn::EditReset | Btn::EditBig | Btn::EditSmall => return None,
         })

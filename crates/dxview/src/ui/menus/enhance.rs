@@ -619,7 +619,7 @@ impl Enhance {
     /// The text of a row: (label, value).
     pub(super) fn row_text(&self, r: Row) -> (String, String) {
         match r {
-            Row::Master => ("CLASSIC / MODERN (Tab in game)".into(), if self.modern { "Modern".into() } else { "Classic".into() }),
+            Row::Master => (format!("CLASSIC / MODERN ({} in game)", crate::keybinds::key_of(crate::keybinds::LOOK_SWITCH)), if self.modern { "Modern".into() } else { "Classic".into() }),
             Row::Group(g) => {
                 let name = self.groups().get(g).cloned().unwrap_or_default();
                 let n = self.items.iter().filter(|c| split_group(&c.label).0 == name).count();

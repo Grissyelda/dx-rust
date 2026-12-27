@@ -53,7 +53,7 @@ underneath.
   - **Classic deathmatch**: the original multiplayer patch rebuilt (its four game types, rules and screens);
   - **Modern Deathmatch and Team Deathmatch** with characters and unlockable weapon skins;
   - room codes, a public lobby browser, and direct codes that work without any server.
-- **Classic / Modern in one key.** Press **Tab** and the screen wipes between the game as it shipped and a modern
+- **Classic / Modern in one key.** Press **Tab** (or the key you give it under *Settings > Keyboard/Mouse*) and the screen wipes between the game as it shipped and a modern
   look with every enhancement on, each individually toggleable (your own mix is remembered).
 
   ![Pressing Tab on the Liberty Island dock: the screen wipes from Classic to Modern](docs/modern-switch.gif)

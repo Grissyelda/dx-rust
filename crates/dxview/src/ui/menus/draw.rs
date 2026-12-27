@@ -781,13 +781,15 @@ pub(super) fn help_text(top_w: &Win, assets: &mut RuntimeAssets) -> String {
                 pstr(&d, "InputHelpText")
             } else if !k.note.is_empty() {
                 k.note.clone()
+            } else if !k.pad && k.sel.and_then(|i| crate::keybinds::ACTIONS.get(i)).is_some_and(|a| a.0 == crate::keybinds::LOOK_SWITCH) {
+                format!("{} In multiplayer, holding this key shows the scores.", pstr(&d, "WaitingHelpText"))
             } else {
                 pstr(&d, "WaitingHelpText")
             }
         }
         (Body::Enhance(en), _) => match en.sel {
             Some(Row::Item(i)) => en.items[i].help.clone(),
-            Some(Row::Master) => "Every enhancement at once: Classic is the original game, Modern your own mix (all of them the first time). In play, Tab switches with a wipe.".into(),
+            Some(Row::Master) => format!("Every enhancement at once: Classic is the original game, Modern your own mix (all of them the first time). In play, {} switches with a wipe.", crate::keybinds::key_of(crate::keybinds::LOOK_SWITCH)),
             Some(Row::Group(g)) => format!("Show or hide the {} settings (Enter / click; Left closes). Type to search every setting.", en.groups().get(g).cloned().unwrap_or_default()),
             None => "Type to search the options.".into(),
         },

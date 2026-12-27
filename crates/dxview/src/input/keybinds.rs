@@ -21,6 +21,35 @@ pub enum Input {
 
 use Input::{Key as K, Mouse as M};
 
+/// The Classic / Modern switch's name in the lists.
+pub const LOOK_SWITCH: &str = "Switch Classic / Modern";
+
+/// An action's name now, from a saved file's.
+pub fn renamed(name: &str) -> &str {
+    if matches!(name, "Classic / Modern" | "Classic / Modern (scores in multiplayer)") { LOOK_SWITCH } else { name }
+}
+
+/// Gives action `i` the input `inp`. Whatever had it takes `i`'s old one in exchange, so no two share a key and none is
+/// left without; returns that action.
+pub fn assign(map: &mut [Input], i: usize, inp: Input) -> Option<usize> {
+    let old = *map.get(i)?;
+    let other = (0..map.len()).find(|&j| j != i && map[j] == inp);
+    for m in map.iter_mut().filter(|m| **m == inp) {
+        *m = old;
+    }
+    map[i] = inp;
+    other
+}
+
+/// The bindings in force, for texts that name a key.
+static NOW: std::sync::Mutex<Vec<Input>> = std::sync::Mutex::new(Vec::new());
+
+/// The name of the key `action` is on.
+pub fn key_of(action: &str) -> String {
+    let Some(i) = ACTIONS.iter().position(|a| a.0 == action) else { return String::new() };
+    input_name(NOW.lock().ok().and_then(|m| m.get(i).copied()).unwrap_or(ACTIONS[i].1))
+}
+
 /// Every rebindable action and the input the game code reads for it.
 pub const ACTIONS: &[(&str, Input)] = &[
     ("Move forward", K(KeyCode::KeyW)),
@@ -43,6 +72,10 @@ pub const ACTIONS: &[(&str, Input)] = &[
     ("Melee bash", K(KeyCode::KeyF)),
     // DeusExPlayer.DropItem: throws what is in hand (the original's mouse wheel click).
     ("Drop item", M(MouseButton::Middle)),
+    ("Inventory screen", K(KeyCode::F1)),
+    ("Goals / notes screen", K(KeyCode::F2)),
+    // In a multiplayer session (where the room sets the look) it is held for the scoreboard (scoreboard.rs).
+    (LOOK_SWITCH, K(KeyCode::Tab)),
     ("Belt 1", K(KeyCode::Digit1)),
     ("Belt 2", K(KeyCode::Digit2)),
     ("Belt 3", K(KeyCode::Digit3)),
@@ -63,8 +96,6 @@ pub const ACTIONS: &[(&str, Input)] = &[
     ("Augmentation F10", K(KeyCode::F10)),
     ("Augmentation F11", K(KeyCode::F11)),
     ("Augmentation F12 (light)", K(KeyCode::F12)),
-    ("Inventory screen", K(KeyCode::F1)),
-    ("Goals / notes screen", K(KeyCode::F2)),
     ("Quick Save", K(KeyCode::End)),
     ("Quick Load", K(KeyCode::Backspace)),
     ("Brightness cycle", K(KeyCode::Minus)),
@@ -75,9 +106,6 @@ pub const ACTIONS: &[(&str, Input)] = &[
     ("Debug overlay", K(KeyCode::PageDown)),
     ("Third person view", K(KeyCode::KeyH)),
     ("Swap shoulder (third person)", K(KeyCode::KeyJ)),
-    // Tab: the Classic / Modern switch; in a multiplayer session (where the room sets the look) held for the
-    // scoreboard (scoreboard.rs).
-    ("Classic / Modern (scores in multiplayer)", K(KeyCode::Tab)),
     ("Chat (multiplayer)", K(KeyCode::KeyY)),
     // DeusExPlayer.BuySkills / KillerProfile (Classic matches).
     ("Skill menu (multiplayer)", K(KeyCode::KeyB)),
@@ -257,8 +285,7 @@ impl Bindings {
                 continue;
             };
             let (name, value) = (name.trim(), value.trim());
-            // (Older files name the Tab action without the scoreboard.)
-            let name = if name == "Classic / Modern" { "Classic / Modern (scores in multiplayer)" } else { name };
+            let name = renamed(name);
             let Some(i) = ACTIONS.iter().position(|a| a.0 == name) else {
                 continue;
             };
@@ -359,6 +386,11 @@ pub fn remap_system(
         if m.len() == b.map.len() {
             b.map = m;
             b.save();
+        }
+    }
+    if let Ok(mut n) = NOW.lock() {
+        if *n != b.map {
+            n.clone_from(&b.map);
         }
     }
     b.kb_keys.clear();
@@ -754,7 +786,7 @@ pub fn bind_menu_system(
                 Input::Mouse(m) => b.buttons.just_pressed(*m),
             });
             if let Some(inp) = got {
-                b.map[i] = inp;
+                assign(&mut b.map, i, inp);
                 b.waiting = None;
                 b.save();
             }
@@ -839,6 +871,32 @@ mod tests {
             b.outputs(Input::Mouse(MouseButton::Back)),
             vec![Input::Key(KeyCode::KeyR)]
         );
+    }
+
+    #[test]
+    fn a_taken_key_changes_places() {
+        let at = |n: &str| ACTIONS.iter().position(|a| a.0 == n).unwrap();
+        let (inv, look, belt) = (at("Inventory screen"), at(LOOK_SWITCH), at("Belt 1"));
+        let mut map: Vec<Input> = ACTIONS.iter().map(|a| a.1).collect();
+        // The inventory moves to I; then it takes Tab: the look switch gets I, not a key in use elsewhere.
+        assert_eq!(assign(&mut map, inv, Input::Key(KeyCode::KeyI)), None);
+        assert_eq!(assign(&mut map, inv, Input::Key(KeyCode::Tab)), Some(look));
+        assert_eq!((map[inv], map[look]), (Input::Key(KeyCode::Tab), Input::Key(KeyCode::KeyI)));
+        // And the switch out of the way, on a free key.
+        assert_eq!(assign(&mut map, look, Input::Key(KeyCode::Home)), None);
+        assert_eq!(map[belt], ACTIONS[belt].1);
+        let mut all: Vec<String> = map.iter().map(|m| format!("{m:?}")).collect();
+        all.sort();
+        let n = all.len();
+        all.dedup();
+        assert_eq!(all.len(), n);
+    }
+
+    #[test]
+    fn older_files_still_name_the_switch() {
+        assert_eq!(renamed("Classic / Modern"), LOOK_SWITCH);
+        assert_eq!(renamed("Classic / Modern (scores in multiplayer)"), LOOK_SWITCH);
+        assert_eq!(renamed("Reload"), "Reload");
     }
 
     #[test]

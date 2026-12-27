@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The Classic / Modern key is easy to change** (#83): *Settings > Keyboard/Mouse* lists *Switch Classic / Modern* beside the
+  inventory (it was near the bottom, under a name too long to read). Giving an action a key that is taken now swaps the
+  two and says so; before, giving Tab to the inventory quietly put the switch on F1.
 - **Modern Water, rebuilt**: the sea is now a real wind sea (three sizes of waves made by the same mathematics films
   use), so nothing repeats in sight and the chop catches the light down to the ripples. Water has depth: each color
   fades by how far it goes through, shallows show a bed bent by the waves, crests glow a little with light behind them.

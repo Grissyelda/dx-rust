@@ -71,22 +71,10 @@ pub(super) fn capture_binding(cx: &mut InCx, dt: f32) {
             k.waiting = false;
             if let (Some(i), Some(inp)) = (k.sel, got) {
                 // ProcessKeySelection: the key leaves any other function it was on.
-                let mut note = String::new();
-                for (j, m) in k.map.iter_mut().enumerate() {
-                    if j != i && *m == inp {
-                        note = format!("'{}' reassigned from '{}'", crate::keybinds::input_name(inp), crate::keybinds::ACTIONS[j].0);
-                    }
-                }
-                if !note.is_empty() {
-                    for (j, m) in k.map.iter_mut().enumerate() {
-                        if j != i && *m == inp {
-                            *m = crate::keybinds::ACTIONS[i].1;
-                        }
-                    }
-                }
-                if let Some(m) = k.map.get_mut(i) {
-                    *m = inp;
-                }
+                let other = crate::keybinds::assign(&mut k.map, i, inp);
+                let note = other.map_or(String::new(), |j| {
+                    format!("'{}' reassigned from '{}', which is on '{}' now", crate::keybinds::input_name(inp), crate::keybinds::ACTIONS[j].0, crate::keybinds::input_name(k.map[j]))
+                });
                 k.note = note;
             }
         }
@@ -619,8 +607,8 @@ pub(super) fn menu_key(cx: &mut InCx, k: &KeyCode) {
                         if let Some(m) = kk.pad_map.get_mut(i) {
                             *m = crate::gamepad::PAD_ACTIONS[i].2;
                         }
-                    } else if let Some(m) = kk.map.get_mut(i) {
-                        *m = crate::keybinds::ACTIONS[i].1;
+                    } else {
+                        crate::keybinds::assign(&mut kk.map, i, crate::keybinds::ACTIONS[i].1);
                     }
                 }
             }

@@ -15,7 +15,7 @@ DX RUST is Deus Ex rebuilt from the ground up on a modern engine, running on you
 mission, conversation and ending is here, played as it was in 2000 - and everything new is optional.
 
 CLASSIC OR MODERN
-Press Tab in play to switch between the original look and the Modern one, with a wipe across the screen. Every \
+Press Tab in play (another key can be set under Settings > Keyboard/Mouse) to switch between the original look and the Modern one, with a wipe across the screen. Every \
 new feature is its own switch in Settings > Enhancements, so you can build the mix you like; Classic is always one \
 key away.
 
