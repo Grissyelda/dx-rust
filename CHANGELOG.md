@@ -5,6 +5,8 @@
 - **The Classic / Modern key is easy to change** (#83): *Settings > Keyboard/Mouse* lists *Switch Classic / Modern* beside the
   inventory (it was near the bottom, under a name too long to read). Giving an action a key that is taken now swaps the
   two and says so; before, giving Tab to the inventory quietly put the switch on F1.
+- **Modern look, faster**: light shafts and reflections take much less work from the graphics card, with the same
+  picture, and walls no longer carry the work of windows, rain or underwater light they don't have.
 - **Modern Water, rebuilt**: the sea is now a real wind sea (three sizes of waves made by the same mathematics films
   use), so nothing repeats in sight and the chop catches the light down to the ripples. Water has depth: each color
   fades by how far it goes through, shallows show a bed bent by the waves, crests glow a little with light behind them.

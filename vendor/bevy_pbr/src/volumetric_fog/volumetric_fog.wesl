@@ -109,7 +109,13 @@ fn henyey_greenstein(neg_LdotV: f32) -> f32 {
 }
 
 @fragment
-fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+fn fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+    // DX RUST: at half resolution (half_res.rs) this ray goes through every other pixel of the full picture.
+    @if(HALF_RES)
+    let position = vec4<f32>(floor(at.xy) * 2.0 + 0.5, at.zw);
+    @else
+    let position = at;
+
     // Unpack the `volumetric_fog` settings.
     let uvw_from_world = volumetric_fog.uvw_from_world;
     let fog_color = volumetric_fog.fog_color;

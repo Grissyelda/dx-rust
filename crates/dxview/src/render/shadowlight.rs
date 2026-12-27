@@ -123,6 +123,11 @@ pub struct BspShadowKey {
     detail: bool,
     walk: bool,
     spot_lights: bool,
+    /// It has windows that can be lit, lies under a water sheet, or takes the rain: each a good deal of code most
+    /// surfaces never run.
+    windows: bool,
+    submerged: bool,
+    wets: bool,
 }
 
 impl From<&BspShadow> for BspShadowKey {
@@ -134,6 +139,9 @@ impl From<&BspShadow> for BspShadowKey {
             detail: m.params.q.y > 0.0 && m.params.q.z > 0.5,
             walk: !m.sky && !m.lm_lights,
             spot_lights: m.spot_lights,
+            windows: m.params.w.z > 0.5,
+            submerged: m.params.u.w > 0.0,
+            wets: m.params.r.x > 1.05,
         }
     }
 }
@@ -173,6 +181,15 @@ impl MaterialExtension for BspShadow {
             }
             if key.bind_group_data.spot_lights {
                 fragment.shader_defs.push("BSP_SPOT_LIGHTS".into());
+            }
+            if key.bind_group_data.windows {
+                fragment.shader_defs.push("BSP_WINDOWS".into());
+            }
+            if key.bind_group_data.submerged {
+                fragment.shader_defs.push("BSP_SUBMERGED".into());
+            }
+            if key.bind_group_data.wets {
+                fragment.shader_defs.push("BSP_WETS".into());
             }
         }
         Ok(())

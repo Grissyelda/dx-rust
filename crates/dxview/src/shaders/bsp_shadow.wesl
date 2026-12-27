@@ -727,7 +727,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
         let worn = weathered(pbr_input.world_position.xyz, pbr_input.world_normal, nook_sample(in.uv_b), mask_sample(in.uv_b).a, bsp.w.x, bsp.w.y);
         pbr_input.material.base_color = vec4<f32>(pbr_input.material.base_color.rgb * worn, pbr_input.material.base_color.a);
     }
-    @if(LIGHTMAP && VERTEX_COLORS && BSP_RELIGHT)
+    @if(LIGHTMAP && VERTEX_COLORS && BSP_RELIGHT && BSP_WETS)
     if (bsp.r.x > 1.05) {
         let w = wet_ground(pbr_input.world_position.xyz, pbr_input.world_normal, bsp.r.x - 1.0, mask_sample(in.uv_b).a, pbr_input.material.base_color.rgb, view_bindings::globals.time);
         puddle = w.puddle;
@@ -781,7 +781,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     // Modern Water's caustics: under a water sheet (u.w = its height + 10000) the light reaching the bottom
     // gathers into moving bright lines, strongest just under the surface and fading with depth.
-    @if(LIGHTMAP)
+    @if(LIGHTMAP && BSP_SUBMERGED)
     if (bsp.u.w > 0.0) {
         let depth = (bsp.u.w - 10000.0) - pbr_input.world_position.y;
         if (depth > 0.0) {
@@ -818,7 +818,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     @if(!BSP_RELIGHT)
     let glow = bsp.s.z;
     out.color = vec4<f32>(out.color.rgb + base * glow, out.color.a);
-    @if(VERTEX_COLORS && VERTEX_UVS_A)
+    @if(VERTEX_COLORS && VERTEX_UVS_A && BSP_WINDOWS)
     if (bsp.w.z > 0.5) {
         // (Its w: how much of the wall's own look it takes the place of.)
         let l = window_light(vin.uv, pbr_input.world_position.xyz, pbr_input.world_normal, base, u32(max(in.color.a - 0.5, 0.0)), view_bindings::globals.time);
@@ -827,6 +827,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     out.color = main_pass_post_lighting_processing(pbr_input, out.color);
     // Screen-Space Reflections (ssr.rs): the surface's reflectivity rides in the picture's alpha (0.5 .. 1).
     // Wet ground seen at a low angle gives back the dim glow of the city's sky: a little off the film, more off a pool.
+    @if(BSP_WETS)
     if (film > 0.01) {
         let to_eye = normalize(view_bindings::view.world_position.xyz - pbr_input.world_position.xyz);
         let low = 1.0 - clamp(dot(normalize(mix(pbr_input.world_normal, mapped_n, 0.5)), to_eye), 0.0, 1.0);
@@ -835,6 +836,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     }
     var mirrors = bsp.u.z;
     // (The film mirrors lit walls and lamps only as a soft smear.)
+    @if(BSP_WETS)
     if (max(pool_mirrors, film_mirrors) > 0.02) {
         mirrors = max(mirrors, max(pool_mirrors * 0.85, film_mirrors * 0.30));
     }

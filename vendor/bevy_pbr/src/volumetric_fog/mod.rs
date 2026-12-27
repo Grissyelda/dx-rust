@@ -49,6 +49,7 @@ use render::{volumetric_fog, VolumetricFogPipeline, VolumetricFogUniformBuffer};
 
 use crate::{volumetric_fog::render::init_volumetric_fog_pipeline, MeshPipelineSystems};
 
+pub mod half_res;
 pub mod render;
 
 /// A plugin that implements volumetric fog.
@@ -63,6 +64,7 @@ pub struct FogAssets {
 impl Plugin for VolumetricFogPlugin {
     fn build(&self, app: &mut App) {
         embedded_asset!(app, "volumetric_fog.wesl");
+        embedded_asset!(app, "fog_composite.wesl");
 
         let mut meshes = app.world_mut().resource_mut::<Assets<Mesh>>();
         let plane_mesh = meshes.add(Plane3d::new(Vec3::Z, Vec2::ONE).mesh());
@@ -80,16 +82,23 @@ impl Plugin for VolumetricFogPlugin {
                 cube_mesh,
             })
             .init_gpu_resource::<SpecializedRenderPipelines<VolumetricFogPipeline>>()
+            .init_gpu_resource::<SpecializedRenderPipelines<half_res::FogCompositePipeline>>()
             .init_gpu_resource::<VolumetricFogUniformBuffer>()
             .add_systems(
                 RenderStartup,
-                init_volumetric_fog_pipeline.after(MeshPipelineSystems),
+                (
+                    init_volumetric_fog_pipeline.after(MeshPipelineSystems),
+                    half_res::init_fog_composite_pipeline,
+                ),
             )
             .add_systems(ExtractSchedule, render::extract_volumetric_fog)
             .add_systems(
                 Render,
                 (
-                    render::prepare_volumetric_fog_pipelines.in_set(RenderSystems::Prepare),
+                    // (Both once the view targets exist: whether the march is at half resolution depends on them.)
+                    render::prepare_volumetric_fog_pipelines
+                        .in_set(RenderSystems::PrepareResources),
+                    half_res::prepare_half_res_fog.in_set(RenderSystems::PrepareResources),
                     render::prepare_volumetric_fog_uniforms.in_set(RenderSystems::Prepare),
                     render::prepare_view_depth_textures_for_volumetric_fog
                         .in_set(RenderSystems::Prepare)

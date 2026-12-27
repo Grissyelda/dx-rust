@@ -30,8 +30,8 @@ fn view_z(ndc_z: f32) -> f32 {
     return -view.clip_from_view[3][2] / max(ndc_z, 1e-7);
 }
 
-fn project(q: vec3<f32>) -> vec4<f32> {
-    let c = view.clip_from_world * vec4<f32>(q, 1.0);
+// A point of the ray (already in clip space: the ray is a straight line there too, so no matrix per step) on the screen.
+fn project(c: vec4<f32>) -> vec4<f32> {
     if (c.w <= 1e-4) {
         return vec4<f32>(0.0);
     }
@@ -85,16 +85,25 @@ fn world_at(uv: vec2<f32>) -> vec3<f32> {
 
 // The surface's own (geometric) normal from the depth around the pixel: the prepass normal carries the relief
 // maps' bumps, and rays reflected off a bump straight into the floor it sits on found the floor itself.
-fn geometric_normal(uv: vec2<f32>, p: vec3<f32>) -> vec3<f32> {
+// (Worked out in the eye's own space, where a pixel's place is two multiplications, and turned into the world's once.)
+fn eye_at(uv: vec2<f32>) -> vec3<f32> {
+    let z = -view_z(depth_at(uv));
+    let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    let c = view.clip_from_view;
+    return vec3<f32>((ndc + c[2].xy) * z / vec2<f32>(c[0][0], c[1][1]), -z);
+}
+
+fn geometric_normal(uv: vec2<f32>) -> vec3<f32> {
     let px = 1.0 / vec2<f32>(textureDimensions(depth_texture));
-    let xr = world_at(uv + vec2<f32>(px.x, 0.0)) - p;
-    let xl = p - world_at(uv - vec2<f32>(px.x, 0.0));
-    let yd = world_at(uv + vec2<f32>(0.0, px.y)) - p;
-    let yu = p - world_at(uv - vec2<f32>(0.0, px.y));
+    let p = eye_at(uv);
+    let xr = eye_at(uv + vec2<f32>(px.x, 0.0)) - p;
+    let xl = p - eye_at(uv - vec2<f32>(px.x, 0.0));
+    let yd = eye_at(uv + vec2<f32>(0.0, px.y)) - p;
+    let yu = p - eye_at(uv - vec2<f32>(0.0, px.y));
     // The nearer neighbour on each axis (an edge on one side would bend the normal).
     let dx = select(xl, xr, length(xr) < length(xl));
     let dy = select(yu, yd, length(yd) < length(yu));
-    return normalize(cross(dy, dx));
+    return normalize((view.world_from_view * vec4<f32>(cross(dy, dx), 0.0)).xyz);
 }
 
 fn hash(p: vec2<f32>) -> f32 {
@@ -123,7 +132,14 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (dot(n, v) <= 0.02) {
         return vec4<f32>(c.rgb, 1.0);
     }
-    var ng = geometric_normal(in.uv, p0);
+    // Schlick's Fresnel (grazing views reflect more), scaled by how polished the surface is.
+    let fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
+    let most = k * settings.a.x * mix(0.35, 1.0, fres);
+    // (Less than the picture can show, whatever the ray found.)
+    if (most < 0.004) {
+        return vec4<f32>(c.rgb, 1.0);
+    }
+    var ng = geometric_normal(in.uv);
     if (dot(ng, n) < 0.0) {
         ng = -ng;
     }
@@ -131,7 +147,9 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     // (Standing water has none: bsp_shadow.wesl's puddles.)
     let nr = normalize(mix(ng, n, 0.15 * (1.0 - smoothstep(0.35, 0.6, k))));
     let r = reflect(-v, nr);
-    if (dot(r, ng) <= 0.01) {
+    // Rays heading back toward the eye would see the backs of things: fade them.
+    let facing = smoothstep(-0.25, 0.1, dot(r, -v));
+    if (dot(r, ng) <= 0.01 || facing <= 0.0) {
         return vec4<f32>(c.rgb, 1.0);
     }
     // Steps grow out from the surface (jittered per pixel so the step pattern doesn't band).
@@ -140,12 +158,13 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     var s = (0.08 + dist * 0.006) * (0.75 + 0.5 * hash(in.position.xy));
     var prev = 0.0;
     var hit = vec4<f32>(0.0);
-    let start = p0 + ng * 0.02;
+    let start = view.clip_from_world * vec4<f32>(p0 + ng * 0.02, 1.0);
+    let along = view.clip_from_world * vec4<f32>(r, 0.0);
     for (var i = 0; i < steps; i += 1) {
         if (s > max_d) {
             break;
         }
-        let q = project(start + r * s);
+        let q = project(start + along * s);
         if (q.w < 0.5) {
             break;
         }
@@ -158,7 +177,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 var b = s;
                 for (var j = 0; j < 6; j += 1) {
                     let m = 0.5 * (a + b);
-                    let qm = project(start + r * m);
+                    let qm = project(start + along * m);
                     let sm = depth_at(qm.xy);
                     if (sm > 0.0 && view_z(qm.z) < view_z(sm)) {
                         b = m;
@@ -166,7 +185,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                         a = m;
                     }
                 }
-                let qh = project(start + r * b);
+                let qh = project(start + along * b);
                 let sh = depth_at(qh.xy);
                 if (sh > 0.0 && view_z(sh) - view_z(qh.z) > 0.25 + b * 0.05) {
                     // Passed behind something nearer (a post, a person): it may come out again on the other side.
@@ -182,8 +201,6 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
                 if (dot(hw.xyz / hw.w - p0, ng) < 0.03 + b * 0.02) {
                     break;
                 }
-                // Rays heading back toward the eye would see the backs of things: fade them.
-                let facing = smoothstep(-0.25, 0.1, dot(r, -v));
                 let sure = 1.0 - smoothstep(max_d * 0.6, max_d, b);
                 // Rougher surfaces (less reflective) and longer rays blur the reflection.
                 let blur = clamp((1.0 - k) * 3.0 + b * 0.15, 0.0, 6.0);
@@ -197,9 +214,7 @@ fn fragment(in: FullscreenVertexOutput) -> @location(0) vec4<f32> {
     if (settings.a.w > 0.5) {
         return vec4<f32>(hit.rgb * hit.a, 1.0);
     }
-    // Schlick's Fresnel (grazing views reflect more), scaled by how polished the surface is.
-    let fres = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0);
-    let amount = clamp(k * settings.a.x * mix(0.35, 1.0, fres) * hit.a, 0.0, 0.85);
+    let amount = clamp(most * hit.a, 0.0, 0.85);
     // The reflection replaces part of the surface's own light (a mirror-like floor shows less of its own colour).
     let out = c.rgb * (1.0 - amount * 0.45) + hit.rgb * amount;
     return vec4<f32>(out, 1.0);

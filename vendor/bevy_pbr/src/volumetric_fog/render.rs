@@ -46,7 +46,10 @@ use bitflags::bitflags;
 
 use crate::{MeshPipelineViewLayoutKey, MeshPipelineViewLayouts, MeshViewBindGroup, ViewKeyCache};
 
-use super::FogAssets;
+use super::{
+    half_res::{self, FogCompositePipeline, HalfResFog},
+    FogAssets,
+};
 
 bitflags! {
     /// Flags that describe the bind group layout used to render volumetric fog.
@@ -120,6 +123,9 @@ pub struct VolumetricFogPipelineKey {
 
     /// The volumetric fog has a 3D voxel density texture.
     has_density_texture: bool,
+
+    /// DX RUST: marched at half resolution (`half_res.rs`).
+    half_res: bool,
 }
 
 /// The same as [`VolumetricFog`] and [`FogVolume`], but formatted for
@@ -288,7 +294,9 @@ pub fn volumetric_fog(
         &ViewVolumetricFog,
         &MeshViewBindGroup,
         &Msaa,
+        Option<&HalfResFog>,
     )>,
+    composite: Res<FogCompositePipeline>,
     pipeline_cache: Res<PipelineCache>,
     volumetric_lighting_pipeline: Res<VolumetricFogPipeline>,
     volumetric_lighting_uniform_buffers: Res<VolumetricFogUniformBuffer>,
@@ -305,6 +313,7 @@ pub fn volumetric_fog(
         view_fog_volumes,
         view_bind_group,
         msaa,
+        half,
     ) = view.into_inner();
 
     // Fetch the uniform buffer and binding.
@@ -327,6 +336,9 @@ pub fn volumetric_fog(
 
     let command_encoder = ctx.command_encoder();
     command_encoder.push_debug_group("volumetric_lighting");
+
+    // DX RUST: the first volume clears the half-resolution picture, and the last is followed by the composite.
+    let mut drawn = false;
 
     for view_fog_volume in view_fog_volumes.iter() {
         let Some(depth_view) = view_depth_texture
@@ -406,11 +418,18 @@ pub fn volumetric_fog(
         let render_pass_descriptor = RenderPassDescriptor {
             label: Some("volumetric lighting pass"),
             color_attachments: &[Some(RenderPassColorAttachment {
-                view: view_target.main_texture_view(),
+                view: match half {
+                    Some(half) => &half.texture.default_view,
+                    None => view_target.main_texture_view(),
+                },
                 depth_slice: None,
                 resolve_target: None,
                 ops: Operations {
-                    load: LoadOp::Load,
+                    load: if half.is_some() && !drawn {
+                        LoadOp::Clear(Default::default())
+                    } else {
+                        LoadOp::Load
+                    },
                     store: StoreOp::Store,
                 },
             })],
@@ -420,6 +439,7 @@ pub fn volumetric_fog(
             multiview_mask: None,
         };
 
+        drawn = true;
         let command_encoder = ctx.command_encoder();
         let mut render_pass = command_encoder.begin_render_pass(&render_pass_descriptor);
 
@@ -455,6 +475,24 @@ pub fn volumetric_fog(
                 render_pass.draw(vertex_buffer_slice.range, 0..1);
             }
         }
+    }
+
+    if let (true, Some(half), Some(depth_view)) = (
+        drawn,
+        half,
+        view_depth_texture
+            .attachment
+            .depth_stencil_views()
+            .depth_only_view(),
+    ) {
+        half_res::draw(
+            &mut ctx,
+            &pipeline_cache,
+            &composite,
+            half,
+            depth_view,
+            view_target,
+        );
     }
 
     ctx.command_encoder().pop_debug_group();
@@ -512,6 +550,10 @@ impl SpecializedRenderPipeline for VolumetricFogPipeline {
             shader_defs.push("DENSITY_TEXTURE".into());
         }
 
+        if key.half_res {
+            shader_defs.push("HALF_RES".into());
+        }
+
         let layout = self
             .mesh_view_layouts
             .get_view_layout(key.mesh_pipeline_view_key);
@@ -547,10 +589,19 @@ impl SpecializedRenderPipeline for VolumetricFogPipeline {
                             dst_factor: BlendFactor::OneMinusSrcAlpha,
                             operation: BlendOperation::Add,
                         },
-                        alpha: BlendComponent {
-                            src_factor: BlendFactor::Zero,
-                            dst_factor: BlendFactor::One,
-                            operation: BlendOperation::Add,
+                        // (At half resolution the picture's alpha is how much of the scene the fog covers.)
+                        alpha: if key.half_res {
+                            BlendComponent {
+                                src_factor: BlendFactor::One,
+                                dst_factor: BlendFactor::OneMinusSrcAlpha,
+                                operation: BlendOperation::Add,
+                            }
+                        } else {
+                            BlendComponent {
+                                src_factor: BlendFactor::Zero,
+                                dst_factor: BlendFactor::One,
+                                operation: BlendOperation::Add,
+                            }
                         },
                     }),
                     write_mask: ColorWrites::ALL,
@@ -569,7 +620,7 @@ pub fn prepare_volumetric_fog_pipelines(
     mut pipelines: ResMut<SpecializedRenderPipelines<VolumetricFogPipeline>>,
     volumetric_lighting_pipeline: Res<VolumetricFogPipeline>,
     fog_assets: Res<FogAssets>,
-    view_targets: Query<(Entity, &ExtractedView), With<VolumetricFog>>,
+    view_targets: Query<(Entity, &ExtractedView, &Msaa, &ViewTarget), With<VolumetricFog>>,
     meshes: Res<RenderAssets<RenderMesh>>,
     view_key_cache: Res<ViewKeyCache>,
 ) {
@@ -578,7 +629,8 @@ pub fn prepare_volumetric_fog_pipelines(
         return;
     };
 
-    for (entity, view) in view_targets.iter() {
+    for (entity, view, msaa, target) in view_targets.iter() {
+        let half_res = half_res::possible(view, msaa, target);
         let Some(mesh_pipeline_key) = view_key_cache.get(&view.retained_view_entity) else {
             continue;
         };
@@ -587,8 +639,13 @@ pub fn prepare_volumetric_fog_pipelines(
         let textureless_pipeline_key = VolumetricFogPipelineKey {
             mesh_pipeline_view_key: (*mesh_pipeline_key).into(),
             vertex_buffer_layout: plane_mesh.layout.clone(),
-            target_format: view.target_format,
+            target_format: if half_res {
+                half_res::FORMAT
+            } else {
+                view.target_format
+            },
             has_density_texture: false,
+            half_res,
         };
         let textureless_pipeline_id = pipelines.specialize(
             &pipeline_cache,
