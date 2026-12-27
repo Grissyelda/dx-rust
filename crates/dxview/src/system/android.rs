@@ -729,3 +729,60 @@ fn gyro_thread() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Read Aloud (voice.rs): android.speech.tts.TextToSpeech.
+
+pub struct Speech {
+    tts: Option<jni::objects::GlobalRef>,
+}
+
+impl Speech {
+    pub fn new() -> Speech {
+        let tts = with_env(|env, act| {
+            let none = JObject::null();
+            let t = env.new_object(
+                "android/speech/tts/TextToSpeech",
+                "(Landroid/content/Context;Landroid/speech/tts/TextToSpeech$OnInitListener;)V",
+                &[JValue::Object(act), JValue::Object(&none)],
+            )?;
+            env.new_global_ref(t)
+        });
+        Speech { tts }
+    }
+
+    pub fn speak(&mut self, text: &str, cut: bool) {
+        let Some(tts) = self.tts.as_ref() else { return };
+        // The engine takes a moment to start; until then it refuses lines (-1).
+        for _ in 0..25 {
+            let r = with_env(|env, _| {
+                let (t, id) = (env.new_string(text)?, env.new_string("dx")?);
+                let none = JObject::null();
+                // QUEUE_FLUSH 0, QUEUE_ADD 1.
+                env.call_method(
+                    tts.as_obj(),
+                    "speak",
+                    "(Ljava/lang/CharSequence;ILandroid/os/Bundle;Ljava/lang/String;)I",
+                    &[JValue::Object(&t), JValue::Int(i32::from(!cut)), JValue::Object(&none), JValue::Object(&id)],
+                )?
+                .i()
+            });
+            if r != Some(-1) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(tts) = self.tts.as_ref() {
+            with_env(|env, _| env.call_method(tts.as_obj(), "stop", "()I", &[])?.i());
+        }
+    }
+
+    pub fn rate(&mut self, r: f32) {
+        if let Some(tts) = self.tts.as_ref() {
+            with_env(|env, _| env.call_method(tts.as_obj(), "setSpeechRate", "(F)I", &[JValue::Float(r)])?.i());
+        }
+    }
+}

@@ -2779,6 +2779,7 @@ dependencies = [
  "unreal-pkg",
  "wesl",
  "wgpu",
+ "windows 0.62.2",
  "windows-sys 0.59.0",
  "winit",
  "winresource",

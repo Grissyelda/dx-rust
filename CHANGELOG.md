@@ -131,6 +131,10 @@
   is saved, built again and loaded back, instead of waiting for the next one.
 - **Accessibility has a menu of its own** (*Settings > Accessibility*, both looks): grouped and searchable like
   Enhancements, with everything that helps in one place, including the options that were spread over other screens.
+  - **Read Aloud**: your system's own voice reads the menus, computers, keypads and inventory as you move through them;
+    with *In Game* also what you look at, messages, datacubes, lines without a recording and conversation choices. A
+    key (`\`, can be changed) reads the whole screen again, or your health and energy in play. It turns itself on where a
+    screen reader is running on Windows. Linux needs speech-dispatcher or eSpeak installed.
   - **Seeing and reading**: size of subtitles, datacubes, messages and object names; a dark box behind subtitles;
     color-blind palettes and picture correction; crosshair size and color; markers over people in sight (a diamond for
     foes, a ring for others) and over items nearby.

@@ -111,7 +111,13 @@ pub const ACTIONS: &[(&str, Input)] = &[
     ("Skill menu (multiplayer)", K(KeyCode::KeyB)),
     ("Kill details (multiplayer)", K(KeyCode::KeyL)),
     ("Player list (multiplayer)", K(KeyCode::KeyP)),
+    // Accessibility's Read Aloud (narrate.rs): the whole screen, or how JC is doing.
+    (READ_KEY, K(KeyCode::Backslash)),
 ];
+
+pub const READ_KEY: &str = "Read aloud (accessibility)";
+/// READ_KEY's place in ACTIONS (the last).
+pub const READ_INDEX: usize = ACTIONS.len() - 1;
 
 /// Opens and closes the editor; not rebindable so it can't be lost (F10 is an augmentation key, as in the original).
 pub const MENU_KEY: KeyCode = KeyCode::Home;
@@ -406,7 +412,9 @@ pub fn remap_system(
         kbm = true;
         // Android's Back button (gesture or key) is Escape.
         let code = if e.key_code == KeyCode::BrowserBack { KeyCode::Escape } else { e.key_code };
-        if e.state == ButtonState::Pressed {
+        // (The Read Aloud key speaks instead of typing.)
+        let reads = crate::narrate::on() && b.map.get(READ_INDEX) == Some(&K(code));
+        if e.state == ButtonState::Pressed && !reads {
             b.typed.push((code, e.text.as_ref().map(|t| t.to_string())));
         }
         match e.state {

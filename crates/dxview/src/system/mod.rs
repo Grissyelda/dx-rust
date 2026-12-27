@@ -19,5 +19,6 @@ pub(crate) mod runlog;
 pub(crate) mod threads;
 pub(crate) mod trace;
 pub(crate) mod util;
+pub(crate) mod voice;
 pub(crate) mod watchdog;
 pub(crate) mod winicon;

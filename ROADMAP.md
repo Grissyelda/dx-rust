@@ -23,9 +23,9 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
 4. **Frame budget**: 60 fps with Modern on for a mid-range PC and the Steam Deck, 30 fps for Classic on phones.
 5. **Modern multiplayer**: internet playtests, Modern combat in PvP, new modes and maps, bots and balance. Its own
    plan is [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
-6. **Accessibility** (in, being tested): a menu of its own with text sizes, sound captions and mono sound, color-blind
+6. **Accessibility** (in, being tested): a menu of its own with Read Aloud, text sizes, sound captions and mono sound, color-blind
    options, markers, motion and flash limits, toggles instead of holds, aim assist, game speed and difficulty helps.
-   Next: menus read aloud, one-handed control presets.
+   Next: one-handed control layouts.
 7. **A richer world** (in, being tested): the look and life of the places themselves, realistic rather than flashy, with the
    original's models:
    - **Lighting and weather**: finer shadows from the level's own lamps (done), bounced light (done), ground that gets

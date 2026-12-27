@@ -330,5 +330,9 @@ pub(super) fn recharge_page(ui: &mut PersonaUi, ctx: &mut Ctx, inp: &Input, s: i
             c.texture(wx + 15 + rw + cw, wy + 126, 191 - cw - rw, 16, 0, 0, &t, Style::Translucent, crate::menuui::h_col(0));
         }
     }
+    if crate::narrate::on() {
+        let widgets: Vec<(i32, i32, i32, i32)> = hits.iter().map(|h| h.1).collect();
+        crate::narrate::screen(1, "Repair bot", &c.said, &widgets, crate::narrate::rect_at(widgets.iter().copied(), inp.mouse), None, "");
+    }
     (c, act)
 }

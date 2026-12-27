@@ -95,6 +95,24 @@ pub(super) fn draw_page(
             );
         }
         drop(_pb);
+        if crate::narrate::on() {
+            let widgets = snap_rects(&view, &fr.lay);
+            // An item is a picture: its name, and how many.
+            let item = match hit {
+                Hit::Item(k) => view.inv.items.iter().find(|i| i.key() == *k),
+                Hit::Belt(b) => view.inv.belt.get(*b).copied().flatten().and_then(|i| view.inv.items.get(i)),
+                _ => None,
+            };
+            let named = match (hit, item) {
+                (_, Some(i)) if i.count > 1 => Some(format!("{}, {}", i.def.name, i.count)),
+                (_, Some(i)) => Some(i.def.name.clone()),
+                (Hit::Belt(b), None) => Some(format!("Belt {}, empty", (b + 1) % 10)),
+                (Hit::KeyRing, _) => Some("Key ring".to_string()),
+                (Hit::Ammo, _) => Some("Ammo".to_string()),
+                _ => None,
+            };
+            crate::narrate::screen(1, "Inventory", &c.said, &widgets, crate::narrate::rect_at(widgets.iter().copied(), mouse), named, "");
+        }
         c
     };
     let _pc = crate::prof::scope("inv::upload");

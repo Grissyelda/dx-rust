@@ -54,7 +54,7 @@ pub(super) const ACCESSIBILITY: [(&str, &[&str]); 5] = [
     (
         "Seeing and Reading",
         &[
-            "HUDScale", "ReadingSize", "SubtitleSize", "SubtitleBacking", "ColorBlind", "PeopleMarkers", "ItemMarkers", "CrosshairSize",
+            "ReadAloud", "ReadAloudSpeed", "HUDScale", "ReadingSize", "SubtitleSize", "SubtitleBacking", "ColorBlind", "PeopleMarkers", "ItemMarkers", "CrosshairSize",
             "CrosshairColor", "ObjectNames",
         ],
     ),
@@ -525,6 +525,8 @@ impl Enhance {
     pub(super) fn access_items(items: &mut Vec<Choice>) {
         for (key, label, help, values) in [
             ("ReadingSize", "Reading Size", "The size of datacubes, books, messages and object names, as far as they fit. HUD Scale enlarges menus too.", &["Normal", "Large", "Very Large"][..]),
+            ("ReadAloud", "Read Aloud", "Your system's voice reads the menus, computers and inventory; with In Game also what you look at, messages, datacubes and choices. The Read Aloud key (\\ unless changed) reads the whole screen, or your health in play. Linux needs speech-dispatcher or eSpeak.", &["Off", "Menus", "Menus and In Game"][..]),
+            ("ReadAloudSpeed", "Read Aloud Speed", "How fast the voice speaks.", &["Slow", "Normal", "Fast", "Very Fast"][..]),
             ("SubtitleSize", "Subtitle Size", "The size of conversation, overheard and infolink text, and of sound captions.", &["Normal", "Large", "Very Large"][..]),
             ("SubtitleBacking", "Subtitle Backing", "A dark box behind infolinks, overheard lines and first-person conversations, so the text stands out from the scene.", &["Off", "Dim", "Dark"][..]),
             ("ColorBlind", "Color-Blind Mode", "Friend and foe, health and meters in blue and orange instead of green and red, and the picture's colors shifted so what your eyes miss still shows.", &["Off", "Red-Blind", "Green-Blind", "Blue-Blind"][..]),

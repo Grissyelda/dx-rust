@@ -191,6 +191,8 @@ pub struct Canvas {
     clip: (i32, i32, i32, i32),
     /// HD Interface: art enlarged smoothly and letters redrawn at the canvas's own resolution (scale 2 and up).
     hd: bool,
+    /// The text written on it and where, while Read Aloud is on (narrate.rs).
+    pub said: Vec<crate::narrate::Said>,
 }
 
 impl Canvas {
@@ -203,6 +205,7 @@ impl Canvas {
             px: vec![[0.0; 4]; (w * s * h * s).max(0) as usize],
             clip: (0, 0, w, h),
             hd: hd_on() && s > 1,
+            said: Vec::new(),
         }
     }
 
@@ -217,6 +220,7 @@ impl Canvas {
         self.px.resize((w * s * h * s).max(0) as usize, [0.0; 4]);
         self.clip = (0, 0, w, h);
         self.hd = hd_on() && s > 1;
+        self.said.clear();
     }
 
     /// Limit drawing to a rectangle (a child window's area); `None` resets to the whole canvas.
@@ -448,27 +452,29 @@ impl Canvas {
     pub fn cached(&mut self, key: impl std::hash::Hash, draw: impl FnOnce(&mut Canvas)) {
         use std::hash::{Hash, Hasher};
         /// (Kept as bytes: a 3x screen is 2.7 million pixels.)
-        type Kept = (u64, Vec<[u8; 4]>);
+        type Kept = (u64, Vec<[u8; 4]>, Vec<crate::narrate::Said>);
         static LAYERS: std::sync::Mutex<Vec<Kept>> = std::sync::Mutex::new(Vec::new());
         let mut h = std::collections::hash_map::DefaultHasher::new();
         key.hash(&mut h);
-        (self.w, self.h, self.s, self.hd, hd_epoch()).hash(&mut h);
+        (self.w, self.h, self.s, self.hd, hd_epoch(), crate::narrate::on()).hash(&mut h);
         let k = h.finish();
         if let Ok(g) = LAYERS.lock() {
-            if let Some((_, px)) = g.iter().find(|(kk, px)| *kk == k && px.len() == self.px.len()) {
+            if let Some((_, px, said)) = g.iter().find(|(kk, px, _)| *kk == k && px.len() == self.px.len()) {
+                self.said.extend_from_slice(said);
                 for (d, s) in self.px.iter_mut().zip(px) {
                     *d = s.map(|v| v as f32 / 255.0);
                 }
                 return;
             }
         }
+        let before = self.said.len();
         draw(self);
         if let Ok(mut g) = LAYERS.lock() {
-            g.retain(|(kk, _)| *kk != k);
+            g.retain(|(kk, _, _)| *kk != k);
             if g.len() >= 12 {
                 g.remove(0);
             }
-            g.push((k, self.px.iter().map(rgba8).collect()));
+            g.push((k, self.px.iter().map(rgba8).collect(), self.said[before.min(self.said.len())..].to_vec()));
         }
     }
 
@@ -622,6 +628,16 @@ impl Canvas {
         self.text_styled(font, x, y, w, h, ha, va, col, s, Style::Masked);
     }
 
+    /// Read Aloud: `s` is written here (text drawn letter by letter elsewhere says so itself).
+    pub fn note(&mut self, x: i32, y: i32, w: i32, h: i32, s: &str) {
+        if crate::narrate::on() && !s.trim().is_empty() {
+            let (mx, my, k) = (x + w / 2, y + h / 2, self.clip);
+            if my >= k.1 && my < k.3 && mx >= k.0 && x < k.2 {
+                self.said.push(((x, y, w, h), s.to_string()));
+            }
+        }
+    }
+
     /// DrawText with a draw style (Canvas.Style 3 = translucent text, as the console's LOADING message).
     #[allow(clippy::too_many_arguments)]
     pub fn text_styled(
@@ -648,6 +664,7 @@ impl Canvas {
             VAlign::Center => y + (h - font.height) / 2,
             VAlign::Bottom => y + h - font.height,
         };
+        self.note(cx, cy, tw, font.height, s);
         if self.hd {
             self.hd_text(font, cx, cy, col, s, style);
             return;

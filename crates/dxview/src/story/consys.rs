@@ -614,6 +614,13 @@ pub fn skippable_for() -> Option<f32> {
     lock().as_ref().and_then(|s| s.play.as_ref()).filter(|p| !p.first_person && !p.forced && p.choices.is_empty() && !p.text.is_empty()).map(|p| p.shown_t)
 }
 
+/// The choices on screen and the one focused (Read Aloud).
+pub fn choices_shown() -> (Vec<String>, usize) {
+    let g = lock();
+    let Some(p) = g.as_ref().and_then(|s| s.play.as_ref()).filter(|p| !p.first_person && !p.choices.is_empty()) else { return Default::default() };
+    (p.choices.iter().map(|c| c.0.text.clone()).collect(), p.focus)
+}
+
 pub fn choosing() -> bool {
     lock().as_ref().and_then(|s| s.play.as_ref().map(|p| !p.first_person && !p.choices.is_empty())).unwrap_or(false)
 }

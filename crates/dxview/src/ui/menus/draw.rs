@@ -35,6 +35,7 @@ pub(super) fn menu_button(u: &mut Ui<W>, w: W, x: i32, y: i32, width: i32, s: &s
     }
     let light = if st == 1 || st == 2 { "MenuMainLight_Focus" } else { "MenuMainLight_Normal" };
     u.draw(light, x, y, 7, 27, Style::Translucent, face);
+    u.c.note(x, y, width, 27, s);
     u.hit(w, (x, y, width, 27), enabled);
 }
 
@@ -833,6 +834,8 @@ pub(super) fn draw_windows(
     }
     let help = help_text(&st.stack[st.stack.len() - 1], assets);
     let mut hits: Vec<(W, Rect, bool)> = Vec::new();
+    // Read Aloud: the top window's text (kept with its canvas when it isn't drawn again).
+    let mut said: Vec<crate::narrate::Said> = Vec::new();
     let n_layers = st.win_layers.len();
     let top_i = st.stack.len() - 1;
     let pressed = st.pressed;
@@ -840,7 +843,7 @@ pub(super) fn draw_windows(
     // changed - the window (win_key) or these.
     let frame_key = lean.then(|| {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (s, crate::settings::generation(), crate::uicanvas::hd_epoch(), palette(), waiting).hash(&mut h);
+        (s, crate::settings::generation(), crate::uicanvas::hd_epoch(), palette(), waiting, crate::narrate::on()).hash(&mut h);
         (std::sync::Arc::as_ptr(&fonts.title), std::sync::Arc::as_ptr(&fonts.small), std::sync::Arc::as_ptr(&fonts.headers)).hash(&mut h);
         h
     });
@@ -883,6 +886,9 @@ pub(super) fn draw_windows(
             show(l, pos, (ww, wh), d, sf, nodes);
             if is_top {
                 hits = dr.hits.clone();
+                if crate::narrate::on() {
+                    said = dr.canvas.as_ref().map(|c| crate::narrate::moved(&c.said, pos).collect()).unwrap_or_default();
+                }
             }
             continue;
         }
@@ -908,6 +914,9 @@ pub(super) fn draw_windows(
         };
         draw_win(&mut ui, &mut st.stack[wi], fonts, w_help, waiting, wi > first);
         let Ui { c, .. } = ui;
+        if is_top && crate::narrate::on() {
+            said = crate::narrate::moved(&c.said, pos).collect();
+        }
         place(&mut st.win_layers[li], &c, pos, d, sf, images, layers, nodes);
         if let Some(dr) = st.drawn.get_mut(li) {
             // A drawing that changed the window (a scroll clamped, a snapshot loaded) isn't kept: the next frame
@@ -925,6 +934,9 @@ pub(super) fn draw_windows(
             v.set_if_neq(Visibility::Hidden);
         }
     }
+    if crate::narrate::on() {
+        narrate_window(&st.stack[top_i], &help, &said, &hits, hover_w);
+    }
     // A message box keeps the clicks to itself.
     st.hits = hits;
     // Controller snap-to targets: the widgets you click, not the frame, title bar or scroll tracks.
@@ -933,6 +945,49 @@ pub(super) fn draw_windows(
         crate::snap::Map { s: d, ox: 0, oy: 0, sf },
         st.hits.iter().filter(|h| h.2 && !matches!(h.0, W::Win | W::Title | W::ScrollTrack(_))).map(|h| h.1),
     );
+}
+
+/// Read Aloud (narrate.rs): the top window's title, its focused row or button and help line, and a box's message.
+fn narrate_window(w: &Win, help: &str, said: &[crate::narrate::Said], hits: &[(W, Rect, bool)], hover: Option<W>) {
+    let rect = |k: W| hits.iter().find(|h| h.0 == k).map(|h| h.1);
+    let read = |k: W| rect(k).map(|r| crate::narrate::text_in(said, r)).unwrap_or_default();
+    // (A list's selected row, whatever the list's number; 50 is an open drop-down.)
+    let row = |i: usize| hits.iter().find(|h| matches!(h.0, W::Row(l, r) if l != 50 && r == i)).map(|h| crate::narrate::text_in(said, h.1)).unwrap_or_default();
+    let button = |k: Option<W>| k.filter(|k| !matches!(k, W::Win | W::Title | W::ScrollTrack(_) | W::ScrollUp(_) | W::ScrollDown(_))).map(read).unwrap_or_default();
+    let (mut focus, mut body) = (String::new(), Vec::new());
+    match (&w.body, w.focus) {
+        (Body::Enhance(en), _) if !matches!(hover, Some(W::Act(_))) => {
+            focus = match en.sel {
+                Some(Row::Item(i)) => format!("{}, {}", split_group(&en.items[i].label).1, Enhance::value_text(&en.items[i])),
+                Some(Row::Group(g)) => {
+                    let name = en.groups().get(g).cloned().unwrap_or_default();
+                    format!("{name}, {}", if en.open.contains(&name) { "open" } else { "closed" })
+                }
+                Some(Row::Master) => format!("Classic or Modern, {}", if en.modern { "Modern" } else { "Classic" }),
+                None => String::new(),
+            };
+        }
+        (Body::Choices { choices }, Some(W::ChoiceBtn(i) | W::ChoiceVal(i) | W::Slider(i))) => {
+            if let Some(c) = choices.get(i as usize) {
+                focus = format!("{}, {}", c.label, c.value_text());
+            }
+        }
+        (Body::Keys(k), _) if !matches!(hover, Some(W::Act(_))) => focus = k.sel.map(row).unwrap_or_default(),
+        (Body::SaveLoad(s), _) if !matches!(hover, Some(W::Act(_))) => focus = s.sel.map(row).unwrap_or_default(),
+        _ => {}
+    }
+    if focus.is_empty() {
+        focus = button(hover);
+    }
+    if focus.is_empty() {
+        focus = button(w.focus);
+    }
+    match &w.body {
+        Body::Msg(m) => body.push(m.text.clone()),
+        Body::Welcome(_) => body.extend(crate::welcome::TEXT.split("\n\n").map(str::to_string)),
+        _ => {}
+    }
+    crate::narrate::page(crate::narrate::Page { layer: 3, title: w.f.title.clone(), focus, help: help.to_string(), body, all: crate::narrate::text_outside(said, &[]) });
 }
 
 /// Cursor: the same DeusExCursor2 as the in-game screens (ours: the original menus used Cursor1).

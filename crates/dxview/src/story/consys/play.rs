@@ -1316,6 +1316,8 @@ impl ConState {
                         // (Ours: a cut scene's line with no recording reads for its length too - waiting for a
                         // click there held the intro on one line.)
                         if p.passive || p.first_person || p.forced {
+                            // Accessibility: Read Aloud speaks for a line without a voice.
+                            crate::narrate::line(&p.text);
                             p.wait = Wait::Text((p.last_len as f32 * 0.1).max(3.0) + crate::access::extra_time(p.last_len));
                             p.restrict = p.first_person;
                         } else if chained {

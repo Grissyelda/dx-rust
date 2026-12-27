@@ -564,11 +564,13 @@ pub(super) fn draw_terminal(
     draw_desktop(&mut dc, fr, &fonts, layer_nodes);
     // Computer window.
     let mut sec_sel: Option<(usize, [f32; 3])> = None;
+    let mut said: Vec<crate::narrate::Said> = Vec::new();
     if dc.t.screen.is_some() {
         let dv = Dv { data: dc.data, sec: dc.sec, movers: dc.movers, lvl: dc.lvl };
         let mut ui = Ui { c: Canvas::new(cw, ch, s), hud: &mut *dc.hud, assets: &mut *dc.assets, f: &fonts, o: pos, hits: &mut hits, pressed, hover: hover_now, focus };
         draw_comp(&mut ui, dc.t, &dv, &g);
         let Ui { c, .. } = ui;
+        said.extend(crate::narrate::moved(&c.said, pos));
         place(&mut dc.nodes.comp, &c, pos, d, sf, dc.images, dc.layers, layer_nodes);
         if let Some(Screen::Security(sc)) = dc.t.screen.as_ref() {
             sec_sel = Some((sc.sel, sc.fov));
@@ -580,6 +582,13 @@ pub(super) fn draw_terminal(
     let client = (pos.0 + TITLE_LEFT_BOTTOM.0, pos.1 + TITLE_H + g.voff);
     draw_feeds(&mut dc, fr, sec_sel, (pos, cw, ch, g.voff, client), commands, layer_nodes, feed_nodes, feed_cams);
     draw_side_windows(&mut dc, fr, &fonts, &mut hits, (pressed, hover_now, focus), hack_h, layer_nodes);
+    if crate::narrate::on() {
+        let widgets: Vec<Rect> = hits.iter().filter(|h| !matches!(h.0, Wid::CompWin | Wid::Title | Wid::HackWin | Wid::AcctWin | Wid::ScrollTrack(_))).map(|h| h.1).collect();
+        // The title bar's text names the screen.
+        let title = hits.iter().find(|h| h.0 == Wid::Title).map(|h| crate::narrate::text_in(&said, h.1)).unwrap_or_default();
+        let focused = focus.and_then(|f| hits.iter().find(|h| h.0 == f)).map(|h| h.1);
+        crate::narrate::screen(2, &title, &said, &widgets, crate::narrate::rect_at(widgets.iter().copied(), mouse).or(focused), None, "");
+    }
     dc.t.hits = hits;
     // Diegetic: the pointer stays locked and hidden; diegetic.rs moves the terminal's own cursor by the mouse's
     // motion, kept on the monitor (no wandering off it).

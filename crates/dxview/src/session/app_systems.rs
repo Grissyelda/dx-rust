@@ -366,6 +366,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_systems(Update, (atmosphere::fog_system, atmosphere::halo_system.after(fly), skyline::skyline_system, city::city_system.after(skyline::skyline_system), clouds::clouds_system, clouds::lightning_sky_system.after(clouds::clouds_system), wisp::wisp_system.after(fly)))
         .add_systems(Update, alertui::alert_ui_system.after(ai::npc_system))
         .add_systems(Update, sightmarks::sight_marks_system.after(ai::npc_system))
+        .add_systems(Last, narrate::narrate_system)
         .add_systems(Update, living::living_hud_system.after(ai::npc_system))
         // Modern Phase 3 (mech.rs): uniforms, framing, the Overwatch seat, lockdowns, killphrases.
         .add_systems(First, mech::mech_system.after(loader::loader_system))

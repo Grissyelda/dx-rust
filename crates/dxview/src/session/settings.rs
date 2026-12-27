@@ -122,6 +122,8 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("CameraShake", 0.0),
     ("ReadingSize", 0.0),
     ("ReadTime", 0.0),
+    ("ReadAloud", 0.0),
+    ("ReadAloudSpeed", 1.0),
     ("ConversationWait", 0.0),
     ("CrosshairSize", 0.0),
     ("CrosshairColor", 0.0),
@@ -356,6 +358,10 @@ pub fn default_of(key: &str) -> f32 {
 /// Defaults that depend on the machine: on a Steam Deck the HUD starts Large (its 800p screen is small at arm's
 /// length).
 fn platform_default(key: &str) -> Option<f32> {
+    // (Someone with a screen reader running couldn't find the option otherwise.)
+    if key == "ReadAloud" && crate::voice::screen_reader() {
+        return Some(2.0);
+    }
     if crate::platform::phone() {
         // Phones and tablets: a Large HUD for small screens, the lean switches on, 16-bit HDR off (half the memory
         // traffic on a mobile GPU), 60 fps at most.

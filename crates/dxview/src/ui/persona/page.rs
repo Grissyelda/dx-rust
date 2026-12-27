@@ -336,6 +336,16 @@ pub fn page(
         draw_bar(&mut c, ctx, b, sc, ui.pressed, hover);
     }
     ui.bars = bars;
+    if crate::narrate::on() {
+        let widgets: Vec<(i32, i32, i32, i32)> = hits.iter().filter(|h| !matches!(h.0, PB::ScrollTrack(_))).map(|h| h.1).collect();
+        // Augmentations are pictures.
+        let named = match hover {
+            Some(PB::Aug(i)) if screen == SCREEN_AUGS => aug_name(i),
+            Some(PB::Part(i)) if screen == SCREEN_HEALTH => Some(format!("{}, {:.0}", PART_TITLES[i].1, ctx.ph.parts[PARTS[i]].max(0.0))),
+            _ => None,
+        };
+        crate::narrate::screen(1, &title, &c.said, &widgets, crate::narrate::rect_at(widgets.iter().copied(), inp.mouse), named, "");
+    }
     (c, act)
 }
 

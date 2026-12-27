@@ -398,3 +398,10 @@ pub(super) fn draw_augs(
     }
     max
 }
+
+/// Slot `i`'s augmentation (Read Aloud: the buttons are pictures).
+pub(super) fn aug_name(i: usize) -> Option<String> {
+    let g = abilities::lock();
+    let a = g.as_ref()?.augs.list.get(i)?;
+    a.has.then(|| a.def.name.clone())
+}

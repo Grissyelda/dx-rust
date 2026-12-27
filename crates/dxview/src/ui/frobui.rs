@@ -721,6 +721,7 @@ pub fn frob_draw_system(
         }
         return;
     }
+    crate::narrate::label(&t.text);
     let Some(font) = hud.font(&mut assets, crate::access::reading_font("FontMenuSmall_DS")) else { return };
     let lines: Vec<&str> = t.text.split('\n').collect();
     const BAR_LEN: i32 = 50;

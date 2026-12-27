@@ -471,6 +471,7 @@ impl ClassicHud {
     fn add_log(&mut self, msg: &str) {
         self.take_clear();
         crate::persona::log_message(msg);
+        crate::narrate::line(msg);
         for line in msg.lines().filter(|l| !l.trim().is_empty()) {
             self.log.push((line.to_string(), 0.0));
         }

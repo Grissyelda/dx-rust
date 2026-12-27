@@ -85,6 +85,10 @@ name = "android.permission.CHANGE_WIFI_MULTICAST_STATE"
 [[package.metadata.android.uses_permission]]
 name = "android.permission.VIBRATE"
 
+# Read Aloud (voice.rs): Android 11+ hides the speech engines from apps that do not say they use them.
+[[package.metadata.android.queries.intent]]
+actions = ["android.intent.action.TTS_SERVICE"]
+
 [[package.metadata.android.uses_feature]]
 name = "android.hardware.vulkan.version"
 version = 0x401000

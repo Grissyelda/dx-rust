@@ -20,7 +20,7 @@ new feature is its own switch in Settings > Enhancements, so you can build the m
 key away.
 
 EASIER TO SEE, HEAR AND PLAY (NEW)
-Settings > Accessibility gathers text and crosshair sizes, color-blind options, sound captions, markers, limits on \
+Settings > Accessibility can read the menus and the world aloud, and gathers text and crosshair sizes, color-blind options, sound captions, markers, limits on \
 flashes and shaking, toggles instead of held keys, and game speed and difficulty helps.
 
 THINGS TO TRY

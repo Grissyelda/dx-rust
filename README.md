@@ -68,8 +68,8 @@ underneath.
   better audio (occlusion, reverb).
 - **Controllers**: full gamepad play with remapping, an aug wheel and button glyphs; DualSense light bar, adaptive
   triggers and HD haptics.
-- **Accessibility** (*Settings > Accessibility*): text and crosshair sizes, color-blind options, sound captions, markers,
-  flash and motion limits, toggles instead of held keys, game speed and difficulty helps.
+- **Accessibility** (*Settings > Accessibility*): menus and the world read aloud by your system's voice, text and
+  crosshair sizes, color-blind options, sound captions, markers, flash and motion limits, toggles instead of held keys, game speed and difficulty helps.
 - **Mods**: Lay D Denton Project (play as the female JC), HDTP, New Vision, Visible Attachments, Augmentique, GMDX
   perks, Helios and Parallax Occlusion Mapping, as many at once as you like.
 - **Extras**: 50 achievements, saves per character, FSR 1 upscaling, Discord Rich Presence, and an extensive debug cheat menu.
