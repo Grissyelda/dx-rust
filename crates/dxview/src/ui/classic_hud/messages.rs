@@ -60,7 +60,10 @@ pub(super) fn draw_info(
     c.borders(0, 0, w, body_h, &bg, crate::menuui::bg_style(), crate::menuui::h_col(0));
     c.borders(0, 0, w, body_h, &border, crate::menuui::border_style(), crate::menuui::border_col());
     let Some(f) = font else { return };
-    let bold = if paras.iter().any(|p| p.0 & 0x10 != 0) { hud.font(assets, "FontMenuHeaders") } else { None };
+    // (At the size the text was wrapped for: Reading Size as far as it fits.)
+    let size = hud.font(assets, "FontMenuSmall_DS").map_or(1.0, |b| f.height as f32 / b.height.max(1) as f32);
+    let size = if size > 1.75 { 2.0 } else if size > 1.25 { 1.5 } else { 1.0 };
+    let bold = if paras.iter().any(|p| p.0 & 0x10 != 0) { hud.font(assets, crate::access::sized_font("FontMenuHeaders", size)) } else { None };
     let mut y = INFO_TOP;
     for (align, col, lines) in paras {
         let pf = if align & 0x10 != 0 { bold.as_deref().unwrap_or(f) } else { f };

@@ -2,7 +2,7 @@
 //! look out for, and the state of Modern's performance. Shown at start until "Don't Show Again" (setting
 //! WelcomeSeen = VERSION; raise VERSION when the text gains something worth showing again).
 
-pub const VERSION: f32 = 1.4;
+pub const VERSION: f32 = 1.5;
 
 pub fn due() -> bool {
     setting!("WelcomeSeen") < VERSION
@@ -18,6 +18,10 @@ CLASSIC OR MODERN
 Press Tab in play (another key can be set under Settings > Keyboard/Mouse) to switch between the original look and the Modern one, with a wipe across the screen. Every \
 new feature is its own switch in Settings > Enhancements, so you can build the mix you like; Classic is always one \
 key away.
+
+EASIER TO SEE, HEAR AND PLAY (NEW)
+Settings > Accessibility gathers text and crosshair sizes, color-blind options, sound captions, markers, limits on \
+flashes and shaking, toggles instead of held keys, and game speed and difficulty helps.
 
 THINGS TO TRY
 - Real-time shadows, remastered lighting with relief on the walls, glowing lamps and screens, light shafts and fog.

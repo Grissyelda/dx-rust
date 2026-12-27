@@ -742,8 +742,13 @@ impl State {
             }
         }
         self.tracks.retain(|t| !(t.target == 0.0 && t.gain <= 0.0));
+        let mono = MONO.load(std::sync::atomic::Ordering::Relaxed);
         for f in 0..frames {
-            let (l, r) = (soft_clip(buf[f * 2]), soft_clip(buf[f * 2 + 1]));
+            let (mut l, mut r) = (soft_clip(buf[f * 2]), soft_clip(buf[f * 2 + 1]));
+            if mono {
+                l = 0.5 * (l + r);
+                r = l;
+            }
             let o = &mut out[f * channels..(f + 1) * channels];
             match channels {
                 1 => o[0] = 0.5 * (l + r),
@@ -838,6 +843,13 @@ fn soft_clip(x: f32) -> f32 {
 /// made while it mixed - music, reverb, every voice - waited for the whole buffer).
 /// A pitch multiplier on every sound effect (not the music): slow motion lowers it with the game's speed.
 static MASTER_PITCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0x3f80_0000);
+
+/// Both channels get the whole mix (for one-sided hearing or a single earphone).
+static MONO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_mono(on: bool) {
+    MONO.store(on, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// Set the sound-effect pitch multiplier (1 = normal).
 pub fn set_master_pitch(p: f32) {

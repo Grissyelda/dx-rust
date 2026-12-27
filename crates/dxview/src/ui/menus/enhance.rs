@@ -17,6 +17,8 @@ pub(super) struct Enhance {
     /// The Classic / Modern row at the top (remaster.rs): its state, whether it was flipped here, and the Modern
     /// values remembered when it went Classic (written on OK).
     pub(super) modern: bool,
+    /// It has the Classic / Modern row (the Accessibility screen and Classic-only phones don't).
+    pub(super) master: bool,
     pub(super) mode_changed: bool,
     pub(super) memory: Vec<(String, f32)>,
 }
@@ -46,10 +48,29 @@ pub(super) const DISPLAY_ADVANCED: [&str; 8] = [
     "FPSCounter",
 ];
 
-/// Ours: Game Options > Accessibility... (access.rs).
-pub(super) const ACCESSIBILITY: [&str; 9] = [
-    "SubtitleSize", "SubtitleBacking", "SoundCaptions", "ColorBlind", "ScreenFlashes", "CameraShake", "NoStrobeLights",
-    "PadAimSlowdown", "FOV",
+/// Settings > Accessibility (access.rs): every option for players who need the game to be easier to see, hear, stand,
+/// handle or keep up with, by what it's for - ours, and those of the other screens that belong with them.
+pub(super) const ACCESSIBILITY: [(&str, &[&str]); 5] = [
+    (
+        "Seeing and Reading",
+        &[
+            "HUDScale", "ReadingSize", "SubtitleSize", "SubtitleBacking", "ColorBlind", "PeopleMarkers", "ItemMarkers", "CrosshairSize",
+            "CrosshairColor", "ObjectNames",
+        ],
+    ),
+    ("Hearing", &["Subtitles", "SoundCaptions", "MonoSound", "SpeechVolume", "SoundVolume", "MusicVolume"]),
+    ("Motion and Flashes", &["ScreenFlashes", "NoStrobeLights", "CameraShake", "HeadBob", "ScreenDistortion", "FOV"]),
+    (
+        "Controls",
+        &[
+            "KeyBindings", "PadBindings", "ToggleCrouch", "ToggleLean", "ToggleWalk", "ToggleFire", "MouseSensitivity", "PadAimSlowdown",
+            "PadLookSensitivityH", "PadLookSensitivityV", "PadSwapSticks", "PadRumble", "TouchSize", "TouchFire",
+        ],
+    ),
+    (
+        "Pace and Difficulty",
+        &["GameSpeed", "DamageTaken", "HackTime", "ReadTime", "ConversationWait", "LogTimeoutValue", "WeaponAutoReload", "LadderGrab", "NotesAutofill"],
+    ),
 ];
 
 /// Ours, Android only (touch::enabled): Settings > Touch Controls, the touch and gyro options on one screen.
@@ -98,6 +119,7 @@ impl Enhance {
         Self::option_items(&mut items);
         Self::performance_items(&mut items);
         Self::hud_items(&mut items);
+        Self::access_items(&mut items);
         if crate::touch::enabled() {
             Self::touch_items(&mut items);
         }
@@ -113,6 +135,7 @@ impl Enhance {
             scroll: 0,
             open: Default::default(),
             modern: crate::remaster::is_modern(),
+            master: !crate::platform::classic_only(),
             mode_changed: false,
             memory: Vec::new(),
         }
@@ -224,7 +247,6 @@ impl Enhance {
             ("Clouds", "Visuals", "Night Clouds", "Volumetric clouds drifting over the open-air maps, lit by the moon and the city; in the rain they close into a dark overcast with lightning and thunder."),
             ("ModernWater", "Visuals", "Modern Water", "Water with real reflections of what's around it, a dark see-through body, fine wind waves, rain rings and glints from the lights - like a modern shader pack. See Water Reflections for how the reflections are made."),
             ("OpenSea", "Visuals", "Open Sea", "Without Modern Water: the sea runs on past the edge of the map to the horizon, in the original water's look, instead of fading into black before the walls at the map's edge. Costs almost nothing. (The map is loaded again.)"),
-            ("NoStrobeLights", "Accessibility", "No Flickering Lights", "Flickering and blinking lights burn steady (GMDX's Lighting Accessibility, for photosensitive players)."),
         ] {
             let mut c = debug_mode_choice();
             c.key = key.into();
@@ -499,6 +521,66 @@ impl Enhance {
             items.push(tag(c, "Visuals"));
         }
     }
+    /// The accessibility options of our own (access.rs), shown on their own screen.
+    pub(super) fn access_items(items: &mut Vec<Choice>) {
+        for (key, label, help, values) in [
+            ("ReadingSize", "Reading Size", "The size of datacubes, books, messages and object names, as far as they fit. HUD Scale enlarges menus too.", &["Normal", "Large", "Very Large"][..]),
+            ("SubtitleSize", "Subtitle Size", "The size of conversation, overheard and infolink text, and of sound captions.", &["Normal", "Large", "Very Large"][..]),
+            ("SubtitleBacking", "Subtitle Backing", "A dark box behind infolinks, overheard lines and first-person conversations, so the text stands out from the scene.", &["Off", "Dim", "Dark"][..]),
+            ("ColorBlind", "Color-Blind Mode", "Friend and foe, health and meters in blue and orange instead of green and red, and the picture's colors shifted so what your eyes miss still shows.", &["Off", "Red-Blind", "Green-Blind", "Blue-Blind"][..]),
+            ("PeopleMarkers", "People Markers", "A shape over everyone in sight: a diamond for people who would attack you, a ring for everyone else.", &["Off", "On", "Large"][..]),
+            ("ItemMarkers", "Item Markers", "A pointer over things nearby that you can pick up, while they're in sight.", &["Off", "On", "Large"][..]),
+            ("CrosshairSize", "Crosshair Size", "How big the crosshair is drawn.", &["Normal", "Large", "Very Large", "Huge"][..]),
+            ("CrosshairColor", "Crosshair Color", "The crosshair's color when it isn't on someone (then it shows friend or foe).", &["White", "Yellow", "Cyan", "Magenta", "Green"][..]),
+            ("SoundCaptions", "Sound Captions", "Writes down what can be heard - gunfire, alarms, footsteps, doors, animals - with an arrow to the side it comes from.", &["Off", "On"][..]),
+            ("MonoSound", "Mono Sound", "Both ears hear everything, for hearing on one side or a single earphone. Sound Captions still show the side.", &["Off", "On"][..]),
+            ("ScreenFlashes", "Screen Flashes", "How strongly the screen flashes when you're hit, gassed or near an explosion.", &["Full", "Reduced", "Off"][..]),
+            ("NoStrobeLights", "Flickering Lights", "Steady: flickering and blinking lights and alarms burn evenly, for photosensitive players.", &["Original", "Steady"][..]),
+            ("CameraShake", "Camera Shake", "How much hits, explosions and heavy landings shake the view.", &["Full", "Reduced", "Off"][..]),
+            ("ScreenDistortion", "Screen Distortion", "The swaying, narrowing view when you're drunk, drugged or poisoned. The harm itself stays.", &["Full", "Reduced", "Off"][..]),
+            ("ToggleLean", "Lean", "Toggle: press once to lean and again to stand straight, instead of holding the key. Walking off ends it.", &["Hold", "Toggle"][..]),
+            ("ToggleWalk", "Walk / Run Key", "Toggle: press once to change between walking and running, instead of holding the key.", &["Hold", "Toggle"][..]),
+            ("ToggleFire", "Fire", "Toggle: with a gun in your hands, press once to keep firing and again to stop, instead of holding the button.", &["Hold", "Toggle"][..]),
+            ("PadSwapSticks", "Swap Sticks", "The controller's right stick moves and the left one looks.", &["Off", "On"][..]),
+            ("GameSpeed", "Game Speed", "Slows the world down to give you more time to see, aim and react. Conversations and your own turning keep their speed. Single player only.", &["100%", "90%", "80%", "70%", "60%", "50%"][..]),
+            ("DamageTaken", "Damage Taken", "How much of any harm reaches you, on top of the difficulty you play at. Single player only.", &["100%", "75%", "50%", "25%", "None"][..]),
+            ("HackTime", "Hacking Time", "How long you have at a hacked computer before you're traced. Single player only.", &["Normal", "Twice", "Four Times", "No Limit"][..]),
+            ("ReadTime", "Reading Time", "Infolinks, overheard lines and lines without a voice stay up longer.", &["Normal", "Longer", "Longest"][..]),
+            ("ConversationWait", "Conversations Wait For You", "In face-to-face conversations each line stays until you click or press Space, instead of going on when its voice ends.", &["Off", "On"][..]),
+        ] {
+            let mut c = debug_mode_choice();
+            c.key = key.into();
+            c.label = label.into();
+            c.help = help.into();
+            c.kind = ChoiceKind::Enum(values.iter().map(|v| v.to_string()).collect());
+            c.value = crate::settings::get(key);
+            c.saved = c.value;
+            items.push(tag(c, "Accessibility"));
+        }
+        let mut c = debug_mode_choice();
+        c.key = "KeyBindings".into();
+        c.label = "Keyboard / Mouse Bindings".into();
+        c.help = "Put any action on any key or mouse button.".into();
+        c.kind = ChoiceKind::Action { action: 1, invoke: "MenuScreenCustomizeKeys".into() };
+        items.push(tag(c, "Accessibility"));
+    }
+    /// The Accessibility screen: `all` (every option there is) sorted into its groups, the rest left out.
+    pub(super) fn into_accessibility(mut self) -> Enhance {
+        let mut items = Vec::new();
+        for (group, keys) in ACCESSIBILITY {
+            for k in keys {
+                if let Some(i) = self.items.iter().position(|c| c.key == *k) {
+                    let mut c = self.items.swap_remove(i);
+                    c.label = format!("{group}: {}", split_group(&c.label).1);
+                    items.push(c);
+                }
+            }
+        }
+        self.items = items;
+        self.master = false;
+        self.sel = Some(Row::Group(0));
+        self
+    }
     /// Touch controls and gyro aiming (Android).
     pub(super) fn touch_items(items: &mut Vec<Choice>) {
         for (key, label, help, values) in [
@@ -550,23 +632,6 @@ impl Enhance {
             c.saved = c.value;
             items.push(tag(c, "HUD"));
         }
-        for (key, label, help, values) in [
-            ("SubtitleSize", "Subtitle Size", "The size of conversation, overheard and infolink text.", &["Normal", "Large", "Very Large"][..]),
-            ("SubtitleBacking", "Subtitle Backing", "A dark box behind infolinks, overheard lines and first-person conversations, so the text stands out from the scene.", &["Off", "Dim", "Dark"][..]),
-            ("SoundCaptions", "Sound Captions", "Writes down what can be heard - gunfire, alarms, footsteps, doors, animals - with an arrow to the side it comes from.", &["Off", "On"][..]),
-            ("ColorBlind", "Color-Blind Mode", "Friend and foe, health and meters in blue and orange instead of green and red, and the picture's colors shifted so what your eyes miss still shows.", &["Off", "Red-Blind", "Green-Blind", "Blue-Blind"][..]),
-            ("ScreenFlashes", "Screen Flashes", "How strongly the screen flashes when you're hit, gassed or near an explosion.", &["Full", "Reduced", "Off"][..]),
-            ("CameraShake", "Camera Shake", "How much hits, explosions and heavy landings shake the view.", &["Full", "Reduced", "Off"][..]),
-        ] {
-            let mut c = debug_mode_choice();
-            c.key = key.into();
-            c.label = label.into();
-            c.help = help.into();
-            c.kind = ChoiceKind::Enum(values.iter().map(|v| v.to_string()).collect());
-            c.value = crate::settings::get(key);
-            c.saved = c.value;
-            items.push(tag(c, "Accessibility"));
-        }
         let mut lip = debug_mode_choice();
         lip.key = "SmoothLipSync".into();
         lip.label = "Smooth |&Lip Sync".into();
@@ -603,8 +668,7 @@ impl Enhance {
                 .map(Row::Item)
                 .collect();
         }
-        // (Classic-only phones: no master switch.)
-        let mut rows = if crate::platform::classic_only() { Vec::new() } else { vec![Row::Master] };
+        let mut rows = if self.master { vec![Row::Master] } else { Vec::new() };
         for (gi, g) in self.groups().iter().enumerate() {
             rows.push(Row::Group(gi));
             if self.open.contains(g) {
@@ -748,4 +812,24 @@ pub(super) fn draw_enhance(u: &mut Ui<W>, en: &mut Enhance, cx: i32, cy: i32) {
         u.c.text(&f, cx + 14, cy + 26, 360, ROW_H, HAlign::Left, VAlign::Center, m_col(8), "Nothing matches the search.");
     }
     list(u, 0, (cx + 11, cy + 23, 369, 268), &[240, 129], &rows, sel, &mut en.scroll, false);
+}
+
+#[cfg(test)]
+mod access_tests {
+    use super::*;
+
+    /// Every option the Accessibility screen names is a real setting, and none of ours is left off it.
+    #[test]
+    fn the_accessibility_screen_has_every_option() {
+        let named: Vec<&str> = ACCESSIBILITY.iter().flat_map(|(_, k)| k.iter().copied()).collect();
+        for k in &named {
+            let known = crate::settings::DEFAULTS.iter().any(|d| d.0 == *k);
+            assert!(known || k.ends_with("Bindings") || k.starts_with("Touch"), "{k} is no setting");
+        }
+        let mut ours = Vec::new();
+        Enhance::access_items(&mut ours);
+        for c in &ours {
+            assert!(named.contains(&c.key.as_str()), "{} isn't on the Accessibility screen", c.key);
+        }
+    }
 }

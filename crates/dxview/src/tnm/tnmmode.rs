@@ -63,14 +63,16 @@ pub fn set_speed(speed: f32) {
 }
 
 /// Applies the speed to virtual time and the mixer's pitch when it changes.
-pub fn speed_system(mut time: ResMut<Time<Virtual>>, mut last: Local<f32>) {
+/// (Accessibility's Game Speed on top: time only, voices and sounds keep their pitch.)
+pub fn speed_system(mut time: ResMut<Time<Virtual>>, mut last: Local<(f32, f32)>) {
     let s = SPEED.lock().map(|s| *s).unwrap_or(1.0);
-    if *last == 0.0 {
-        *last = 1.0;
+    let k = crate::access::game_speed();
+    if last.0 == 0.0 {
+        *last = (1.0, 1.0);
     }
-    if (s - *last).abs() > 1e-4 {
-        *last = s;
-        time.set_relative_speed(s);
+    if (s - last.0).abs() > 1e-4 || k != last.1 {
+        *last = (s, k);
+        time.set_relative_speed(s * k);
         imsim_audio::set_master_pitch(s * 0.75 + 0.25);
     }
 }

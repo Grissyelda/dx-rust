@@ -1,5 +1,5 @@
-//! Accessibility (Settings > Game Options > Accessibility..., and a group in Enhancements). All off by default; the
-//! Classic / Modern switch leaves them alone, since they're about the player and not the look:
+//! Accessibility (Settings > Accessibility). All off by default; the Classic / Modern switch leaves them alone, since
+//! they're about the player and not the look:
 //! - **Subtitle Size**: conversation, bark and infolink text 1.5x or 2x as big.
 //! - **Subtitle Backing**: a dark box behind barks, infolinks and first-person conversations.
 //! - **Sound Captions**: what can be heard in the world, written with the side it comes from.
@@ -7,8 +7,18 @@
 //!   colours are shifted so what a red-, green- or blue-blind eye would lose shows (daltonization, shaders/gamma.wesl).
 //! - **Screen Flashes** and **Camera Shake**: full, reduced or off.
 //! - **Controller Aim Assist**: the stick slows on an enemy; at the higher step it's also drawn gently toward him.
+//! - **Reading Size**: datacubes, books, the message log and object labels 1.5x or 2x as big (as far as they fit).
+//! - **Reading Time** / **Conversations Wait For You**: lines stay up longer, or until you go on.
+//! - **Crosshair Size / Color**, **People / Item Markers** (ui/sightmarks.rs).
+//! - **Mono Sound**: both ears get everything.
+//! - **Screen Distortion**: the swaying, narrowing view when drunk, drugged or poisoned.
+//! - **Lean / Walk / Fire toggles** ([`Latches`], in keybinds.rs) and **Swap Sticks**.
+//! - **Game Speed**, **Damage Taken**, **Hacking Time**: single player only.
 
+use bevy::input::ButtonInput;
 use bevy::math::{DVec3, Vec2};
+use bevy::prelude::{KeyCode, MouseButton, Res};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 /// 1.0, 1.5 or 2.0.
@@ -28,6 +38,72 @@ pub fn subtitle_font(name: &'static str) -> &'static str {
 /// How dark the box behind subtitles is (0 = as the original).
 pub fn subtitle_backing() -> f32 {
     [0.0, 0.55, 0.9][(setting!("SubtitleBacking") as usize).min(2)]
+}
+
+/// How much bigger text to read on the HUD is.
+pub fn reading_scale() -> f32 {
+    [1.0, 1.5, 2.0][(setting!("ReadingSize") as usize).min(2)]
+}
+
+/// A font `k` times as big (ClassicHud::font reads "Name@150").
+pub fn sized_font(name: &'static str, k: f32) -> &'static str {
+    if k <= 1.0 {
+        return name;
+    }
+    crate::util::intern(&format!("{name}@{}", (k * 100.0) as i32))
+}
+
+pub fn reading_font(name: &'static str) -> &'static str {
+    sized_font(name, reading_scale())
+}
+
+/// How much longer a line of `chars` letters stays up than it would (seconds).
+pub fn extra_time(chars: usize) -> f32 {
+    [0.0, 1.0, 2.0][(setting!("ReadTime") as usize).min(2)] * (chars as f32 * 0.035).clamp(1.0, 6.0)
+}
+
+/// Third-person conversations hold each finished line until the player goes on.
+pub fn conversation_waits() -> bool {
+    setting!("ConversationWait") > 0.5
+}
+
+pub fn crosshair_scale() -> f32 {
+    [1.0, 1.5, 2.0, 3.0][(setting!("CrosshairSize") as usize).min(3)]
+}
+
+/// The crosshair's colour with nobody under it.
+pub fn crosshair_color() -> [f32; 3] {
+    [[1.0, 1.0, 1.0], [1.0, 0.95, 0.1], [0.1, 1.0, 1.0], [1.0, 0.25, 1.0], [0.2, 1.0, 0.2]][(setting!("CrosshairColor") as usize).min(4)]
+}
+
+/// Strength of the drunk / drugged view (sway, narrowing, the picture over the screen).
+pub fn distortion() -> f32 {
+    [1.0, 0.35, 0.0][(setting!("ScreenDistortion") as usize).min(2)]
+}
+
+/// Helps that change the game's rules are for single player.
+fn alone() -> bool {
+    !crate::netplay::active()
+}
+
+/// The world's speed. Conversations, cut scenes and the title run at full speed: their voices do.
+pub fn game_speed() -> f32 {
+    let k = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5][(setting!("GameSpeed") as usize).min(5)];
+    if k >= 1.0 || !alone() || crate::cinematic::active() || crate::consys::third_person() || crate::menus::intro_map() {
+        1.0
+    } else {
+        k
+    }
+}
+
+/// The share of any harm that reaches the player.
+pub fn damage_taken() -> f32 {
+    if alone() { [1.0, 0.75, 0.5, 0.25, 0.0][(setting!("DamageTaken") as usize).min(4)] } else { 1.0 }
+}
+
+/// How fast the trace on a hacked computer runs (0 = never catches up).
+pub fn hack_pace() -> f32 {
+    if alone() { [1.0, 0.5, 0.25, 0.0][(setting!("HackTime") as usize).min(3)] } else { 1.0 }
 }
 
 /// 0 off, 1 protanopia, 2 deuteranopia, 3 tritanopia.
@@ -54,13 +130,83 @@ pub fn friendly() -> [f32; 3] {
 }
 
 /// Settings that live outside this module's callers, once a frame (First).
-pub fn access_system(mut b: bevy::prelude::Query<&mut crate::dynlight::Brightness>) {
+pub fn access_system(mut b: bevy::prelude::Query<&mut crate::dynlight::Brightness>, weapons: Option<Res<crate::weapons::Weapons>>) {
     crate::uicanvas::set_blind_palette(color_blind() > 0);
+    imsim_audio::set_mono(setting!("MonoSound") > 0.5);
+    let gun = weapons.is_some_and(|w| w.held.as_ref().is_some_and(|h| !h.stats.item && !h.stats.hand_to_hand));
+    GUN_IN_HAND.store(gun, Ordering::Relaxed);
     let mode = color_blind() as f32;
     for mut b in &mut b {
         if b.pad0 != mode {
             b.pad0 = mode;
         }
+    }
+}
+
+// -------------------------------------------------------------------------------------- press instead of hold
+
+static GUN_IN_HAND: AtomicBool = AtomicBool::new(false);
+
+/// An input that stays held from one press to the next.
+#[derive(Default, Clone, Copy)]
+struct Latch {
+    on: bool,
+    was: bool,
+}
+
+impl Latch {
+    /// Turns this frame's state of input `k` into the latched one.
+    fn step<T: Copy + Eq + std::hash::Hash + Send + Sync + 'static>(&mut self, inp: &mut ButtonInput<T>, k: T, enabled: bool) {
+        if !enabled {
+            // (The key is the player's own again, down or not.)
+            *self = Latch::default();
+            return;
+        }
+        if inp.just_pressed(k) {
+            self.on = !self.on;
+        }
+        inp.reset(k);
+        if self.on || self.was {
+            inp.press(k);
+            if self.was {
+                inp.clear_just_pressed(k);
+            }
+            if !self.on {
+                inp.release(k);
+            }
+        }
+        self.was = self.on;
+    }
+}
+
+/// The Toggle Lean, Walk / Run and Fire options, on the game's own inputs once they're put together (keybinds.rs).
+#[derive(Default)]
+pub struct Latches {
+    left: Latch,
+    right: Latch,
+    walk: Latch,
+    fire: Latch,
+}
+
+impl Latches {
+    pub fn step(&mut self, keys: &mut ButtonInput<KeyCode>, buttons: &mut ButtonInput<MouseButton>, play: bool) {
+        let lean = play && setting!("ToggleLean") > 0.5;
+        // Leaning ends when you walk off, or lean the other way.
+        if [KeyCode::KeyW, KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD].iter().any(|k| keys.pressed(*k)) {
+            self.left.on = false;
+            self.right.on = false;
+        }
+        if keys.just_pressed(KeyCode::KeyQ) {
+            self.right.on = false;
+        }
+        if keys.just_pressed(KeyCode::KeyE) {
+            self.left.on = false;
+        }
+        self.left.step(keys, KeyCode::KeyQ, lean);
+        self.right.step(keys, KeyCode::KeyE, lean);
+        self.walk.step(keys, KeyCode::ShiftLeft, play && setting!("ToggleWalk") > 0.5);
+        // Fire: guns only (a blow, a tool or a medkit is one press as it is).
+        self.fire.step(buttons, MouseButton::Left, play && GUN_IN_HAND.load(Ordering::Relaxed) && setting!("ToggleFire") > 0.5);
     }
 }
 
@@ -232,6 +378,35 @@ pub fn captions(dt: f32, ear: DVec3, yaw: f64) -> Vec<(String, [u8; 3])> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_latched_key_holds_from_press_to_press() {
+        let mut keys = ButtonInput::<KeyCode>::default();
+        let mut l = Latch::default();
+        let k = KeyCode::KeyQ;
+        // Pressed and let go: held.
+        keys.press(k);
+        l.step(&mut keys, k, true);
+        assert!(keys.pressed(k) && keys.just_pressed(k));
+        keys.reset_all();
+        l.step(&mut keys, k, true);
+        assert!(keys.pressed(k) && !keys.just_pressed(k));
+        // Pressed again: let go, once, though the finger is still on it.
+        keys.reset_all();
+        keys.press(k);
+        l.step(&mut keys, k, true);
+        assert!(!keys.pressed(k) && keys.just_released(k) && !keys.just_pressed(k));
+        keys.reset_all();
+        keys.press(k);
+        keys.clear_just_pressed(k);
+        l.step(&mut keys, k, true);
+        assert!(!keys.pressed(k) && !keys.just_released(k));
+        // Switched off: the key itself.
+        keys.reset_all();
+        keys.press(k);
+        l.step(&mut keys, k, false);
+        assert!(keys.just_pressed(k));
+    }
 
     #[test]
     fn captions_name_sounds_and_sides() {

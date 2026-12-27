@@ -380,6 +380,7 @@ pub fn remap_system(
     mut windows: Query<(&mut Window, &CursorOptions)>,
     motion: Res<bevy::input::mouse::AccumulatedMouseMotion>,
     mut pad_cursor: Local<Option<Vec2>>,
+    mut latches: Local<crate::access::Latches>,
 ) {
     let b = &mut *b;
     if let Some(m) = PENDING_MAP.lock().ok().and_then(|mut p| p.take()) {
@@ -584,6 +585,7 @@ pub fn remap_system(
             }
         }
     }
+    latches.step(&mut keys, &mut buttons, !ui && !cine && !crate::consys::third_person());
 }
 
 fn apply<T: Copy + Eq + std::hash::Hash + Send + Sync + 'static>(

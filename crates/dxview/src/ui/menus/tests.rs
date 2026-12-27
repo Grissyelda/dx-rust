@@ -51,6 +51,7 @@ fn preview_menus() {
         "MenuScreenTouch",
         "MenuScreenUpdates",
         "MenuScreenAccessibility",
+        "MenuScreenAccessibility#2",
         "MenuScreenEnhancements",
         "MenuScreenEnhancements#2",
         "MenuScreenSound",
@@ -84,9 +85,14 @@ fn preview_menus() {
             win.f.actions.clear();
         }
         if let (Body::Enhance(en), true) = (&mut win.body, class.ends_with("#2")) {
-            // Every group open, scrolled to where a row is cut at both ends of the list.
-            en.search.text = "a".chars().collect();
-            en.scroll = 7;
+            if class.contains("Accessibility") {
+                en.open = en.groups().into_iter().collect();
+                en.sel = Some(Row::Item(1));
+            } else {
+                // Every group open, scrolled to where a row is cut at both ends of the list.
+                en.search.text = "a".chars().collect();
+                en.scroll = 7;
+            }
         }
         if let Body::Keys(k) = &mut win.body {
             k.map = crate::keybinds::ACTIONS.iter().map(|a| a.1).collect();

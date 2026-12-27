@@ -79,7 +79,7 @@ pub(super) fn tick_hack(t: &mut Term, wx: &mut Wx, dt: f32, fill: &str) {
             notify = true;
         }
     } else {
-        h.detection -= dt;
+        h.detection -= dt * crate::access::hack_pace();
         if h.detection < 0.0 {
             // HackDetected.
             h.detection = 3.0; // hackDetectedDelay

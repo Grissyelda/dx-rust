@@ -463,7 +463,12 @@ pub(super) fn draw_hack(u: &mut Ui<Wid>, h: &Hack) {
     u.hit(Wid::HackBtn, (20, 86, bw, 16), h.btn_enabled);
     // Ours: the empty well right of the button shows the time left before the hack is detected (the bar's
     // seconds), red and blinking for the last five and once it's caught.
-    let left = if h.detected { 0.0 } else { h.detection.max(0.0) };
+    // (Accessibility's Hacking Time: the real seconds; no limit, no clock.)
+    let pace = crate::access::hack_pace();
+    if pace <= 0.0 && !h.detected {
+        return;
+    }
+    let left = if h.detected { 0.0 } else { h.detection.max(0.0) / pace };
     let secs = left.ceil() as i32;
     let blink = (h.detected || left < 5.0) && (h.detection.abs() * 2.0).fract() < 0.35;
     if !(h.detected || left < 5.0) || !blink {

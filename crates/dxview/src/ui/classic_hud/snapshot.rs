@@ -301,7 +301,7 @@ pub(super) fn hud_frame(
     };
     let win_pos = if crate::cinematic::letterbox() { 1.0 } else { con.play.as_ref().map_or(0.0, |p| p.win_pos) };
     let (start_font, start, start_lines, start_w, start_h) = start_text_window(hud, assets, dt);
-    let (info_id, info_font, info_lines, info_w, info_h) = info_window(hud, assets, sw);
+    let (info_id, info_font, info_lines, info_w, info_h) = info_window(hud, assets, sw, sh);
     // A message that stays up: the death prompt.
     let stay_msg = (msg.time_left > 100.0 && !msg.text.is_empty()).then(|| msg.text.clone());
     let msg_font = hud.font(assets, "FontMenuSmall_DS");
@@ -341,7 +341,7 @@ pub(super) fn hud_frame(
         _ => (1, 1),
     };
     let ammo_visible = snap.held.as_ref().is_some_and(|h| !h.item) && !snap.dead && !menu;
-    let log_font = hud.font(assets, "FontMenuSmall_DS");
+    let log_font = hud.font(assets, crate::access::reading_font("FontMenuSmall_DS"));
     // msgLog: right of the hit display, as wide as the screen allows (no active items column yet).
     let log_w = sw - Win::Hit.size().0 - 40;
     let log_lines = log_font

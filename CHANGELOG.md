@@ -129,9 +129,17 @@
   and burning debris trailing smoke.
 - **Settings that rebuild the map** (textures, lighting, terminals and the like) apply when you close the menu: the map
   is saved, built again and loaded back, instead of waiting for the next one.
-- **Accessibility** (*Settings > Game Options > Accessibility...*, both looks): subtitle size and backing, captions for
-  sounds with the side they come from, color-blind palettes and picture correction, softer or no screen flashes and
-  camera shake, no flickering lights, and controller aim assist (slowdown, or slowdown and pull).
+- **Accessibility has a menu of its own** (*Settings > Accessibility*, both looks): grouped and searchable like
+  Enhancements, with everything that helps in one place, including the options that were spread over other screens.
+  - **Seeing and reading**: size of subtitles, datacubes, messages and object names; a dark box behind subtitles;
+    color-blind palettes and picture correction; crosshair size and color; markers over people in sight (a diamond for
+    foes, a ring for others) and over items nearby.
+  - **Hearing**: captions for sounds with the side they come from, and mono sound for one ear.
+  - **Motion and flashes**: softer or no screen flashes, camera shake and drunken sway; lights that don't flicker.
+  - **Controls**: toggles instead of holding for leaning, walking and firing; controller aim assist; swapped sticks.
+  - **Pace and difficulty** (single player): game speed down to half, less damage taken, more time when hacking; longer
+    infolinks and overheard lines, and conversations that wait for you.
+- *HUD Scale: Large* no longer pushes the belt off a 4:3 screen.
 - **Multiplayer**: Killphrases are now on in new rooms, along with Uniforms, Framing, Overwatch and Lockdowns.
 - **Skeletal Characters**: men's lips meet along the mouth painted on their faces, instead of just above it. (#77)
 - **Updates in the game and the launcher**: *Settings > Updates* (and the launcher's *Check for Updates* row) looks on

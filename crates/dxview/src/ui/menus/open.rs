@@ -39,10 +39,10 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
                     at,
                     MenuBtn { label: "Enhancements".into(), y, action: 1, invoke: "MenuScreenEnhancements".into(), key: String::new(), enabled: true },
                 );
-                // Ours: Mods (the mod manager; not on Classic-only phones, which play without mods) and, on Android,
+                // Ours: Accessibility, Mods (the mod manager; not on Classic-only phones, which play without mods) and, on Android,
                 // Touch Controls. The art has no wells for them: one is drawn again (as the main menu's Achievements)
                 // and Previous Menu moves down a row for each.
-                let mut extra: Vec<(&str, &str)> = Vec::new();
+                let mut extra: Vec<(&str, &str)> = vec![("Accessibility", "MenuScreenAccessibility")];
                 if crate::touch::enabled() {
                     extra.push(("Touch Controls", "MenuScreenTouch"));
                 }
@@ -198,10 +198,11 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
             ];
             Body::Mods(crate::modscreen::ModsView::new())
         }
-        "MenuScreenEnhancements" => {
+        "MenuScreenEnhancements" | "MenuScreenAccessibility" => {
+            let access = class == "MenuScreenAccessibility";
             f = frame(assets, "MenuScreenCustomizeKeys");
             f.class = class.to_string();
-            f.title = "Enhancements".into();
+            f.title = if access { "Accessibility" } else { "Enhancements" }.into();
             let mut en = Enhance::new();
             // Ours: every original settings screen's choices on the same searchable list ("Display:", "Sound:"...).
             for (screen, group) in [
@@ -220,6 +221,12 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
                         en.items.push(c);
                     }
                 }
+            }
+            if access {
+                en = en.into_accessibility();
+            } else {
+                // (Those have a screen of their own.)
+                en.items.retain(|c| split_group(&c.label).0 != "Accessibility");
             }
             Body::Enhance(en)
         }
@@ -311,15 +318,6 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
             .collect::<Vec<_>>();
             let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
             f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Check Now".into(), CHECK_UPDATES.into()));
-            let slots = art_rows(&f);
-            cut_empty_rows(&mut f, choices.len(), slots);
-            Body::Choices { choices }
-        }
-        "MenuScreenAccessibility" => {
-            f = frame(assets, "MenuScreenDisplay");
-            f.class = class.to_string();
-            f.title = "Accessibility".into();
-            let choices = enhancement_picks(&ACCESSIBILITY);
             let slots = art_rows(&f);
             cut_empty_rows(&mut f, choices.len(), slots);
             Body::Choices { choices }
@@ -416,10 +414,6 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
                 // Advanced... (left, after Reset to Defaults): the rest of them.
                 let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
                 f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Advanced...".into(), "MenuScreenDisplayAdvanced".into()));
-            }
-            if class == "MenuScreenOptions" {
-                let at = f.actions.iter().rposition(|a| a.0 != 2).map_or(0, |i| i + 1);
-                f.actions.insert(at, (0, ACT_DISPLAY_ADVANCED, "Accessibility...".into(), "MenuScreenAccessibility".into()));
             }
             for c in choices.iter_mut().filter(|c| c.key == "Resolution") {
                 c.info_w = 110;

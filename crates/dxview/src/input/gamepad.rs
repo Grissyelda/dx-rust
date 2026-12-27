@@ -393,6 +393,10 @@ fn read_pad(mut g: NonSendMut<GilrsRes>, f: &mut PadFrame, any_event: &mut bool)
 }
 
 fn finish_frame(mut f: PadFrame, any_event: bool, prev: &mut Vec<PadBtn>) {
+    // Accessibility: Swap Sticks.
+    if setting!("PadSwapSticks") > 0.5 {
+        (f.ls, f.rs) = (f.rs, f.ls);
+    }
     // Developer aid: DXVIEW_FAKEPAD="ps|xbox;Btn,Btn;rx,ry" pretends a pad is connected with those buttons held and
     // the right stick there (screenshots of the aug wheel and glyphs without a pad).
     if let Ok(v) = std::env::var("DXVIEW_FAKEPAD") {
@@ -863,6 +867,8 @@ fn pull_turn(dt: f32, steering: bool) -> Vec2 {
 }
 
 pub fn look_delta(dt: f32) -> Vec2 {
+    // (Accessibility's Game Speed slows the world, not the player's own turning.)
+    let dt = dt / crate::access::game_speed();
     let f = frame();
     // The aug wheel has the right stick while it's up.
     if !f.connected || crate::augwheel::open() {

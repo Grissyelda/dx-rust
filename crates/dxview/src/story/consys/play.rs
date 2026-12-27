@@ -188,7 +188,7 @@ impl ConState {
             self.bark_lines.push(BarkLine {
                 name,
                 text: text.trim().to_string(),
-                duration,
+                duration: duration + crate::access::extra_time(text.trim().chars().count()),
                 shown: 0.0,
             });
         }
@@ -1316,7 +1316,7 @@ impl ConState {
                         // (Ours: a cut scene's line with no recording reads for its length too - waiting for a
                         // click there held the intro on one line.)
                         if p.passive || p.first_person || p.forced {
-                            p.wait = Wait::Text((p.last_len as f32 * 0.1).max(3.0));
+                            p.wait = Wait::Text((p.last_len as f32 * 0.1).max(3.0) + crate::access::extra_time(p.last_len));
                             p.restrict = p.first_person;
                         } else if chained {
                             p.ev = next;
@@ -1654,7 +1654,7 @@ impl ConState {
             LinkPhase::Speech(t) => {
                 let t = t - dt;
                 l.phase = if t <= 0.0 {
-                    LinkPhase::Pause(0.5)
+                    LinkPhase::Pause(0.5 + crate::access::extra_time(l.last_len))
                 } else {
                     LinkPhase::Speech(t)
                 };

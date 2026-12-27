@@ -145,13 +145,13 @@ pub(crate) fn bang_icon(col: [u8; 3]) -> Image {
 const HS: usize = 64;
 
 /// Distance (icon units, 0..16) to the segment a-b.
-fn seg(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+pub(crate) fn seg(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let t = ((p - a).dot(b - a) / (b - a).length_squared().max(1e-6)).clamp(0.0, 1.0);
     p.distance(a + (b - a) * t)
 }
 
 /// Paints an HD icon: `shape(p)` = (distance to the shape, its colour); a soft dark rim goes round it.
-fn hd_icon(shape: impl Fn(Vec2) -> (f32, [f32; 3])) -> Image {
+pub(crate) fn hd_icon(shape: impl Fn(Vec2) -> (f32, [f32; 3])) -> Image {
     let unit = S as f32 / HS as f32;
     let px: Vec<[u8; 4]> = (0..HS * HS)
         .map(|i| {

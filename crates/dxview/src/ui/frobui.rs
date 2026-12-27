@@ -721,7 +721,7 @@ pub fn frob_draw_system(
         }
         return;
     }
-    let Some(font) = hud.font(&mut assets, "FontMenuSmall_DS") else { return };
+    let Some(font) = hud.font(&mut assets, crate::access::reading_font("FontMenuSmall_DS")) else { return };
     let lines: Vec<&str> = t.text.split('\n').collect();
     const BAR_LEN: i32 = 50;
     let mut iw = lines.iter().map(|l| font.width(l)).max().unwrap_or(0) + 8;
@@ -739,7 +739,7 @@ pub fn frob_draw_system(
         let mut hs = std::collections::hash_map::DefaultHasher::new();
         t.text.hash(&mut hs);
         format!("{:?}", t.bars).hash(&mut hs);
-        si.hash(&mut hs);
+        (si, font.height).hash(&mut hs);
         (crate::menuui::h_col(0), crate::menuui::h_col(1), crate::menuui::h_col(7)).hash(&mut hs);
         hs.finish()
     };

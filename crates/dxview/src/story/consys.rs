@@ -1154,7 +1154,21 @@ pub fn consys_system(
                 }
                 Wait::Pause(t) => {
                     let t = t - dt;
-                    if t <= 0.0 {
+                    // Accessibility: Conversations Wait For You - the line stays until the player goes on, unless
+                    // choices or the rest of it come next.
+                    let holds = t <= 0.0
+                        && crate::access::conversation_waits()
+                        && !p.first_person
+                        && !p.passive
+                        && !p.forced
+                        && !p.text.is_empty()
+                        && !p.ev.and_then(|e| st.db.cons[p.con].events.get(e)).is_some_and(|e| {
+                            matches!(e.kind, EventKind::Choice { .. } | EventKind::Speech { continued: true, .. })
+                        });
+                    if holds {
+                        p.restrict = false;
+                        p.wait = Wait::Input;
+                    } else if t <= 0.0 {
                         st.play_next();
                     } else {
                         p.wait = Wait::Pause(t);

@@ -38,7 +38,11 @@ pub struct CrossSize(f32, f32);
 /// Deus Ex UI scale for this window, in physical pixels per UI unit (the nearest whole multiple of 600 lines).
 pub fn ui_scale(win: &Window) -> f32 {
     // DeusExRootWindow: whole multiples of 600 lines; the HUD Scale setting goes one step either way.
-    ((win.physical_height() as f32 / 600.0).round() + crate::settings::hud_scale_step() as f32).max(1.0)
+    let base = (win.physical_height() as f32 / 600.0).round();
+    let step = crate::settings::hud_scale_step() as f32;
+    // (Large only while the belt still fits across: 4:3 windows are too narrow for it.)
+    let step = if step > 0.0 && win.physical_width() as f32 / (base + step) < 600.0 { 0.0 } else { step };
+    (base + step).max(1.0)
 }
 /// Scale for a full-screen window of w x h UI units (inventory, computers, menus): Medium is the largest whole
 /// multiple that fits the window (as before); the HUD Scale setting steps it the same way as the HUD, though never
@@ -305,7 +309,7 @@ pub fn crosshair_system(
         movers: Some(&mv.rt),
     };
     let hit = world.trace(eye, eye + dir * 8000.0, DVec3::splat(0.5));
-    let mut color = Color::WHITE;
+    let mut color = Color::srgb_from_array(crate::access::crosshair_color());
     let mut target_dist = None;
     ON_ENEMY.store(false, std::sync::atomic::Ordering::Relaxed);
     AIMED.store(0, std::sync::atomic::Ordering::Relaxed);
@@ -387,7 +391,9 @@ pub fn crosshair_system(
         if img.color != col {
             img.color = col;
         }
-        let (cw, ch) = (size.0 * px, size.1 * px);
+        // (Whole pixels: the original's art is a few lines, blurred by a half step.)
+        let big = (crate::access::crosshair_scale() * px * win.scale_factor()).round().max(1.0) / win.scale_factor();
+        let (cw, ch) = (size.0 * big, size.1 * big);
         crate::uinode::set_rect(&mut node, (w * px - cw) * 0.5 + sx * px, (h * px - ch) * 0.5 + sy * px, cw, ch);
     }
 

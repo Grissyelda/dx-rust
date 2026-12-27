@@ -126,6 +126,12 @@ impl PlayerHealth {
             }
             return;
         }
+        // Accessibility: Damage Taken.
+        let share = crate::access::damage_taken();
+        if share <= 0.0 {
+            return;
+        }
+        let dmg = dmg * share;
         crate::netplay::note_hurt(damage_type);
         self.damage_icons.push((damage_type.to_string(), offset));
         if damage_type == "NanoVirus" {

@@ -59,14 +59,33 @@ pub(super) fn info_window(
     hud: &mut ClassicHud,
     assets: &mut RuntimeAssets,
     sw: i32,
+    sh: i32,
+) -> (Option<u64>, Option<Arc<UiFont>>, Vec<(u8, [u8; 3], Vec<String>)>, i32, i32) {
+    // Accessibility's Reading Size, as far as the text still fits between the InfoLink and the belt.
+    let want = crate::access::reading_scale();
+    for k in [2.0f32, 1.5].into_iter().filter(|k| *k <= want) {
+        let w = info_window_at(hud, assets, sw, k);
+        if w.4 <= sh - 160 {
+            return w;
+        }
+    }
+    info_window_at(hud, assets, sw, 1.0)
+}
+
+#[allow(clippy::type_complexity)]
+fn info_window_at(
+    hud: &mut ClassicHud,
+    assets: &mut RuntimeAssets,
+    sw: i32,
+    size: f32,
 ) -> (Option<u64>, Option<Arc<UiFont>>, Vec<(u8, [u8; 3], Vec<String>)>, i32, i32) {
     // HUDInformationDisplay (DeusExHUD.ConfigurationChanged): as wide as its longest paragraph, at most
     // Min(width - 170, 800), the paragraphs word-wrapped to that; centred between the InfoLink and the belt.
     let info = crate::info::shown();
-    let info_font = hud.font(assets, "FontMenuSmall_DS");
+    let info_font = hud.font(assets, crate::access::sized_font("FontMenuSmall_DS", size));
     // The Nameless Mod's <B> windows use its boldFont (FontMenuHeaders); bit 0x10 of the alignment byte marks them.
     let bold_font = if info.as_ref().is_some_and(|(_, p)| p.iter().any(|p| p.bold)) {
-        hud.font(assets, "FontMenuHeaders")
+        hud.font(assets, crate::access::sized_font("FontMenuHeaders", size))
     } else {
         None
     };

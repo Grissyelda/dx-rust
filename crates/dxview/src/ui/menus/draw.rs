@@ -206,7 +206,7 @@ pub(super) fn win_key(win: &Win, h: &mut impl Hasher) {
             hash_debug(h, state);
             (list_ms, filters, shown, rows, sel, scroll).hash(h);
         }
-        Body::Enhance(Enhance { items, search, sel, scroll, open, modern, mode_changed, memory }) => {
+        Body::Enhance(Enhance { items, search, sel, scroll, open, modern, master: _, mode_changed, memory }) => {
             items.len().hash(h);
             for c in items {
                 choice_key(c, h);

@@ -112,19 +112,22 @@ pub fn drug_system(
     mut images: ResMut<Assets<Image>>,
 ) {
     let _prof = crate::prof::scope("drug::drug_system");
-    if ph.drug_timer <= 0.0 || ph.dead {
+    let strength = crate::access::distortion();
+    if ph.drug_timer <= 0.0 || ph.dead || strength <= 0.0 {
         overlay.set_if_neq(Visibility::Hidden);
         return;
     }
     let dt = time.delta_secs();
     let t = time.elapsed_secs();
+    let sway = dt * strength;
     let mult = (ph.drug_timer / 10.0).clamp(0.0, 3.0);
     let unit = std::f32::consts::TAU / 65536.0;
-    let dp = (1024.0 * (t * mult).cos() * dt * mult).clamp(-4096.0, 4096.0) * unit;
-    let dy = (1024.0 * (t * mult).sin() * dt * mult).clamp(-4096.0, 4096.0) * unit;
+    let dp = (1024.0 * (t * mult).cos() * sway * mult).clamp(-4096.0, 4096.0) * unit;
+    let dy = (1024.0 * (t * mult).sin() * sway * mult).clamp(-4096.0, 4096.0) * unit;
     cam.pitch = (cam.pitch + dp).clamp(-1.55, 1.55);
     cam.yaw -= dy;
-    overlay.set_if_neq(Visibility::Inherited);
+    // (Reduced: no picture over the view, only a little of the sway.)
+    overlay.set_if_neq(if strength < 1.0 { Visibility::Hidden } else { Visibility::Inherited });
     // Ripple the picture about 25 times a second.
     fx.next -= dt;
     if fx.next <= 0.0 {
@@ -143,12 +146,13 @@ pub fn drug_system(
 
 /// Field of view while drugged: Default.DesiredFOV - timer + Rand(2), at least 30.
 pub fn drug_fov(ph: &PlayerHealth, base: f32, n: &mut u32) -> f32 {
-    if ph.drug_timer <= 0.0 || ph.dead {
+    let strength = crate::access::distortion();
+    if ph.drug_timer <= 0.0 || ph.dead || strength <= 0.0 {
         return base;
     }
     *n = n.wrapping_mul(1103515245).wrapping_add(12345);
     let r = ((*n >> 16) % 2) as f32;
-    (base - ph.drug_timer + r).clamp(30.0, base)
+    (base - (ph.drug_timer - r) * strength).clamp(30.0, base)
 }
 
 /// DeusExWeapon.Tick while zoomed: every quarter second pick a new drift of currentAccuracy x +-2048 rotator units
