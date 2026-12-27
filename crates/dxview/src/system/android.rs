@@ -521,7 +521,6 @@ fn setup_ui(mut commands: Commands) {
                 SetupText,
             ));
             p.spawn((
-                Button,
                 SetupButton,
                 Node { padding: UiRect::axes(Val::Px(36.0), Val::Px(18.0)), border: UiRect::all(Val::Px(2.0)), ..default() },
                 BorderColor::all(Color::srgb(0.95, 0.75, 0.3)),
