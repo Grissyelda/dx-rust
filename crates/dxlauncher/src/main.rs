@@ -453,6 +453,8 @@ impl Launcher {
         else {
             return;
         };
+        // (A mod is looked over against the game's own files.)
+        unreal_pkg::paths::set(Path::new(&self.game), Vec::new());
         let job = std::sync::Arc::new(std::sync::Mutex::new(Job::default()));
         self.job = Some(job.clone());
         std::thread::spawn(move || {
@@ -493,6 +495,9 @@ impl Launcher {
                 }
                 self.found.borrow_mut().clear();
                 self.status = match r {
+                    Ok(modkit::install::Installed { other: Some((m, report)), .. }) => {
+                        format!("Added {}. {}. See Settings > Mods in the game.", m.name(), report.headline())
+                    }
                     Ok(done) => {
                         let names: Vec<String> = done
                             .mods

@@ -217,7 +217,21 @@ impl ConDb {
         }
         let path = unreal_pkg::paths::find_ci(system_dir, "DeusExConText.u")?;
         let pkg = Package::open(path).ok()?;
-        Some(Self::from_package(&pkg))
+        let mut db = Self::from_package(&pkg);
+        // Other mods' conversations (unreal_pkg::anymod), each package's mission lists apart from the game's.
+        for (k, text) in unreal_pkg::anymod::conversation_texts().iter().enumerate() {
+            let Some(pkg) = unreal_pkg::paths::find_ci(system_dir, &format!("{text}.u")).and_then(|p| Package::open(p).ok()) else { continue };
+            let mut more = Self::from_package(&pkg);
+            for c in &mut more.cons {
+                c.audio_package = format!("{}:{}", con_base(text), c.audio_package);
+            }
+            let off = db.cons.len();
+            db.cons.extend(more.cons);
+            for (m, list) in more.missions {
+                db.missions.entry(m + mod_offset(k)).or_default().extend(list.into_iter().map(|i| i + off));
+            }
+        }
+        Some(db)
     }
 
     pub fn from_package(pkg: &Package) -> ConDb {
@@ -424,12 +438,26 @@ impl ConDb {
 /// sees only the half its DeusExLevelInfo.ConversationPackage names (`mission_key`).
 pub const TNM_HALF2: i32 = 10_000;
 
-/// The ConDb mission list a map uses: its missionNumber, moved for The Nameless Mod's second half.
+/// Where the k-th other mod's mission lists start.
+fn mod_offset(k: usize) -> i32 {
+    (k as i32 + 1) * 100_000
+}
+
+/// A conversation package's name without the "Text" its text half ends in.
+fn con_base(text: &str) -> &str {
+    text.len().checked_sub(4).filter(|&n| text.is_char_boundary(n) && text[n..].eq_ignore_ascii_case("text")).map_or(text, |n| &text[..n])
+}
+
+/// The ConDb mission list a map uses: its missionNumber, moved for The Nameless Mod's second half and for the map of
+/// another mod with conversations of its own.
 pub fn mission_key(mission: i32, conversation_package: &str) -> i32 {
     if unreal_pkg::tnm::active().is_some() && conversation_package.eq_ignore_ascii_case("TNMConvos2") {
         mission + TNM_HALF2
     } else {
-        mission
+        let k = unreal_pkg::anymod::conversation_texts()
+            .iter()
+            .position(|t| t.eq_ignore_ascii_case(conversation_package) || con_base(t).eq_ignore_ascii_case(conversation_package));
+        mission + k.map_or(0, mod_offset)
     }
 }
 

@@ -72,6 +72,27 @@ pub(crate) fn setup_mods(root: &String) {
     }
     unreal_pkg::paths::set(&PathBuf::from(root), mods);
     unreal_pkg::mods::activate(&enabled);
+    // Mods without support of their own (unreal_pkg::anymod): Any.<id>= / AnyOn.<id>= in launcher.txt, or
+    // DXVIEW_ANYMODS (';'-separated folders) for test runs.
+    let mut others = unreal_pkg::anymod::from_lines(&launcher_lines);
+    others.retain(|m| m.on && !env_on!("DXVIEW_NO_MODS") && !platform::classic_only());
+    if let Some(v) = env_val!("DXVIEW_ANYMODS") {
+        others.extend(v.split(';').filter(|d| !d.trim().is_empty()).map(|d| {
+            let path = PathBuf::from(d.trim());
+            let id = unreal_pkg::anymod::id_for(&path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+            unreal_pkg::anymod::AnyMod { id, path, on: true }
+        }));
+    }
+    unreal_pkg::anymod::activate(others);
+    let using = unreal_pkg::anymod::active();
+    if !using.is_empty() {
+        println!(
+            "dxview: other mods {:?}, {} classes standing for original ones, conversations {:?}",
+            using.iter().map(|m| format!("{}={}", m.id, m.path.display())).collect::<Vec<_>>(),
+            unreal_pkg::anymod::stand_ins().len(),
+            unreal_pkg::anymod::conversation_texts()
+        );
+    }
 }
 
 /// Where relief maps and SecondRevision's height maps are looked for.

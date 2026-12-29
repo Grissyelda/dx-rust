@@ -882,7 +882,10 @@ pub(super) fn mp_action(win: &mut Win, action: u8, acts: &mut Vec<Act>) -> bool 
         },
         (ACT_MOD_INSTALL | ACT_MOD_PAGE | ACT_MOD_REMOVE, Body::Mods(m)) => {
             let msg = match action {
-                ACT_MOD_INSTALL => m.main_action(),
+                ACT_MOD_INSTALL => {
+                    mods_main(m, acts);
+                    None
+                }
                 ACT_MOD_PAGE => m.second_action(),
                 _ => m.third_action(),
             };

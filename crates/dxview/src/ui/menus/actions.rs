@@ -55,6 +55,7 @@ pub(super) fn menu_action(b: &MenuBtn, _hud: &mut ClassicHud, assets: &mut Runti
         2 => out.push(Act::Pop),
         3 => {
             // StartNewGame: ask about the training mission once.
+            crate::modscreen::set_start_map(None);
             if setting!("AskedToTrain") < 0.5 {
                 crate::settings::set("AskedToTrain", 1.0);
                 crate::settings::save();
@@ -272,6 +273,12 @@ pub(super) fn apply_acts(
             }
             Act::NewGame(ng) => {
                 crate::settings::save();
+                // A mod's own map (Settings > Mods): straight there, without Deus Ex's intro.
+                if let Some(map) = crate::modscreen::take_start_map() {
+                    crate::loader::request(&map, crate::loader::Goal::NewGame(ng));
+                    st.stack.clear();
+                    continue;
+                }
                 let start = assets.classes.defaults(crate::tnmmode::player_class());
                 let map = match find(&start, "strStartMap") {
                     Some(Value::Str(s)) if !s.is_empty() => format!("{s}.dx"),

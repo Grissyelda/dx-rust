@@ -115,7 +115,8 @@ pub fn heal_player(to: u8, amount: f32) {
 
 /// The note a host sees for his look: in a Classic room his mods are switched off while he plays (None = no mods).
 pub fn classic_mods_note() -> Option<String> {
-    let ids: Vec<String> = unreal_pkg::mods::installed_ids().into_iter().map(str::to_string).collect();
+    let mut ids: Vec<String> = unreal_pkg::mods::installed_ids().into_iter().map(str::to_string).collect();
+    ids.extend(unreal_pkg::anymod::active().into_iter().map(|m| m.id));
     (!ids.is_empty()).then(|| format!("Classic: {} switched off while you play.", mod_names(&ids)))
 }
 

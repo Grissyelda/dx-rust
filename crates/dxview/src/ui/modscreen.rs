@@ -5,9 +5,11 @@
 
 use modkit::catalog::{Entry, CATALOG};
 use modkit::install::{self, Found, State};
+use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use unreal_pkg::anymod::{AnyMod, Report, Verdict};
 
 #[derive(Default)]
 struct Job {
@@ -27,8 +29,40 @@ pub struct ModsView {
     pub changed: bool,
     /// launcher.txt's ModAssets= folder (one folder holding every mod), if set.
     assets: Option<PathBuf>,
-    /// Choosing the Mod Assets folder: the folder browser (the list shows folders instead of mods).
+    /// Choosing the Mod Assets folder or another mod: the folder browser (the list shows folders instead of mods).
     browse: Option<Browser>,
+    /// Mods without support of their own (unreal_pkg::anymod).
+    others: Vec<AnyMod>,
+    /// Looking at one of those: its id. The list shows what's in it and the maps it can start on.
+    detail: Option<String>,
+    /// Reports made so far, by folder (None: being made on its thread).
+    reports: Arc<Mutex<HashMap<PathBuf, Option<Report>>>>,
+    /// A map to start a new game on was picked: the menu opens the difficulty screen.
+    play: bool,
+}
+
+/// What a row of the mod list stands for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Row {
+    Known(usize),
+    Other(usize),
+    /// "Add Another Mod...".
+    Add,
+    /// The Mod Assets folder.
+    Assets,
+}
+
+/// The map a new game starts on, picked on a mod's page (cleared when a plain new game is started).
+static START_MAP: Mutex<Option<String>> = Mutex::new(None);
+
+pub fn set_start_map(m: Option<String>) {
+    if let Ok(mut s) = START_MAP.lock() {
+        *s = m;
+    }
+}
+
+pub fn take_start_map() -> Option<String> {
+    START_MAP.lock().ok()?.take()
 }
 
 /// A folder browser drawn in the mod list, for platforms without the launcher (Android, Linux, macOS, the Deck).
@@ -39,10 +73,12 @@ struct Browser {
     entries: Vec<(String, PathBuf)>,
     /// The help line's scan of the selected folder, kept per folder (reading a big folder tree each redraw is slow).
     scanned: std::sync::Mutex<Option<(PathBuf, Vec<&'static str>)>>,
+    /// Choosing a mod to add (archives are listed too) instead of the Mod Assets folder.
+    adding: bool,
 }
 
 impl Browser {
-    fn at(dir: Option<PathBuf>) -> Browser {
+    fn at(dir: Option<PathBuf>, adding: bool) -> Browser {
         let entries = match &dir {
             None => places(),
             Some(d) => {
@@ -50,17 +86,17 @@ impl Browser {
                     .map(|rd| {
                         rd.flatten()
                             .map(|e| e.path())
-                            .filter(|p| p.is_dir())
+                            .filter(|p| p.is_dir() || (adding && install::is_archive(p)))
                             .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
                             .map(|p| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), p))
                             .collect()
                     })
                     .unwrap_or_default();
-                v.sort_by_key(|e| e.0.to_lowercase());
+                v.sort_by_key(|e| (!e.1.is_dir(), e.0.to_lowercase()));
                 v
             }
         };
-        Browser { dir, entries, scanned: std::sync::Mutex::new(None) }
+        Browser { dir, entries, scanned: std::sync::Mutex::new(None), adding }
     }
 
     /// The folder the selected row stands for (row 0 = "Up" = the folder being shown).
@@ -131,6 +167,10 @@ impl ModsView {
             changed: false,
             assets: None,
             browse: None,
+            others: Vec::new(),
+            detail: None,
+            reports: Arc::default(),
+            play: false,
         };
         v.refresh();
         v
@@ -140,6 +180,7 @@ impl ModsView {
     pub fn refresh(&mut self) {
         self.states = CATALOG.iter().map(install::state).collect();
         self.found = install::find_downloads();
+        self.others = install::others();
         let lines = unreal_pkg::mods::read_launcher_txt(&unreal_pkg::paths::data_dir().join("launcher.txt"));
         self.assets = lines
             .iter()
@@ -149,22 +190,113 @@ impl ModsView {
             .map(PathBuf::from);
     }
 
-    /// The last row of the mod list: the Mod Assets folder.
+    /// The list outside the browser and a mod's page: the supported mods, the others, Add Another Mod, Mod Assets.
+    fn list_rows(&self) -> impl Iterator<Item = Row> {
+        (0..CATALOG.len()).map(Row::Known).chain((0..self.others.len()).map(Row::Other)).chain([Row::Add, Row::Assets])
+    }
+
+    fn row(&self) -> Option<Row> {
+        if self.browse.is_some() || self.detail.is_some() {
+            return None;
+        }
+        self.list_rows().nth(self.sel?)
+    }
+
+    fn select(&mut self, r: Row) {
+        self.sel = self.list_rows().position(|x| x == r);
+    }
+
     fn assets_row(&self) -> bool {
-        self.browse.is_none() && self.sel == Some(CATALOG.len())
+        self.row() == Some(Row::Assets)
+    }
+
+    fn other(&self) -> Option<&AnyMod> {
+        match self.row() {
+            Some(Row::Other(i)) => self.others.get(i),
+            _ => self.others.iter().find(|m| Some(&m.id) == self.detail.as_ref()),
+        }
+    }
+
+    /// The mod is in use this run.
+    fn running(m: &AnyMod) -> bool {
+        unreal_pkg::anymod::active().iter().any(|a| a.id == m.id)
+    }
+
+    /// The mod's report, asked for on a thread the first time.
+    fn report(&self, m: &AnyMod) -> Option<Report> {
+        let mut g = self.reports.lock().ok()?;
+        if let Some(r) = g.get(&m.path) {
+            return r.clone();
+        }
+        g.insert(m.path.clone(), None);
+        let (path, reports) = (m.path.clone(), self.reports.clone());
+        std::thread::spawn(move || {
+            let root = unreal_pkg::anymod::root_of(&path).unwrap_or_else(|| path.clone());
+            let r = unreal_pkg::anymod::report(&unreal_pkg::paths::root().unwrap_or_default(), &root);
+            if let Ok(mut g) = reports.lock() {
+                g.insert(path, Some(r));
+            }
+        });
+        None
+    }
+
+    /// A mod's page: what it's doing, the maps to start on, then the report.
+    fn detail_rows(&self, m: &AnyMod) -> Vec<Vec<String>> {
+        let on = match (m.on, Self::running(m)) {
+            (true, true) => "On",
+            (true, false) => "On after a restart",
+            (false, true) => "Off after a restart",
+            (false, false) => "Off",
+        };
+        let mut v = vec![vec![m.name(), on.to_string()]];
+        match self.report(m) {
+            None => v.push(vec!["Looking it over...".into(), String::new()]),
+            Some(r) => {
+                let plays = r.verdict() != Verdict::Overhaul;
+                v.extend(r.start_maps.iter().filter(|_| plays).map(|n| vec![format!("Play {}", map_name(n)), "starts here".to_string()]));
+                v.extend(r.rows().into_iter().map(|(a, b)| vec![a, b]));
+                v.extend(r.later_maps.iter().filter(|_| plays).map(|n| vec![format!("Play {}", map_name(n)), "further on".to_string()]));
+            }
+        }
+        v
+    }
+
+    /// The map the selected row of a mod's page starts on.
+    fn start_map(&self) -> Option<String> {
+        let r = self.report(self.other().filter(|_| self.detail.is_some())?)?;
+        if r.verdict() == Verdict::Overhaul {
+            return None;
+        }
+        // The page's rows (detail_rows): its name, the starting maps, the report, the other maps.
+        let i = self.sel?.checked_sub(1)?;
+        r.start_maps.get(i).or_else(|| r.later_maps.get(i.checked_sub(r.start_maps.len() + r.rows().len())?)).cloned()
+    }
+
+    /// A map was picked to play (asked once).
+    pub fn take_play(&mut self) -> bool {
+        std::mem::take(&mut self.play)
     }
 
     fn row_count(&self) -> usize {
-        match &self.browse {
-            Some(b) => b.entries.len() + 1,
-            None => CATALOG.len() + 1,
+        match (&self.browse, &self.detail) {
+            (Some(b), _) => b.entries.len() + 1,
+            (_, Some(_)) => self.rows().len(),
+            _ => self.list_rows().count(),
         }
     }
 
     /// The three buttons' labels: (main, second, third).
     pub fn labels(&self) -> (&'static str, &'static str, &'static str) {
-        if self.browse.is_some() {
-            ("Open", "Use This Folder", "Back")
+        if let Some(b) = &self.browse {
+            let file = b.adding && b.target(self.sel).is_some_and(|p| p.is_file());
+            (if file { "Install" } else { "Open" }, if b.adding { "Add This" } else { "Use This Folder" }, "Back")
+        } else if self.detail.is_some() {
+            let on = self.other().is_some_and(|m| m.on);
+            (if self.start_map().is_some() { "Play" } else { "Details" }, if on { "Turn Off" } else { "Turn On" }, "Back")
+        } else if let Some(m) = self.other() {
+            ("Open", if m.on { "Turn Off" } else { "Turn On" }, "Remove")
+        } else if self.row() == Some(Row::Add) {
+            ("Add...", "Get It", "Remove")
         } else if self.assets_row() {
             ("Choose...", "Scan Again", "Forget")
         } else {
@@ -176,7 +308,13 @@ impl ModsView {
     pub fn second_action(&mut self) -> Option<(String, bool)> {
         if let Some(b) = &self.browse {
             let Some(dir) = b.target(self.sel) else { return Some(("Pick a folder first.".into(), false)) };
-            return self.use_assets(dir);
+            return if b.adding { self.add(dir) } else { self.use_assets(dir) };
+        }
+        if let Some(m) = self.other().cloned() {
+            return self.toggle_other(m);
+        }
+        if self.row() == Some(Row::Add) {
+            return Some(("Add... first: choose any Deus Ex mod's folder or download.".into(), false));
         }
         if self.assets_row() {
             let Some(dir) = self.assets.clone() else { return Some(("No Mod Assets folder is set: Choose... picks one.".into(), false)) };
@@ -187,10 +325,30 @@ impl ModsView {
 
     /// The third button (Remove, Back, Forget).
     pub fn third_action(&mut self) -> Option<(String, bool)> {
-        if self.browse.is_some() {
-            self.browse = None;
-            self.sel = Some(CATALOG.len());
+        if let Some(b) = self.browse.take() {
+            self.select(if b.adding { Row::Add } else { Row::Assets });
             self.scroll = 0;
+            return None;
+        }
+        if let Some(id) = self.detail.take() {
+            self.scroll = 0;
+            let i = self.others.iter().position(|m| m.id == id);
+            self.select(i.map_or(Row::Add, Row::Other));
+            return None;
+        }
+        if let Some(m) = self.other().cloned() {
+            if self.busy() {
+                return Some(("Wait for the install that's running to finish.".into(), false));
+            }
+            let r = install::remove_other(&m);
+            self.changed = true;
+            self.refresh();
+            return Some(match r {
+                Ok(()) => (format!("{} is removed (files the game unpacked are deleted; a folder of your own is left alone). Restart the game now?", m.name()), Self::running(&m)),
+                Err(e) => (format!("{} couldn't be removed: {e}", m.name()), false),
+            });
+        }
+        if self.row() == Some(Row::Add) {
             return None;
         }
         if self.assets_row() {
@@ -220,35 +378,106 @@ impl ModsView {
         self.browse = None;
         self.changed = true;
         self.refresh();
-        self.sel = Some(CATALOG.len());
+        self.select(Row::Assets);
         let names: Vec<&str> = found.iter().map(|(m, _)| m.name).collect();
         Some((format!("Mod Assets folder set: {}. Found {}. Restart the game now to use them?", dir.display(), names.join(", ")), true))
     }
 
     /// Opens the folder browser (at the current Mod Assets folder's parent, or the starting places).
-    fn open_browser(&mut self) {
-        let start = self.assets.as_ref().and_then(|a| a.parent().map(PathBuf::from)).filter(|p| p.is_dir());
-        self.browse = Some(Browser::at(start));
+    fn open_browser(&mut self, adding: bool) {
+        let near = if adding { install::download_dirs().into_iter().find(|d| d.is_dir()) } else { self.assets.as_ref().and_then(|a| a.parent().map(PathBuf::from)) };
+        self.browse = Some(Browser::at(near.filter(|p| p.is_dir()), adding));
         self.sel = Some(0);
         self.scroll = 0;
+    }
+
+    /// Any mod's folder, or its download, picked in the browser.
+    fn add(&mut self, at: PathBuf) -> Option<(String, bool)> {
+        if at.is_file() {
+            self.browse = None;
+            self.select(Row::Add);
+            self.scroll = 0;
+            return self.install_file(at, "add").map(|t| (t, false));
+        }
+        match install::add_folder(&at) {
+            Err(e) => Some((e, false)),
+            Ok(r) => {
+                self.browse = None;
+                self.scroll = 0;
+                self.select(Row::Add);
+                Some(self.added(r))
+            }
+        }
+    }
+
+    /// The message for a mod just added, its page open if it has one.
+    fn added(&mut self, r: install::Installed) -> (String, bool) {
+        self.changed = true;
+        self.refresh();
+        let Some((m, report)) = r.other else {
+            let names: Vec<&str> = r.mods.iter().filter_map(|(id, _)| unreal_pkg::mods::def(id).map(|d| d.name)).collect();
+            return (format!("{} is on: DX RUST has support of its own for it. Restart the game now to use it?", names.join(", ")), true);
+        };
+        let overhaul = report.verdict() == Verdict::Overhaul;
+        let text = if overhaul {
+            format!("{} replaces the game's own code. Such overhauls can't be played yet; its page says what's in it.", m.name())
+        } else {
+            format!("{} is added and on. {}. Restart the game now to use it?", m.name(), report.headline())
+        };
+        if let Ok(mut g) = self.reports.lock() {
+            g.insert(m.path.clone(), Some(report));
+        }
+        self.detail = Some(m.id);
+        self.sel = Some(0);
+        (text, !overhaul)
+    }
+
+    fn toggle_other(&mut self, mut m: AnyMod) -> Option<(String, bool)> {
+        if !m.on && self.report(&m).is_some_and(|r| r.verdict() == Verdict::Overhaul) {
+            return Some((format!("{} replaces the game's own code. Such overhauls can't be played yet.", m.name()), false));
+        }
+        m.on = !m.on;
+        if let Err(e) = install::set_other(&m) {
+            return Some((format!("launcher.txt couldn't be written: {e}"), false));
+        }
+        self.changed = true;
+        self.refresh();
+        Some((format!("{} is now {}. Restart the game now to use your change?", m.name(), if m.on { "on" } else { "off" }), true))
+    }
+
+    /// Start a new game on the map picked on a mod's page.
+    fn play_map(&mut self) -> Option<(String, bool)> {
+        let map = self.start_map()?;
+        let m = self.other()?;
+        if !Self::running(m) {
+            let how = if m.on { "Restart the game first: mods are read when it starts. Restart now?" } else { "Turn it on first, then restart the game." };
+            return Some((how.into(), m.on));
+        }
+        set_start_map(Some(map));
+        self.play = true;
+        None
     }
 
     /// Opens the selected row's folder ("Up" goes to the parent, or the starting places from the top).
     fn browse_open(&mut self) {
         let Some(b) = &self.browse else { return };
+        let adding = b.adding;
         let next = match self.sel {
             Some(i) if i >= 1 => b.entries.get(i - 1).map(|e| Some(e.1.clone())),
             _ => Some(b.dir.as_ref().and_then(|d| d.parent().map(PathBuf::from))),
         };
         if let Some(n) = next {
-            self.browse = Some(Browser::at(n));
+            self.browse = Some(Browser::at(n, adding));
             self.sel = Some(0);
             self.scroll = 0;
         }
     }
 
     fn entry(&self) -> Option<&'static Entry> {
-        CATALOG.get(self.sel?)
+        match self.row()? {
+            Row::Known(i) => CATALOG.get(i),
+            _ => None,
+        }
     }
 
     fn found_for(&self, e: &Entry) -> Option<&Found> {
@@ -263,16 +492,23 @@ impl ModsView {
         if let Some(b) = &self.browse {
             let here = b.dir.as_ref().map_or("Places".to_string(), |d| d.display().to_string());
             let mut v = vec![vec![if b.dir.is_some() { "[Up]".to_string() } else { "Places".to_string() }, here]];
-            for (name, _) in &b.entries {
-                v.push(vec![name.clone(), "folder".to_string()]);
+            for (name, p) in &b.entries {
+                v.push(vec![name.clone(), if p.is_file() { "download" } else { "folder" }.to_string()]);
             }
             return v;
+        }
+        if let Some(m) = self.other().filter(|_| self.detail.is_some()) {
+            return self.detail_rows(m);
         }
         let assets = vec![
             "Mod Assets Folder".to_string(),
             self.assets.as_ref().map_or("Not set".to_string(), |a| a.file_name().map_or(a.display().to_string(), |n| n.to_string_lossy().to_string())),
         ];
         let job = self.job.as_ref().and_then(|j| j.lock().ok().map(|j| (j.name.clone(), j.frac, j.done.is_none())));
+        let adding = match &job {
+            Some((n, f, true)) if n == "add" => format!("Installing... {:.0}%", f * 100.0),
+            _ => "any Deus Ex mod".to_string(),
+        };
         CATALOG
             .iter()
             .zip(&self.states)
@@ -288,6 +524,8 @@ impl ModsView {
                 };
                 vec![e.name.to_string(), status]
             })
+            .chain(self.others.iter().map(|m| vec![m.name(), if m.on { "On" } else { "Off" }.to_string()]))
+            .chain(std::iter::once(vec!["Add Another Mod...".to_string(), adding]))
             .chain(std::iter::once(assets))
             .collect()
     }
@@ -310,6 +548,9 @@ impl ModsView {
                 (Some(d), true) => format!("{}: no mods found in it.", d.display()),
                 (Some(d), false) => format!("{}: holds {}.", d.display(), names.join(", ")),
             };
+            if b.adding {
+                return "Choose a mod: its download (.zip, .7z or a 7-Zip installer), or the folder you unpacked it into (Add This). Open goes into the selected folder.".into();
+            }
             return format!("Choose the folder that holds your mods' own folders. Open goes into the selected folder (Up: the one above). {what}");
         }
         if self.assets_row() {
@@ -317,6 +558,25 @@ impl ModsView {
             return format!(
                 "One folder holding every mod, each in its own folder (the launcher's Mod Assets row), for any platform. {at} Choose... browses for it; Scan Again checks it; Forget clears it."
             );
+        }
+        if let Some(m) = self.other() {
+            if self.start_map().is_some() {
+                return "Play starts a new game on this map, with a character of its own to save.".into();
+            }
+            if self.detail.is_some() {
+                // A long line of the report is read in full here.
+                if let Some(r) = self.sel.filter(|&i| i > 0).and_then(|i| self.rows().into_iter().nth(i)) {
+                    return format!("{}: {}.", r[0], r[1]);
+                }
+            }
+            let what = match self.report(m) {
+                Some(r) => format!("{}.", r.headline()),
+                None => "Looking it over...".into(),
+            };
+            return if self.detail.is_some() { format!("{what} In {}.", m.path.display()) } else { format!("{what} Open shows what's in it.") };
+        }
+        if self.row() == Some(Row::Add) {
+            return "Add any Deus Ex mod: maps, textures, sounds, music, items and people. Total conversions that replace the game's own code can't be played yet.".into();
         }
         let Some(e) = self.entry() else { return "Mods DX RUST can use. Select one.".into() };
         let i = self.sel.unwrap_or(0);
@@ -332,7 +592,8 @@ impl ModsView {
     }
 
     pub fn key(&self, h: &mut impl Hasher) {
-        (self.sel, self.scroll, self.changed, self.found.len(), &self.assets).hash(h);
+        (self.sel, self.scroll, self.changed, self.found.len(), &self.assets, &self.others, &self.detail).hash(h);
+        self.reports.lock().map(|g| g.values().filter(|r| r.is_some()).count()).unwrap_or(0).hash(h);
         if let Some(b) = &self.browse {
             (&b.dir, b.entries.len()).hash(h);
         }
@@ -363,11 +624,19 @@ impl ModsView {
                 dirs.join(", ")
             ));
         };
-        let job = Arc::new(Mutex::new(Job { name: e.id.to_string(), ..Default::default() }));
+        self.install_file(f.path, e.id)
+    }
+
+    /// Unpack a download on a thread; `name` is the row showing its progress.
+    fn install_file(&mut self, file: PathBuf, name: &str) -> Option<String> {
+        if self.busy() {
+            return Some("Wait for the install that's running to finish.".into());
+        }
+        let job = Arc::new(Mutex::new(Job { name: name.to_string(), ..Default::default() }));
         self.job = Some(job.clone());
         std::thread::spawn(move || {
             let mut last = std::time::Instant::now();
-            let r = install::install(&f.path, &mut |frac, file| {
+            let r = install::install(&file, &mut |frac, file| {
                 if last.elapsed().as_millis() > 50 {
                     last = std::time::Instant::now();
                     if let Ok(mut j) = job.lock() {
@@ -396,13 +665,32 @@ impl ModsView {
 
     /// The main button pressed: (message, ask to restart).
     pub fn main_action(&mut self) -> Option<(String, bool)> {
-        if self.browse.is_some() {
+        if let Some(b) = &self.browse {
+            if let Some(f) = b.target(self.sel).filter(|p| p.is_file()) {
+                return self.add(f);
+            }
             self.browse_open();
             return None;
         }
-        if self.assets_row() {
-            self.open_browser();
-            return None;
+        if self.detail.is_some() {
+            return self.play_map();
+        }
+        match self.row() {
+            Some(Row::Assets) => {
+                self.open_browser(false);
+                return None;
+            }
+            Some(Row::Add) => {
+                self.open_browser(true);
+                return None;
+            }
+            Some(Row::Other(i)) => {
+                self.detail = self.others.get(i).map(|m| m.id.clone());
+                self.sel = Some(0);
+                self.scroll = 0;
+                return None;
+            }
+            _ => {}
         }
         match self.main_label() {
             "Turn Off" | "Turn On" => self.toggle(),
@@ -425,6 +713,7 @@ impl ModsView {
         self.refresh();
         let title = modkit::catalog::entry(&name).map_or("The mod", |e| e.name);
         Some(match done {
+            Ok(r) if r.other.is_some() || name == "add" => self.added(r),
             Ok(r) => {
                 self.changed = true;
                 let mods: Vec<&str> = r.mods.iter().map(|(id, _)| *id).collect();
@@ -477,6 +766,11 @@ impl ModsView {
         let e = self.entry()?;
         crate::platform::open_url(e.page).err()
     }
+}
+
+/// A map's file name for people: "12_MyMap.dx" as "12 MyMap".
+fn map_name(file: &str) -> String {
+    file.rsplit_once('.').map_or(file, |(a, _)| a).replace('_', " ")
 }
 
 fn size(b: u64) -> String {
@@ -547,12 +841,12 @@ mod tests {
         std::fs::create_dir_all(&data).unwrap();
         unreal_pkg::paths::set_data_dir(data.clone());
         let mut v = ModsView::new();
-        v.sel = Some(CATALOG.len());
+        v.select(Row::Assets);
         assert_eq!(v.labels(), ("Choose...", "Scan Again", "Forget"));
         assert!(v.main_action().is_none());
         assert_eq!(v.labels().0, "Open");
         // Point the browser at the base folder and open MOD ASSETS from it.
-        v.browse = Some(Browser::at(Some(base.clone())));
+        v.browse = Some(Browser::at(Some(base.clone()), false));
         let i = v.browse.as_ref().unwrap().entries.iter().position(|e| e.0 == "MOD ASSETS").unwrap();
         v.sel = Some(i + 1);
         assert!(v.help().contains("Lay D Denton"), "{}", v.help());

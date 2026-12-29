@@ -105,6 +105,32 @@ pub fn set_addons(addons: Vec<PathBuf>, hd_textures: Vec<PathBuf>) {
     }
 }
 
+/// Folders of mods without special support (anymod.rs), first match wins: after the overlays, before the game's own
+/// files. Their copies of the game's code are never used.
+static ANY: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
+
+pub fn set_any(dirs: Vec<PathBuf>) {
+    if let Ok(mut a) = ANY.write() {
+        *a = dirs;
+    }
+}
+
+/// A file named `name` in one of those mods' `parent` (relative to the game folder), any case.
+fn in_any(parent: &Path, name: &str) -> Option<PathBuf> {
+    let a = ANY.read().ok()?;
+    if a.is_empty() || crate::mods::suspended() || crate::anymod::is_game_code(name) || is_title_map(parent, name) {
+        return None;
+    }
+    a.iter().find_map(|d| {
+        ci_in(&d.join(parent), name).or_else(|| crate::mods::find_rel(d, &parent.to_string_lossy()).and_then(|p| ci_in(&p, name)))
+    })
+}
+
+/// The title map (the main menu's background).
+fn is_title_map(parent: &Path, name: &str) -> bool {
+    name.eq_ignore_ascii_case("DX.dx") && parent.as_os_str().to_string_lossy().eq_ignore_ascii_case("Maps")
+}
+
 /// The game folder, once set.
 pub fn root() -> Option<PathBuf> {
     STATE.read().ok().and_then(|g| g.as_ref().map(|(r, _)| r.clone()))
@@ -160,6 +186,11 @@ pub fn resolve(path: &Path) -> PathBuf {
     let Some((root, ovs)) = g.as_ref().ok().and_then(|g| g.as_ref()) else { return path.to_path_buf() };
     let off = crate::mods::suspended() && crate::tnm::active().is_none();
     if ovs.is_empty() || off {
+        if let Some((parent, name)) = path.strip_prefix(root).ok().and_then(|r| r.parent().zip(r.file_name())) {
+            if let Some(p) = in_any(parent, &name.to_string_lossy()) {
+                return p;
+            }
+        }
         if path.exists() {
             return path.to_path_buf();
         }
@@ -181,13 +212,14 @@ pub fn resolve(path: &Path) -> PathBuf {
     let name = name.to_string_lossy();
     // The title map (the main menu's background) is always the game's own: Lay D Denton lays a DX.dx of its own
     // over it, and the menu should look like Deus Ex's whatever mods are on. (The Nameless Mod's overlays keep theirs.)
-    let title = crate::tnm::active().is_none()
-        && name.eq_ignore_ascii_case("DX.dx")
-        && parent.as_os_str().to_string_lossy().eq_ignore_ascii_case("Maps");
+    let title = crate::tnm::active().is_none() && is_title_map(parent, &name);
     for o in ovs.iter().filter(|_| !title) {
         if let Some(p) = ci_in(&o.join(parent), &name) {
             return p;
         }
+    }
+    if let Some(p) = in_any(parent, &name) {
+        return p;
     }
     if path.exists() {
         return path.to_path_buf();

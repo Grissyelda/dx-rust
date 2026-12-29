@@ -64,8 +64,7 @@ pub(super) fn start(role: Role, ep: Endpoint, rules: Rules, look: Look) {
     let inbox = Arc::new(Mutex::new(Inbox::default()));
     let ib = inbox.clone();
     let _ = std::thread::Builder::new().name("netplay".into()).spawn(move || net_thread(ep, rx, ib));
-    let mut mods: Vec<String> = unreal_pkg::mods::active_ids().into_iter().map(str::to_string).collect();
-    mods.sort();
+    let mods = unreal_pkg::mods::room_list();
     let net = Net {
         role,
         public: None,
@@ -219,7 +218,7 @@ pub(super) const ANDROID_CLASSIC_ONLY: &str = "This room plays Modern. This phon
 
 pub(super) fn force_look(r: &Rules) {
     let modern = !r.classic;
-    let off = r.classic && !unreal_pkg::mods::installed_ids().is_empty();
+    let off = r.classic && !(unreal_pkg::mods::installed_ids().is_empty() && unreal_pkg::anymod::active().is_empty());
     let mut rebuild = unreal_pkg::mods::set_suspended(off);
     if rebuild && off {
         if let Some(note) = classic_mods_note() {
@@ -249,8 +248,7 @@ pub fn set_rules(r: Rules) {
     force_look(&r);
     with(|n| {
         n.rules = r.clone();
-        n.mods = unreal_pkg::mods::active_ids().into_iter().map(str::to_string).collect();
-        n.mods.sort();
+        n.mods = unreal_pkg::mods::room_list();
         if n.role == Role::Host {
             send_all(n, &Msg::Rules(r), true, None);
         }

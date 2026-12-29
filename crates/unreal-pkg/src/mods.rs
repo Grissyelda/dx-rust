@@ -395,6 +395,18 @@ pub fn active_ids() -> Vec<&'static str> {
     installed_ids()
 }
 
+/// Every mod in play by name, for a multiplayer room to compare: the supported ones' ids and the other mods'. None
+/// while suspended.
+pub fn room_list() -> Vec<String> {
+    if suspended() {
+        return Vec::new();
+    }
+    let mut v: Vec<String> = installed_ids().into_iter().map(str::to_string).collect();
+    v.extend(crate::anymod::active().into_iter().map(|m| m.id));
+    v.sort();
+    v
+}
+
 /// The ids of every enabled mod, suspended or not.
 pub fn installed_ids() -> Vec<&'static str> {
     ACTIVE.read().map(|a| a.iter().map(|(i, _)| *i).collect()).unwrap_or_default()

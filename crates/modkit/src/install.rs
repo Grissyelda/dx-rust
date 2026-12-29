@@ -3,6 +3,7 @@
 
 use crate::archive::{self, Kind};
 use crate::catalog::{self, Entry};
+use unreal_pkg::anymod::{self, AnyMod, Report, Verdict};
 use std::path::{Path, PathBuf};
 
 /// Where installed mods go: `<data dir>/Mods/<id>` (beside the game's settings; the Steam Deck's own folder too).
@@ -45,6 +46,11 @@ pub fn download_dirs() -> Vec<PathBuf> {
 }
 
 const ARCHIVE_EXT: &[&str] = &["zip", "7z", "exe", "rar"];
+
+/// A file `install` may be able to unpack, by its name.
+pub fn is_archive(p: &Path) -> bool {
+    p.is_file() && p.extension().is_some_and(|x| ARCHIVE_EXT.iter().any(|a| x.eq_ignore_ascii_case(a)))
+}
 
 /// Every recognised mod download in the download folders (and one folder down), newest first.
 pub fn find_downloads() -> Vec<Found> {
@@ -163,6 +169,75 @@ pub struct Installed {
     pub files: usize,
     /// The mods switched on (id, folder).
     pub mods: Vec<(&'static str, PathBuf)>,
+    /// A mod without support of its own (anymod.rs), on unless it is an overhaul, with what was found in it.
+    pub other: Option<(AnyMod, Report)>,
+}
+
+/// Take a folder the player unpacked himself as a mod, where it is.
+pub fn add_folder(dir: &Path) -> Result<Installed, String> {
+    if same_folder(dir) {
+        return Err("That's your Deus Ex folder itself. Choose the mod's own folder.".into());
+    }
+    let mods = find_mods(dir);
+    if !mods.is_empty() {
+        switch_on(&mods)?;
+        return Ok(Installed { folder: dir.to_path_buf(), files: 0, mods, other: None });
+    }
+    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "mod".into());
+    let other = add_other(dir, &name)?.ok_or("Nothing in this folder is a Deus Ex mod: no maps, textures, sounds or packages, in it or up to three folders down.")?;
+    Ok(Installed { folder: dir.to_path_buf(), files: 0, mods: Vec::new(), other: Some(other) })
+}
+
+fn same_folder(dir: &Path) -> bool {
+    let real = |p: &Path| p.canonicalize().ok();
+    unreal_pkg::paths::root().is_some_and(|g| real(&g).is_some() && real(&g) == real(dir))
+}
+
+/// Look a folder over and note it in launcher.txt (None: nothing of a mod in it).
+fn add_other(dir: &Path, name: &str) -> Result<Option<(AnyMod, Report)>, String> {
+    let Some(root) = anymod::root_of(dir) else { return Ok(None) };
+    let report = anymod::report(&unreal_pkg::paths::root().unwrap_or_default(), &root);
+    if report.verdict() == Verdict::Nothing {
+        return Ok(None);
+    }
+    let m = AnyMod { id: anymod::id_for(name), path: dir.to_path_buf(), on: report.verdict() != Verdict::Overhaul };
+    set_other(&m).map_err(|e| format!("launcher.txt couldn't be written: {e}"))?;
+    Ok(Some((m, report)))
+}
+
+/// Write one of the other mods' lines in launcher.txt.
+pub fn set_other(m: &AnyMod) -> std::io::Result<()> {
+    set_launcher_lines(
+        &[(format!("Any.{}", m.id), m.path.display().to_string()), (format!("AnyOn.{}", m.id), if m.on { "1" } else { "0" }.into())],
+        &[],
+    )
+}
+
+/// The mods without support of their own: launcher.txt's, then folders in the Mod Assets folder that no supported mod
+/// is in (off until switched on).
+pub fn others() -> Vec<AnyMod> {
+    let lines = unreal_pkg::mods::read_launcher_txt(&launcher_txt());
+    let mut v = anymod::from_lines(&lines);
+    let assets = lines.iter().find(|(k, _)| k.eq_ignore_ascii_case("ModAssets")).map(|(_, v)| PathBuf::from(v.trim()));
+    if let Some(a) = assets.filter(|a| a.is_dir()) {
+        let taken: Vec<PathBuf> = unreal_pkg::mods::scan(&a).into_iter().map(|(_, p)| p).collect();
+        let mut subs: Vec<PathBuf> = std::fs::read_dir(&a).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
+        subs.sort();
+        for d in subs {
+            let known = taken.iter().any(|t| t.starts_with(&d)) || v.iter().any(|m| m.path == d) || find_tnm(&d).is_some();
+            if !known && anymod::root_of(&d).is_some() {
+                let id = anymod::id_for(&d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+                v.push(AnyMod { id, path: d, on: false });
+            }
+        }
+    }
+    v
+}
+
+/// Forget one of the other mods; its files go too when DX RUST unpacked them.
+pub fn remove_other(m: &AnyMod) -> Result<(), String> {
+    set_launcher_lines(&[], &[format!("Any.{}", m.id), format!("AnyOn.{}", m.id)]).map_err(|e| e.to_string())?;
+    remove_files(&m.path)
 }
 
 /// The folder name for a download: the catalog id, else the file's name cleaned up.
@@ -198,10 +273,11 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
         let _ = std::fs::remove_dir_all(&part);
     })?;
     let found_in_part = find_mods(&part);
-    if found_in_part.is_empty() {
+    let loose = found_in_part.is_empty() && anymod::lay_out(&part).map_err(|e| format!("can't sort the unpacked files: {e}"))?.is_some();
+    if found_in_part.is_empty() && !loose {
         let _ = std::fs::remove_dir_all(&part);
         return Err(format!(
-            "Unpacked {files} files, but none of them is a mod DX RUST supports. Is this the right download for {}?",
+            "Unpacked {files} files, but there's no Deus Ex mod among them: no maps, textures, sounds or packages. Is this the right download for {}?",
             entry.map_or("the mod", |e| e.name)
         ));
     }
@@ -211,8 +287,25 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
     std::fs::rename(&part, &dest).map_err(|e| format!("can't move the unpacked files into {}: {e}", dest.display()))?;
     let mods: Vec<(&'static str, PathBuf)> =
         found_in_part.into_iter().map(|(id, p)| (id, dest.join(p.strip_prefix(&part).unwrap_or(Path::new(""))))).collect();
+    if loose {
+        progress(1.0, "Looking it over");
+        let title = download.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or(folder);
+        let other = add_other(&dest, &title)?;
+        if other.is_none() {
+            let _ = std::fs::remove_dir_all(&dest);
+            return Err("Nothing in it can be used: its files aren't Deus Ex packages.".into());
+        }
+        return Ok(Installed { folder: dest, files, mods, other });
+    }
+    switch_on(&mods)?;
+    progress(1.0, "Done");
+    Ok(Installed { folder: dest, files, mods, other: None })
+}
+
+/// Switch supported mods on where they were found.
+fn switch_on(mods: &[(&'static str, PathBuf)]) -> Result<(), String> {
     let mut set = Vec::new();
-    for (id, p) in &mods {
+    for (id, p) in mods {
         if *id == "tnm" {
             set.push(("TNMPath".to_string(), p.display().to_string()));
         } else {
@@ -220,9 +313,7 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
             set.push((format!("ModOn.{id}"), "1".to_string()));
         }
     }
-    set_launcher_lines(&set, &[]).map_err(|e| format!("installed, but launcher.txt couldn't be written: {e}"))?;
-    progress(1.0, "Done");
-    Ok(Installed { folder: dest, files, mods })
+    set_launcher_lines(&set, &[]).map_err(|e| format!("installed, but launcher.txt couldn't be written: {e}"))
 }
 
 /// Switch an installed mod on or off.
@@ -235,6 +326,11 @@ pub fn set_on(id: &str, on: bool) -> std::io::Result<()> {
 pub fn remove(id: &str, folder: &Path) -> Result<(), String> {
     let keys: Vec<String> = if id == "tnm" { vec!["TNMPath".into()] } else { vec![format!("Mod.{id}"), format!("ModOn.{id}")] };
     set_launcher_lines(&[], &keys).map_err(|e| e.to_string())?;
+    remove_files(folder)
+}
+
+/// Delete a mod's files if they are in our own Mods folder.
+fn remove_files(folder: &Path) -> Result<(), String> {
     let root = mods_dir();
     if let (Ok(r), Ok(f)) = (root.canonicalize(), folder.canonicalize()) {
         // The whole Mods/<name> folder the install made (the mod's own folder may be inside it).

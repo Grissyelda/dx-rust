@@ -202,9 +202,7 @@ pub(super) fn left_press(cx: &mut InCx) -> Option<&'static str> {
                         Body::Mods(m) if l == 0 => {
                             m.sel = Some(r);
                             if double {
-                                if let Some((t, ask)) = m.main_action() {
-                                    acts.push(mods_msg(t, ask));
-                                }
+                                mods_main(m, acts);
                             }
                         }
                         Body::Loadout(lo) if l == 0 => {
@@ -407,20 +405,11 @@ pub(super) fn screen_typing(cx: &mut InCx, k: &KeyCode, text: &Option<String>) -
     }
     // The mod manager: arrows move, Enter installs.
     if let Body::Mods(m) = &mut win.body {
-        let msg = match k {
-            KeyCode::ArrowUp => {
-                m.move_sel(-1);
-                None
-            }
-            KeyCode::ArrowDown => {
-                m.move_sel(1);
-                None
-            }
-            KeyCode::Enter | KeyCode::NumpadEnter => m.main_action(),
+        match k {
+            KeyCode::ArrowUp => m.move_sel(-1),
+            KeyCode::ArrowDown => m.move_sel(1),
+            KeyCode::Enter | KeyCode::NumpadEnter => mods_main(m, acts),
             _ => return false,
-        };
-        if let Some((t, ask)) = msg {
-            acts.push(mods_msg(t, ask));
         }
         return true;
     }

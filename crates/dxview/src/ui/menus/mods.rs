@@ -20,6 +20,16 @@ pub(super) fn mods_msg(t: String, ask: bool) -> Act {
     }
 }
 
+/// What pressing the mod manager's main button (or a row twice) leads to.
+pub(super) fn mods_main(m: &mut crate::modscreen::ModsView, acts: &mut Vec<Act>) {
+    if let Some((t, ask)) = m.main_action() {
+        acts.push(mods_msg(t, ask));
+    }
+    if m.take_play() {
+        acts.push(Act::Push("MenuSelectDifficulty".into()));
+    }
+}
+
 /// The mod manager: the main button's label for the selected mod, and the install running on its thread (its
 /// row's progress, the message when it's done).
 /// The updater's boxes (updates.rs).

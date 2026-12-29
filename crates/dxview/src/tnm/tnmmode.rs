@@ -128,8 +128,11 @@ pub fn before_load() {
     // The mod's thin subclasses answer to the original classes they copy (dx_level::alias).
     dx_level::alias::set(if active() {
         CLASS_ALIASES.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
-    } else {
+    } else if unreal_pkg::mods::suspended() {
         Vec::new()
+    } else {
+        // Other mods' own classes stand for the original ones they are built on.
+        unreal_pkg::anymod::stand_ins()
     });
     let radish = active() || env_on!("DXVIEW_RADISH");
     dx_level::actors::set_level_fixups(radish.then(|| Box::new(level_fixup) as dx_level::actors::LevelFixups));

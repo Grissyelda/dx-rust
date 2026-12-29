@@ -176,7 +176,11 @@ installers can't be unpacked this way: run or unpack those once yourself, then p
 Folder...* takes one folder holding mods you unpacked yourself (or set each mod on its own button; right-click turns
 one off).
 
-Supported: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
+**Any other mod:** *Settings > Mods > Add Another Mod...* takes any Deus Ex mod's download or folder. Its page says what
+works and what doesn't yet, and lists its maps to play. Maps, textures, sounds, models and conversations work; a mod's own
+scripts don't run yet, and overhauls that change the game's code can't be played yet.
+
+With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),
 [Augmentique](https://www.moddb.com/mods/augmentique),
 [GMDX: Augmented Edition](https://www.moddb.com/mods/give-me-deus-ex-augmented-edition) (for the Augmentique and

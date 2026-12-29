@@ -7,6 +7,7 @@
 pub mod classes;
 pub mod paths;
 pub mod mods;
+pub mod anymod;
 pub mod tnm;
 pub mod gamedir;
 pub mod mesh;
@@ -238,6 +239,13 @@ impl Package {
     pub fn open(path: impl AsRef<Path>) -> Result<Package> {
         let real = crate::paths::resolve(path.as_ref());
         let mut p = Self::from_shared(read_shared(&real)?)?;
+        p.self_name = path.as_ref().file_stem().map(|s| s.to_string_lossy().into_owned());
+        Ok(p)
+    }
+
+    /// This very file, whatever mods lay over the game folder.
+    pub fn open_exact(path: impl AsRef<Path>) -> Result<Package> {
+        let mut p = Self::from_shared(std::sync::Arc::new(map_file(path.as_ref())?))?;
         p.self_name = path.as_ref().file_stem().map(|s| s.to_string_lossy().into_owned());
         Ok(p)
     }
