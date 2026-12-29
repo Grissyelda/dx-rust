@@ -80,6 +80,7 @@ pub const PRESET: &[(&str, f32)] = &[
     // Gameplay and AI.
     ("BodyAlarms", 1.0),
     ("SmarterAI", 1.0),
+    ("Perks", 1.0),
     ("DiegeticScreens", 1.0),
     ("LiveReactions", 1.0),
     ("AlertIndicators", 1.0),
@@ -157,7 +158,8 @@ fn applies(key: &str) -> bool {
 /// The phone tier of Modern: enhancements that change how the game plays or reads, not what the GPU draws (no
 /// extra passes, materials, lights or render targets). Phones that play the Classic look (gpuinit::modern_capable
 /// false) still offer these one by one in Settings > Enhancements, and keep the player's choice between runs.
-pub const GPU_FREE: [&str; 39] = [
+pub const GPU_FREE: [&str; 40] = [
+    "Perks",
     "BodyAlarms", "SmarterAI", "AlertIndicators", "HudFade", "BulletPenetration", "CarryCover", "DTSEnergy",
     "Elements", "FloorConsumables", "LadderGrab", "Mantling", "Sprint", "MeleeArc", "MeleeBash", "ModernAim",
     "NotesAutofill", "SmartBinoculars", "SmoothLean", "SurfaceFootsteps", "ThrownNoise", "StrongBodyThrow",

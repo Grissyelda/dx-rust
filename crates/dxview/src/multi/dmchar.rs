@@ -385,17 +385,6 @@ pub fn last() -> Option<DmChar> {
     Some(c)
 }
 
-/// Deathmatch is possible here: Modern rooms with Augmentique installed (why not, otherwise).
-pub fn blocked() -> Option<&'static str> {
-    if env_on!("DXVIEW_DM_NO_MOD_CHECK") {
-        return None;
-    }
-    if !unreal_pkg::mods::installed_ids().contains(&"augmentique") {
-        return Some("Deathmatch needs the Augmentique mod (outfits and weapon skins): add it on the launcher's Mods page.");
-    }
-    None
-}
-
 /// Lay D Denton's female body is possible.
 pub fn female_possible() -> bool {
     crate::travel::lddp()

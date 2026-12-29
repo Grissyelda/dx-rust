@@ -109,9 +109,9 @@ fn damage_type_of(n: &str) -> &'static str {
     }
 }
 
-/// GMDX Short Fuse: on (bShortFuseEnabled, default True); Reload with a grenade up toggles it.
+/// perk Short Fuse: on (bShortFuseEnabled, default True); Reload with a grenade up toggles it.
 static SHORT_FUSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-/// GMDX Remote Detonation: set off every placed mine of the player's this frame.
+/// perk Remote Detonation: set off every placed mine of the player's this frame.
 static REMOTE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn toggle_short_fuse() -> bool {
@@ -362,7 +362,7 @@ pub fn grenade_system(
             && crate::perks::has("PerkShortFuse")
             && SHORT_FUSE.load(std::sync::atomic::Ordering::Relaxed)
         {
-            // GMDX Short Fuse: the player's thrown grenades go off after 2 s.
+            // perk Short Fuse: the player's thrown grenades go off after 2 s.
             g.fuse = 2.0;
         }
         match net {
@@ -665,7 +665,7 @@ pub fn grenade_system(
                 fireball: matches!(g.damage_type, "Exploded" | "EMP"),
                 fx: if g.damage_type == "EMP" { 3 } else { 2 },
             });
-            // GMDX Knockout Gas: the player's gas grenade also knocks out what's in the blast (Damage 260,
+            // perk Knockout Gas: the player's gas grenade also knocks out what's in the blast (Damage 260,
             // 'KnockedOut'; the tear gas clouds still come).
             if g.damage_type == "TearGas" && g.from.is_none() && !g.placed && crate::perks::has("PerkKnockoutGas") {
                 booms.0.push(Boom { world: false,

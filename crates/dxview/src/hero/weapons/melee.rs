@@ -3,7 +3,7 @@
 use super::*;
 
 /// A hand-to-hand blow at the HandToHandAttack notify (TraceFire along the view out to MaxRange): birds, the level
-/// (breakable movers only get marked), decorations and pawns (GMDX Piercing against bots and security), the hit
+/// (breakable movers only get marked), decorations and pawns (perk Piercing against bots and security), the hit
 /// sounds by what it met; and the Melee Sweeps An Arc enhancement.
 // uc: DeusExWeapon.HandToHandAttack (TraceFire with perfect accuracy at the notify)
 // uc: DeusExWeapon.OwnerHandToHandAttack (the owner's animation notify fires the blow)

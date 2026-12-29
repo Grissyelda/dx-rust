@@ -130,7 +130,7 @@ pub fn item_def(class: &str, p: &[Property]) -> ItemDef {
         ItemKind::Pickup {
             max_copies: if matches!(find(p, "bCanHaveMultipleCopies"), Some(Value::Bool(true))) {
                 match i(p, "maxCopies") {
-                    // GMDX Combat Medic's Bag: PerkValue (5) more medkits and bio cells.
+                    // perk Combat Medic's Bag: PerkValue (5) more medkits and bio cells.
                     Some(n) if n > 0 && matches!(crate::tnmitems::canon(class), "MedKit" | "BioelectricCell") => {
                         n as u32 + crate::perks::value_if("PerkCombatMedicsBag").unwrap_or(0.0) as u32
                     }
@@ -707,7 +707,7 @@ fn futz_owned(cx: &FrobCx, best: &Option<(Target, f64)>, items: &FrobItems) {
             let c = blockers.list[*b];
             owned(&level.actors[c.actor].props).then_some(c.center)
         }
-        // GMDX Sleight of Hand: taking someone's things goes unnoticed.
+        // perk Sleight of Hand: taking someone's things goes unnoticed.
         Some((Target::Item(_), _)) if crate::perks::has("PerkSleightOfHand") => None,
         Some((Target::Item(e), _)) => items.get(*e).ok().and_then(|(_, it, _, _)| {
             owned(&it.props).then(|| it.actor.map_or(player.body.location, |a| {

@@ -94,6 +94,8 @@ fn preview_persona() {
         (SCREEN_HEALTH, None, "health"),
         (SCREEN_AUGS, None, "augs"),
         (SCREEN_SKILLS, None, "skills"),
+        (SCREEN_SKILLS, None, "skills_perks"),
+        (SCREEN_SKILLS, None, "skills_general"),
         (SCREEN_LOGS, None, "logs"),
         (SCREEN_GOALS, None, "goals"),
         (SCREEN_CONVERSATIONS, None, "cons"),
@@ -122,6 +124,11 @@ fn preview_persona() {
         ui.image_sel = Some(0);
         ui.aug_sel = Some(0);
         ui.health_sel = Some(3);
+        if name.starts_with("skills_") {
+            crate::settings::set("Perks", 1.0);
+            ui.skill_sel = Some(3);
+            ui.set_perk_mode(if name == "skills_perks" { 1 } else { 2 });
+        }
         let mut ctx = Ctx {
             hud: &mut hud,
             assets: &mut assets,

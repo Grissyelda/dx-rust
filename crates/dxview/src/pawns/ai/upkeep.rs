@@ -177,7 +177,7 @@ pub(super) fn pawn_timers(npc: &mut Npc, ph: &mut PlayerHealth, world: &World, m
         npc.crazed = (npc.crazed - dt).max(0.0);
         if npc.crazed == 0.0 {
             npc.target = None;
-            // GMDX Sensor Burnout (Robot.StartReboot): the scrambled bot shuts down for PerkValue seconds
+            // perk Sensor Burnout (Robot.StartReboot): the scrambled bot shuts down for PerkValue seconds
             // before it goes back to its orders.
             if let Some(v) = crate::perks::value_if("PerkSensorBurnout") {
                 if npc.hp_body.robot && npc.state != NpcState::Dead {

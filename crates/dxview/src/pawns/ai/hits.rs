@@ -762,7 +762,7 @@ pub(super) fn pawn_hurt(npc: &mut Npc, an: &mut Animated, aff: &mut Afflictions,
                     an.clip = Some(c);
                     npc.anim = name;
                     npc.state = NpcState::TakingHit(dur);
-                    // GMDX Piercing: 1.3 s with a hand-to-hand weapon in the player's hand
+                    // perk Piercing: 1.3 s with a hand-to-hand weapon in the player's hand
                     // (Grays and Karkians are slower to flinch there, so they keep 2).
                     let tough = matches!(
                         crate::tnmpawn::kind(lvl.actors[npc.actor].class.as_str()),

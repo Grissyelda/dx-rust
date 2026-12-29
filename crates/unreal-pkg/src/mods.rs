@@ -97,10 +97,10 @@ pub const MODS: &[ModDef] = &[
     },
     ModDef {
         id: "gmdx",
-        name: "GMDX Perks",
+        name: "GMDX (outfit boxes)",
         kind: ModKind::Addon,
         marker: "System/GMDXUI.u",
-        help: "Perks bought with skill points, from GMDX Augmented Edition: choose its folder",
+        help: "GMDX Augmented Edition's hiding places for Augmentique's outfits: choose its folder (perks are built in now)",
     },
 ];
 

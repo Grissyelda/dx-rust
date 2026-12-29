@@ -622,7 +622,7 @@ pub fn vision_system(
         tagged.clear();
     }
     let level = crate::abilities::aug_level("AugVision");
-    // GMDX Thermal Imaging (TechGoggles.UpdateHUDDisplay): the goggles see heat through walls within 512.
+    // perk Thermal Imaging (TechGoggles.UpdateHUDDisplay): the goggles see heat through walls within 512.
     let goggles_ir = active.has("TechGoggles") && crate::perks::has("PerkThermalImaging");
     let on = (level.is_some_and(|l| l >= 1) || goggles_ir)
         && !ph.dead

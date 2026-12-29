@@ -125,7 +125,7 @@ pub(crate) fn init_game_data(root: &String) {
     hdtp::init(&PathBuf::from(root));
     hdtp::build_layer();
     augmentique::init(&PathBuf::from(root));
-    perks::init(&PathBuf::from(root));
+    perks::init();
     visattach::build_layer(&mut unreal_pkg::classes::ClassDb::open(&PathBuf::from(root).join("System")));
 }
 

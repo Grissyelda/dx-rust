@@ -893,7 +893,7 @@ pub(crate) fn move_params(cx: &FlyCx, w: &Walk, player: &Player, carried_mass: f
     let (keys, time, weapons_res, carrying) = (cx.keys, cx.time, cx.weapons, cx.carrying);
     let (wish, stick_walk) = (w.wish, w.stick_walk);
     let mut params = player.params.clone();
-    // GMDX Sprinter (GetCurrentGroundSpeed): x PerkValue with empty hands and nothing carried, before AugSpeed.
+    // perk Sprinter (GetCurrentGroundSpeed): x PerkValue with empty hands and nothing carried, before AugSpeed.
     if let Some(v) = crate::perks::value_if("PerkSprinter") {
         if weapons_res.held.is_none() && carried_mass <= 0.0 && weapons_res.corpse.is_none() {
             params.ground_speed *= v as f64;

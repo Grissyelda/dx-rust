@@ -991,7 +991,7 @@ pub struct PickJob {
     pub per_pick: f64,
 }
 
-/// SkillLockpicking value (0.1 untrained .. 0.75 master); GMDX Locksport makes it 1 (one pick opens any lock).
+/// SkillLockpicking value (0.1 untrained .. 0.75 master); perk Locksport makes it 1 (one pick opens any lock).
 pub fn lockpick_skill() -> f64 {
     if crate::perks::has("PerkLocksport") {
         return 1.0;
@@ -1310,7 +1310,7 @@ pub fn mover_damage_system(
             unreal_pkg::props::find(p, "bBreakable"),
             Some(unreal_pkg::props::Value::Bool(true))
         )) {
-            // GMDX Breakdown (OnMapLoadAndPurchase): pickable doors that aren't breakable and fire no Event give
+            // perk Breakdown (OnMapLoadAndPurchase): pickable doors that aren't breakable and fire no Event give
             // way to a blast of PerkValue (160) or more.
             let no_event = !matches!(unreal_pkg::props::find(p, "Event"), Some(unreal_pkg::props::Value::Name(n)) if !n.is_empty() && !n.eq_ignore_ascii_case("None"));
             match crate::perks::value_if("PerkBreakdown") {
@@ -1318,7 +1318,7 @@ pub fn mover_damage_system(
                 _ => continue,
             }
         }
-        // GMDX Doorsman: every door's minDamageThreshold is PerkValue (5) lower, never below 1.
+        // perk Doorsman: every door's minDamageThreshold is PerkValue (5) lower, never below 1.
         if let Some(v) = crate::perks::value_if("PerkDoorsman") {
             threshold = (threshold - v).max(1.0);
         }

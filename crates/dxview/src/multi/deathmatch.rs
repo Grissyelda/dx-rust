@@ -91,7 +91,7 @@ impl Activity {
 }
 
 /// Which deathmatch: the original multiplayer patch as it was (Classic: no mods, its own rules, maps and HUD), or
-/// ours (Modern: the Modern look, Augmentique characters, balanced pickups and the damage table).
+/// ours (Modern: the Modern look, deathmatch characters, balanced pickups and the damage table).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default, Hash)]
 pub enum Family {
     Classic,

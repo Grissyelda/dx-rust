@@ -197,12 +197,7 @@ pub(super) fn mp_window(assets: &mut RuntimeAssets, class: &str) -> (Frame, Body
             // Wells 13..121 for the buttons, 157 for the connection line, 193 for the server's address, 229 for
             // the deathmatch character.
             const CUT: (i32, i32) = (224, 0);
-            // Without Augmentique (Modern deathmatch's characters) the well opens Classic's Player Setup instead.
-            let dm = if crate::dmchar::blocked().is_none() {
-                b("DM Character", 229, 1, "MenuScreenDmCharacter")
-            } else {
-                b("Player Setup", 229, 1, "MenuScreenPlayerSetup")
-            };
+            let dm = b("DM Character", 229, 1, "MenuScreenDmCharacter");
             let buttons = vec![
                 b("Host Room", 13, 1, "MenuScreenHostRoom"),
                 b("Join Room", 49, 1, "MenuScreenJoinRoom"),
@@ -483,17 +478,9 @@ pub(super) fn mp_look_help(classic: bool) -> String {
 /// Classic with mods installed is fine: the host's mods are switched off while the room lasts (netplay::force_look,
 /// said in the Look choice's help). Returns a message for a box (none now).
 pub(super) fn mp_host_cycle(h: &mut MpHost, i: u8, dir: i32) -> Option<String> {
-    let classic_room = h.choices.iter().find(|c| c.key == "MpLook").is_some_and(|c| c.value < 0.5);
     let c = h.choices.get_mut(i as usize)?;
     let before = c.value;
     c.cycle(dir);
-    // Modern deathmatch needs Augmentique (outfits, weapon skins); Classic deathmatch is the original's, no mods.
-    if c.key == "MpMode" && c.value > 0.5 && !classic_room {
-        if let Some(why) = crate::dmchar::blocked() {
-            c.value = 0.0;
-            return Some(why.to_string());
-        }
-    }
     if c.key == "MpLook" {
         // The look decides the modes on offer (the family first): Co-op and Deathmatch stay, team modes map across.
         let classic = c.value < 0.5;
@@ -509,15 +496,6 @@ pub(super) fn mp_host_cycle(h: &mut MpHost, i: u8, dir: i32) -> Option<String> {
             m.help = mp_mode_help(classic);
             m.value = new as f32;
             m.saved = m.value;
-            if !classic && new > 0 {
-                if let Some(why) = crate::dmchar::blocked() {
-                    m.value = 0.0;
-                    m.saved = 0.0;
-                    crate::online::update(mp_host_settings(h));
-                    mp_apply_dm(h);
-                    return Some(why.to_string());
-                }
-            }
         }
         let _ = before;
     }
@@ -848,27 +826,24 @@ pub(super) fn mp_action(win: &mut Win, action: u8, acts: &mut Vec<Act>) -> bool 
             if crate::deathmatch::versus() {
                 // A deathmatch room: the host's story isn't used - the chosen map loads for everyone, each
                 // player as his deathmatch character.
-                match crate::dmchar::blocked() {
-                    Some(why) => acts.push(Act::Msg("Host Room".into(), why.into(), false, MsgPurpose::Info)),
-                    None => match crate::dmchar::last() {
-                        None => {
-                            acts.push(Act::Push("MenuScreenDmCharacter".into()));
-                            acts.push(Act::Msg("Host Room".into(), "Make your deathmatch character first, then Start Game.".into(), false, MsgPurpose::Info));
+                match crate::dmchar::last() {
+                    None => {
+                        acts.push(Act::Push("MenuScreenDmCharacter".into()));
+                        acts.push(Act::Msg("Host Room".into(), "Make your deathmatch character first, then Start Game.".into(), false, MsgPurpose::Info));
+                    }
+                    Some(c) => {
+                        mp_apply_dm(h);
+                        let map = crate::deathmatch::rules().map(|r| r.map).unwrap_or_else(|| "DXMP_Cathedral".into());
+                        let was_on = crate::netplay::started();
+                        crate::dmchar::apply(&c);
+                        crate::netplay::start_game();
+                        let file = format!("{map}.dx");
+                        if was_on && !intro_map() {
+                            crate::netplay::host_travel(&map);
                         }
-                        Some(c) => {
-                            mp_apply_dm(h);
-                            let map = crate::deathmatch::rules().map(|r| r.map).unwrap_or_else(|| "DXMP_Cathedral".into());
-                            let was_on = crate::netplay::started();
-                            crate::dmchar::apply(&c);
-                            crate::netplay::start_game();
-                            let file = format!("{map}.dx");
-                            if was_on && !intro_map() {
-                                crate::netplay::host_travel(&map);
-                            }
-                            crate::loader::request(&file, crate::loader::Goal::NewGame(crate::dmchar::new_game(&c)));
-                            acts.push(Act::PopAll);
-                        }
-                    },
+                        crate::loader::request(&file, crate::loader::Goal::NewGame(crate::dmchar::new_game(&c)));
+                        acts.push(Act::PopAll);
+                    }
                 }
                 return false;
             }
@@ -879,10 +854,7 @@ pub(super) fn mp_action(win: &mut Win, action: u8, acts: &mut Vec<Act>) -> bool 
         (ACT_MP_PLAYON, _) => acts.push(Act::PopAll),
         (ACT_MATCH, _) => acts.push(Act::Push("MenuScreenMatchSettings".into())),
         (ACT_DMCHAR, _) if crate::deathmatch::rules().is_some_and(|r| r.classic()) => acts.push(Act::Push("MenuScreenPlayerSetup".into())),
-        (ACT_DMCHAR, _) => match crate::dmchar::blocked() {
-            Some(why) => acts.push(Act::Msg("Deathmatch Character".into(), why.into(), false, MsgPurpose::Info)),
-            None => acts.push(Act::Push("MenuScreenDmCharacter".into())),
-        },
+        (ACT_DMCHAR, _) => acts.push(Act::Push("MenuScreenDmCharacter".into())),
         (ACT_DMCHAR_SAVE, Body::DmChar(d)) => match dm_char_save(d) {
             Ok(()) => {
                 crate::sound::play_player("DeusExSounds.UserInterface.Menu_OK", 0.25, 0.0);
@@ -1273,14 +1245,9 @@ pub(super) fn mp_join_answer(st: &mut Menus, hud: &mut ClassicHud, assets: &mut 
     }
 }
 
-/// Joining a deathmatch room: Augmentique is needed; the last deathmatch character plays (a new one named after
+/// Joining a deathmatch room: the last deathmatch character plays (a new one named after
 /// the story character when there's none yet; Deathmatch Character edits it).
 pub(super) fn mp_dm_join(st: &mut Menus, hud: &mut ClassicHud, assets: &mut RuntimeAssets) {
-    if let Some(why) = crate::dmchar::blocked() {
-        let w = msg_box(hud, assets, "Join Room", why, false, MsgPurpose::MpResult);
-        st.push(w);
-        return;
-    }
     let c = crate::dmchar::last().unwrap_or_else(|| {
         let mut c = crate::dmchar::fresh();
         if let Some(n) = crate::travel::with_session(|s| s.name.clone()).filter(|n| !n.trim().is_empty()) {

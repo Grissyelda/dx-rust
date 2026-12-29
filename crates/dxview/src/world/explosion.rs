@@ -639,7 +639,7 @@ pub fn explosion_system(
         if !ph.dead && d < radius + player.params.radius && sees(pc, None) {
             let scale = (1.0 - ((d - player.params.radius) / radius).max(0.0)) as f32;
             let mut dmg = amount * scale;
-            // GMDX Blast Padding: the player's own blast through active ballistic armour does PerkValue (25%) of
+            // perk Blast Padding: the player's own blast through active ballistic armour does PerkValue (25%) of
             // its damage, and the armour loses Damage x 4 x Enviro skill charge for it.
             if b.from.is_none() && ph.armor && b.damage_type == "Exploded" {
                 if let Some(v) = crate::perks::value_if("PerkBlastPadding") {

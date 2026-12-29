@@ -365,7 +365,7 @@ pub fn device_system(
         }
         if stop {
             hacking.job = None;
-            // GMDX Cracked (HackableDevices.StopHacking): a finished hack of a device whose initial strength is at
+            // perk Cracked (HackableDevices.StopHacking): a finished hack of a device whose initial strength is at
             // most PerkValue (5%) leaves the multitool unused.
             let initial = match find(props(b), "hackStrength") {
                 Some(Value::Float(v)) => *v,

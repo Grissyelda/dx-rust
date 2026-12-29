@@ -418,7 +418,7 @@ impl PlayerHealth {
         if self.dead {
             return;
         }
-        // GMDX Hardened: three doses instead of four and no blurred view (drugEffectTimer = 0).
+        // perk Hardened: three doses instead of four and no blurred view (drugEffectTimer = 0).
         let hardened = crate::perks::has("PerkHardened");
         self.poison_counter = if hardened { 3 } else { 4 };
         self.poison_timer = 0.0;
@@ -430,7 +430,7 @@ impl PlayerHealth {
         }
     }
 
-    /// StopPoison (GMDX Toxicologist medkits): no more doses, no drug effect.
+    /// StopPoison (perk Toxicologist medkits): no more doses, no drug effect.
     pub fn cure_poison(&mut self) {
         self.poison_counter = 0;
         self.poison_timer = 0.0;
@@ -445,7 +445,7 @@ impl PlayerHealth {
         if p[P_LEG_L] < 1.0 && p[P_LEG_R] < 1.0 {
             return (0.8, true);
         }
-        // GMDX Perserverance: wounds don't slow the player (only losing both legs does).
+        // perk Perserverance: wounds don't slow the player (only losing both legs does).
         if crate::perks::has("PerkPerserverance") {
             return (1.0, false);
         }

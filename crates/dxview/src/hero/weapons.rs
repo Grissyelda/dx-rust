@@ -370,10 +370,10 @@ fn weapons_loaded_ammo_set(slot: &mut Option<(String, String)>, class: &str, amm
     *slot = Some((class.to_string(), ammo.to_string()));
 }
 
-/// GMDX Plasma Breeder: bolts fired since the last free round (breedCount).
+/// perk Plasma Breeder: bolts fired since the last free round (breedCount).
 static PLASMA_BRED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// FireExtinguisher Activated: 3 s of spray (GMDX Firefighter: a second longer).
+/// FireExtinguisher Activated: 3 s of spray (perk Firefighter: a second longer).
 fn firefighter_spray() -> f32 {
     if crate::perks::has("PerkFirefighter") {
         4.0

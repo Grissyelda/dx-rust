@@ -389,7 +389,7 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
                 ui.scroll = 0;
             }
             ui.skill_sel = Some(i);
-            // GMDX: picking a skill while perks are shown shows that skill's perks.
+            // Picking a skill while perks are shown shows that skill's perks.
             if ui.perk_mode != 0 {
                 ui.perk_mode = 1;
             }
@@ -402,7 +402,7 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
             let skill = selected_skill(ui);
             let list = crate::perks::for_skill(if ui.perk_mode == 2 { None } else { skill.as_deref() });
             if let Some(p) = list.get(i) {
-                crate::perks::purchase(&p.class);
+                crate::perks::purchase(p.class);
             }
         }
         (SCREEN_SKILLS, PB::Upgrade) => {

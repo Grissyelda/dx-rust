@@ -20,11 +20,9 @@
 use crate::deathmatch::{self, Family};
 use bevy::math::DVec3;
 
-#[allow(dead_code)] // family / blocked / mp_regions: for the mode picker and host checks
+#[allow(dead_code)] // family / mp_regions: for the mode picker and host checks
 pub trait MatchMode: Sync {
     fn family(&self) -> Family;
-    /// What keeps this mode from being hosted here (a mod it needs), if anything.
-    fn blocked(&self) -> Option<&'static str>;
     /// Every pickup the map places is in play (else only the map list's `keep`).
     fn keeps_all_pickups(&self) -> bool;
     /// A weapon of this class stays where it lies when taken (the taker gets a copy).
@@ -78,9 +76,6 @@ impl MatchMode for Modern {
     fn family(&self) -> Family {
         Family::Modern
     }
-    fn blocked(&self) -> Option<&'static str> {
-        crate::dmchar::blocked()
-    }
     fn keeps_all_pickups(&self) -> bool {
         false
     }
@@ -122,9 +117,6 @@ const START_KIT: [&str; 3] = ["MedKit", "Lockpick", "Multitool"];
 impl MatchMode for Classic {
     fn family(&self) -> Family {
         Family::Classic
-    }
-    fn blocked(&self) -> Option<&'static str> {
-        None
     }
     fn keeps_all_pickups(&self) -> bool {
         true

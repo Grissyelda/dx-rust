@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Modern needs no mods**: *Perks* (small talents bought with skill points on the Skills screen) are built in, with their own
+  names, prices and numbers, and are a switch in *Enhancements*; they no longer read anything from GMDX. Perks in old
+  saves are kept. Modern Deathmatch no longer needs Augmentique either: without it you play as JC, with it you get
+  outfits and weapon skins as before. Mods now only add models, textures, outfits and the female JC.
 - **Long sessions stay light**: the engine kept a set of graphics buffers for every camera and shadow light that had ever
   existed, thousands after a few dozen maps. They are let go now, and a run through all the game's maps ends with as few
   as it began with.

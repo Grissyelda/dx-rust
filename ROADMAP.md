@@ -41,6 +41,16 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark (done).
    - **Street detail**: gutters, swaying cables, pipes, ledges and curbs (done).
    - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows (done).
+8. **Mod loader**: install any classic Deus Ex mod and play it. Modern itself needs no mods (done). Mods may run their own
+   code; the base game stays Rust.
+   - **Install and report**: any mod's folder or download, with a plain list of what works and what doesn't yet.
+     Textures, sounds, models and maps work first.
+   - **New items and people**: a mod's own classes, treated as the original class they are built on.
+   - **Mod scripts**: a mod's compiled scripts run in a closed engine, with no access to your files or the network and
+     limits on their time.
+   - **Overhauls**: a mod that replaces the game's own code plays as a game of its own, one at a time, with its own
+     saves. Only what it changes from the original is run.
+   - **Test mods**: The Nameless Mod and GMDX.
 
 ## 3.0: VR
 A proper VR game rather than a flat game in a headset: full motion controls and VR gameplay throughout, physical

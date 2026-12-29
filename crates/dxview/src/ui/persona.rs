@@ -128,7 +128,7 @@ pub enum PB {
     OutfitNext(i64),
     OutfitVariantPrev,
     OutfitVariantNext,
-    /// GMDX perks: the Perks / Perks (G) / Info button, and a perk's Upgrade button (index into the list shown).
+    /// Perks: the Perks / Perks (G) / Info button, and a perk's Upgrade button (index into the list shown).
     Perks,
     PerkBuy(usize),
     /// Logs <-> Achievements.
@@ -167,7 +167,7 @@ pub struct PersonaUi {
     search_focus: bool,
     search_applied: String,
     skill_sel: Option<usize>,
-    /// GMDX perks: the skills screen's info pane shows 0 the skill, 1 its perks, 2 the general perks.
+    /// Perks: the skills screen's info pane shows 0 the skill, 1 its perks, 2 the general perks.
     perk_mode: u8,
     aug_sel: Option<usize>,
     health_sel: Option<usize>,

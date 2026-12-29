@@ -343,7 +343,7 @@ pub fn launch_system(
             Some(Value::Name(n)) => damage_type_of(n),
             _ => "Shot",
         };
-        // GMDX perks on the player's own projectiles.
+        // The perks on the player's own projectiles.
         let by_player = l.from.is_none() && !l.ownerless && !l.still;
         let short_class = l.class.rsplit('.').next().unwrap_or(&l.class).to_string();
         // Human Combustion (DartFlare.PostBeginPlay): flare darts set people alight.

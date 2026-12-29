@@ -828,7 +828,7 @@ fn bot_view(cx: &mut InvCx, npcs: &mut Query<&mut crate::ai::Npc>) -> Option<cra
                 med: medic,
                 remaining: n.service_cooldown,
                 refresh: int_p(&d, ref_key, 60) as f32,
-                // GMDX Misfeature Exploit: bots give 1.5 x (MedicalBot.Frob 375 for 250, RepairBot 90 for 60).
+                // perk Misfeature Exploit: bots give 1.5 x (MedicalBot.Frob 375 for 250, RepairBot 90 for 60).
                 amount: int_p(&d, amt_key, amt as i32) as f32
                     * if crate::perks::has("PerkMisfeatureExploit") { 1.5 } else { 1.0 },
             })

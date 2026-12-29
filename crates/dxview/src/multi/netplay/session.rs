@@ -8,7 +8,7 @@ pub(super) fn lobby_udp() -> Option<SocketAddr> {
 
 pub(super) fn my_look() -> Look {
     let s = crate::travel::session();
-    // Deathmatch characters dress in their outfit and skins for everyone (they need Augmentique).
+    // Deathmatch characters dress in their outfit and skins for everyone (with Augmentique; plain JC without it).
     let dm = crate::deathmatch::versus();
     Look {
         // (DXVIEW_MP_NAME: a name for headless two-copy runs, which share the session file.)

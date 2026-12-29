@@ -132,7 +132,7 @@ pub fn aim_system(
         aim.standing = 0.0;
         return;
     };
-    // BringUp resets the standing bonus (GMDX Sidearm perk: not when a pistol comes up).
+    // BringUp resets the standing bonus (Sidearm perk: not when a pistol comes up).
     let skill_of = |s: &str| h.stats.governing_skill.as_deref().is_some_and(|g| g.eq_ignore_ascii_case(s));
     let keep = skill_of("SkillWeaponPistol") && crate::perks::has("PerkSidearm");
     if aim.held_class.as_deref() != Some(h.stats.class.as_str()) || (h.state == WState::Selecting && !keep) {
@@ -143,7 +143,7 @@ pub fn aim_system(
     }
     let speed = player.body.velocity.length() as f32;
     if speed < 10.0 {
-        // GMDX Steady perk: the rifle's standing-still bonus builds faster.
+        // Steady perk: the rifle's standing-still bonus builds faster.
         let mult = match crate::perks::value_if("PerkSteady") {
             Some(v) if skill_of("SkillWeaponRifle") => 1.0 + v,
             _ => 1.0,

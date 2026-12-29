@@ -72,7 +72,7 @@ pub fn activate_pickup(
             // HealPlayer with the Medicine skill: MedicalHiss.
             crate::sound::play_player("DeusExSounds.Generic.MedicalHiss", 1.0, 256.0);
             msg = format!("Healed {} points", n as i32);
-            // GMDX Toxicologist: a medkit also cures poison (StopPoison, drugEffectTimer 0).
+            // perk Toxicologist: a medkit also cures poison (StopPoison, drugEffectTimer 0).
             if crate::perks::has("PerkToxicologist") {
                 ph.cure_poison();
             }
@@ -181,7 +181,7 @@ pub fn activate_pickup(
         // uc: BioelectricCell.Activated.BeginState
         // uc: BioelectricCell.Activated:Begin
         "BioelectricCell" => {
-            // GMDX Biogenic: PerkValue (5) more.
+            // perk Biogenic: PerkValue (5) more.
             let n = class_int("rechargeAmount", 25.0) + crate::perks::value_if("PerkBiogenic").unwrap_or(0.0);
             ph.energy = (ph.energy + n).min(100.0);
             crate::sound::play_player("DeusExSounds.Generic.BioElectricHiss", 1.0, 256.0);

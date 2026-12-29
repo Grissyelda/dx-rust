@@ -46,7 +46,7 @@ pub const CATALOG: &[Entry] = &[
         page: "https://www.moddb.com/mods/give-me-deus-ex-augmented-edition",
         file_hints: &["gmdx"],
         provides: &["gmdx", "augmentique", "visibleattachments", "precipitation"],
-        about: "Perks, plus Augmentique outfits and Visible Attachments in one download.",
+        about: "Augmentique outfits and Visible Attachments in one download. (Its perks and guard AI are built into Modern already.)",
     },
     Entry {
         id: "hdtp",

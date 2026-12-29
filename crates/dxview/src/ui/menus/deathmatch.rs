@@ -33,7 +33,7 @@ impl DmEdit {
             vec!["Character".into(), if c.id.is_empty() { "New character".into() } else { "Saved".into() }],
             vec!["Body".into(), if c.female { "Female (Lay D Denton)".into() } else { "Male".into() }],
             vec!["Face".into(), format!("{} of 5", c.skin.min(4) + 1)],
-            vec!["Augmentique Outfit".into(), crate::dmchar::outfit_name(c)],
+            vec!["Outfit".into(), if crate::augmentique::active() { crate::dmchar::outfit_name(c) } else { "Default (more with Augmentique)".into() }],
             vec!["Record".into(), format!("{} kills, {} deaths, {} wins, {} credits", c.total_kills, c.deaths, c.wins, c.credits)],
             vec!["Name-Tag Colour".into(), crate::cards::tag_label(c)],
             vec!["Calling Card".into(), crate::cards::card_label(c)],

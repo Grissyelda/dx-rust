@@ -146,6 +146,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("DTSEnergy", 0.0),
     ("BodyAlarms", 0.0),
     ("SmarterAI", 0.0),
+    ("Perks", 0.0),
     ("DiegeticScreens", 0.0),
     ("LiveReactions", 0.0),
     ("AlertIndicators", 0.0),

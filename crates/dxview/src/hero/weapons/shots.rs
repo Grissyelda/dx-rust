@@ -181,7 +181,7 @@ pub(super) struct Aim3 {
 
 /// DeusExWeapon.TraceFire for a firearm: each slug traced from the eye within the accuracy cone (aimmode::shot_dir),
 /// birds first, then ProcessTraceHit on what it meets (level / mover / decoration / pawn), ricochets, tracers, and the
-/// GMDX Stopping Power bonus on a blast that put every slug into one pawn.
+/// perk Stopping Power bonus on a blast that put every slug into one pawn.
 // uc: DeusExWeapon.TraceFire
 // uc: DeusExWeapon.ProcessTraceHit
 pub(super) fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f64, scoped: bool, seed: &mut u64) {
@@ -262,7 +262,7 @@ pub(super) fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f
         let dmg = base_dmg * crate::perks::hollow_points_mult(stats.ammo_class.as_deref(), &a.class);
         legendary_hit(stats, cx, b, dmg, dmg_type, at, robot);
     }
-    // GMDX Stopping Power (TraceFire bDoExtraSlugDamage): every slug of a shotgun blast into one pawn, and the last does
+    // perk Stopping Power (TraceFire bDoExtraSlugDamage): every slug of a shotgun blast into one pawn, and the last does
     // extra. GMDX's 8 slugs get two slugs' worth (+25%); with the original's 5 the last slug does 1 + 0.25 x slugs so
     // the blast stays +25%.
     let n = stats.shots_per_fire();
@@ -551,7 +551,7 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
                 legendary: h.stats.legendary,
             });
         }
-        // GMDX Plasma Breeder (WeaponPlasmaRifle.OnProjectileFired): a free plasma round every PerkValue
+        // perk Plasma Breeder (WeaponPlasmaRifle.OnProjectileFired): a free plasma round every PerkValue
         // (5) bolts fired (never checked against the maximum, as in GMDX).
         if h.stats.kind == "WeaponPlasmaRifle" {
             if let Some(v) = crate::perks::value_if("PerkPlasmaBreeder") {

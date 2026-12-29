@@ -64,15 +64,15 @@ underneath.
 - **Modern bodies**: skeletal characters (the Machine God team's rebuilt people) with lip sync and blinks,
   ragdolls, fluid blood, wounds and hurt poses, and JC's own body in mirrors, third person and first person.
 - **Modern play**: swaying aim with aim-down-sights, a live-lens rifle scope, third person with cover, mantling,
-  sprinting, Smarter AI (GMDX's tougher guards), terminals and keypads used in the world, healing by body part,
+  sprinting, perks bought with skill points, Smarter AI (tougher guards, after GMDX), terminals and keypads used in the world, healing by body part,
   better audio (occlusion, reverb).
 - **Controllers**: full gamepad play with remapping, an aug wheel and button glyphs; DualSense light bar, adaptive
   triggers and HD haptics.
 - **Accessibility** (*Settings > Accessibility*): menus and the world read aloud by your system's voice; one-handed
   layouts (mouse only, one side of the keyboard, half a controller); text and crosshair sizes, color-blind options,
   sound captions, markers, flash and motion limits, toggles instead of held keys, game speed and difficulty helps.
-- **Mods**: Lay D Denton Project (play as the female JC), HDTP, New Vision, Visible Attachments, Augmentique, GMDX
-  perks, Helios and Parallax Occlusion Mapping, as many at once as you like.
+- **Mods**: Lay D Denton Project (play as the female JC), HDTP, New Vision, Visible Attachments, Augmentique, Helios
+  and Parallax Occlusion Mapping, as many at once as you like.
 - **Extras**: 50 achievements, saves per character, FSR 1 upscaling, Discord Rich Presence, and an extensive debug cheat menu.
 
 ## Getting started
@@ -148,8 +148,8 @@ hold **Tab** for the scores. Classic rooms switch your mods off; Modern rooms ne
 with the original's numbers, skill buying (**B**), augmentations per kill and death screen, and no mods. Pick your
 class in *Player Setup*.
 
-**Modern Deathmatch / Team Deathmatch** (up to 8 v 8) need Augmentique. Make a *Deathmatch Character* (body, face,
-outfit); kills unlock weapon skins. The host sets the map and the frag and time limits.
+**Modern Deathmatch / Team Deathmatch** (up to 8 v 8) need no mods. Make a *Deathmatch Character* (name, face,
+loadouts, calling card); with Augmentique installed it also has outfits, and weapon skins that kills unlock. The host sets the map and the frag and time limits.
 
 What's planned for multiplayer, including the new Modern modes, is in
 [MULTIPLAYER_ROADMAP.md](MULTIPLAYER_ROADMAP.md).
@@ -179,14 +179,14 @@ one off).
 Supported: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),
 [Augmentique](https://www.moddb.com/mods/augmentique),
-[GMDX: Augmented Edition](https://www.moddb.com/mods/give-me-deus-ex-augmented-edition) (with Visible
-Attachments), [Helios](https://www.moddb.com/mods/helios-texture-overhaul) and its
+[GMDX: Augmented Edition](https://www.moddb.com/mods/give-me-deus-ex-augmented-edition) (for the Augmentique and
+Visible Attachments in it), [Helios](https://www.moddb.com/mods/helios-texture-overhaul) and its
 [Parallax Occlusion addon](https://www.moddb.com/mods/helios-texture-overhaul/downloads/parallax-occlusion-addon)
 (*Half Size-Full Depth*). Lay D Denton: on a new game, every other portrait is the female JC. HDTP, New Vision and
 Helios have switches in *Settings > Enhancements > Mods*.
 
 Nothing in your Deus Ex install is changed and no mod files are included: every mod is downloaded by you from its
-authors' page. GMDX's perks are rewritten in Rust and read their data from your copy of the mod.
+authors' page. Modern mode needs none of them: mods add models, textures, outfits and the female JC.
 
 ### The Nameless Mod
 [The Nameless Mod](https://www.moddb.com/mods/the-nameless-mod) (Off Topic Productions) is a whole game made on Deus

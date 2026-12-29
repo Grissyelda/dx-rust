@@ -13,7 +13,7 @@ pub(super) struct TriggerPull {
     pub(super) pulled: bool,
 }
 
-/// GMDX Remote Detonation, DTS energy, and what pawns see the player doing (reactions.rs): a weapon out (BringUp's
+/// perk Remote Detonation, DTS energy, and what pawns see the player doing (reactions.rs): a weapon out (BringUp's
 /// WeaponDrawn), a tool at work on a lock or a device (MegaFutz).
 pub(super) fn report_hands(
     cx: &WeaponCx,
@@ -24,7 +24,7 @@ pub(super) fn report_hands(
 ) {
     crate::perks::set_in_hand(weapons.held.as_ref().map(|h| (h.stats.class.as_str(), h.stats.hand_to_hand)));
     set_player_ranges(weapons.held.as_ref().map(|h| { let (a, b, _) = h.stats.ranges(); (a, b) }));
-    // GMDX Remote Detonation (DeusExPlayer.SwitchAmmo): Change Ammo with empty hands sets off the player's mines.
+    // perk Remote Detonation (DeusExPlayer.SwitchAmmo): Change Ammo with empty hands sets off the player's mines.
     if weapons.held.is_none()
         && (keys.just_pressed(KeyCode::Quote) || keys.just_pressed(KeyCode::KeyT))
         && crate::perks::has("PerkRemoteDetonation")
@@ -40,7 +40,7 @@ pub(super) fn report_hands(
         });
         crate::reactions::set_weapon_drawn(drawn && !cx.ph.dead);
         let at = cx.player.body.location;
-        // GMDX Sleight of Hand: picking and hacking send no MegaFutz.
+        // perk Sleight of Hand: picking and hacking send no MegaFutz.
         let sly = crate::perks::has("PerkSleightOfHand");
         crate::reactions::set_hacking((!sly && (picking.0.is_some() || hacking.job.is_some())).then_some(at));
     }
@@ -69,7 +69,7 @@ pub(super) fn halon_spray(cx: &mut WeaponCx, weapons: &mut Weapons) {
                 dir,
                 from: None,
                 mult: 1.0,
-                // GMDX Firefighter: the halon lives 1.8 s and leaves faster (380 for 320: x1.19).
+                // perk Firefighter: the halon lives 1.8 s and leaves faster (380 for 320: x1.19).
                 life: Some(if crate::perks::has("PerkFirefighter") { 1.8 } else { 1.5 }),
                 scale: None,
                 still: false,
@@ -655,7 +655,7 @@ pub(super) fn item_or_scope(
     true
 }
 
-/// Keys for the weapon in hand: ToggleLaser, CycleAmmo (SwitchAmmo) and GMDX Short Fuse.
+/// Keys for the weapon in hand: ToggleLaser, CycleAmmo (SwitchAmmo) and perk Short Fuse.
 pub(super) fn weapon_keys(
     h: &mut Held,
     cx: &mut WeaponCx,
@@ -766,13 +766,13 @@ pub(super) fn weapon_keys(
             }
         }
     }
-    // GMDX Short Fuse (DeusExPlayer.ReloadWeapon): with a Demolition weapon up, Reload toggles the short fuse.
+    // perk Short Fuse (DeusExPlayer.ReloadWeapon): with a Demolition weapon up, Reload toggles the short fuse.
     if keys.just_pressed(KeyCode::KeyR)
         && h.stats.governing_skill.as_deref() == Some("SkillDemolition")
         && crate::perks::has("PerkShortFuse")
     {
         let on = crate::grenades::toggle_short_fuse();
-        cx.hud.text = if on { "Short Fuse Enabled".into() } else { "Short Fuse Disabled".into() };
+        cx.hud.text = if on { "Short fuse".into() } else { "Long fuse".into() };
         cx.hud.time_left = 2.0;
         crate::sound::play_player("DeusExSounds.Generic.Beep4", 0.8, 1024.0);
     }

@@ -24,7 +24,7 @@ pub struct Charged {
 #[derive(Resource, Default)]
 pub struct ActiveCharged(pub Vec<Charged>);
 
-/// Extra charge to take off an active pickup (GMDX Blast Padding: the armour pays for the blast it soaks up).
+/// Extra charge to take off an active pickup (perk Blast Padding: the armour pays for the blast it soaks up).
 static DRAIN: std::sync::Mutex<Vec<(String, f32)>> = std::sync::Mutex::new(Vec::new());
 
 /// uc: ChargedPickup.CalcChargeDrain

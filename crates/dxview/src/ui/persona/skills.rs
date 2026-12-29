@@ -33,10 +33,9 @@ pub(super) fn skills_hits(
     // The Upgrade bar (PersonaButtonBarWindow at (10, 338), 149 wide, not filling).
     let w = (4 + 6 + ctx.fonts.headers.width(&label("|&Upgrade")) + 8).max(20);
     hits.push((PB::Upgrade, (cx + 10, cy + 338, w, 16), can));
-    // GMDX: the Perks button beside it, and the perk list's Upgrade buttons in the info pane.
-    if let Some(l) = crate::perks::labels().filter(|_| crate::perks::active()) {
-        let pl = perk_button_label(&l, ui.perk_mode);
-        let pw = (4 + 6 + ctx.fonts.headers.width(&label(&pl)) + 8).max(20);
+    // The Perks button beside it, and the perk list's Buy buttons in the info pane.
+    if crate::perks::active() {
+        let pw = (4 + 6 + ctx.fonts.headers.width(&label(perk_button_label(ui.perk_mode))) + 8).max(20);
         hits.push((PB::Perks, (cx + 10 + w, cy + 338, pw, 16), true));
         if ui.perk_mode != 0 {
             let (x0, y0, pw_, ph) = INFO_PANE;
@@ -64,11 +63,12 @@ impl PersonaUi {
 /// The skills screen's info pane (PersonaInfoWindow at (356, 22), 238 x 299), relative to the client area.
 pub(super) const INFO_PANE: (i32, i32, i32, i32) = (356, 22, 238, 299);
 
-pub(super) fn perk_button_label(l: &crate::perks::Labels, mode: u8) -> String {
+/// The Perks button: what it goes to next (the skill's perks, the general ones, back to the skill).
+pub(super) fn perk_button_label(mode: u8) -> &'static str {
     match mode {
-        0 => l.perks.clone(),
-        1 => l.perks_general.clone(),
-        _ => l.info.clone(),
+        0 => "|&Perks",
+        1 => "|&General",
+        _ => "S|&kill",
     }
 }
 
@@ -80,7 +80,7 @@ pub(super) fn selected_skill(ui: &PersonaUi) -> Option<String> {
     a.skills.list.get(sel).map(|s| s.def.class.clone())
 }
 
-/// One entry of the perk list (PersonaInfoWindow.CreatePerkOverview / CreateObtainedPerkList).
+/// One entry of the perk list.
 #[derive(Clone, Debug)]
 pub(super) enum PerkRow {
     /// Name and icon (a 28-high PersonaButtonBarWindow).
@@ -93,7 +93,6 @@ pub(super) enum PerkRow {
 
 /// The info pane's title and rows (y from the top of the scrolled area, height, row).
 pub(super) fn perk_rows(f: &Fonts, mode: u8, skill: Option<&str>, w: i32) -> (String, Vec<(i32, i32, PerkRow)>) {
-    let Some(l) = crate::perks::labels() else { return (String::new(), Vec::new()) };
     let (skill_name, skill_icon) = {
         let g = abilities::lock();
         g.as_ref()
@@ -102,32 +101,27 @@ pub(super) fn perk_rows(f: &Fonts, mode: u8, skill: Option<&str>, w: i32) -> (St
     };
     let general = mode == 2;
     let perks = crate::perks::for_skill(if general { None } else { skill });
-    let title = if general { l.general_title.clone() } else { format!("Perks - {skill_name}") };
+    let title = if general { "Perks - General".to_string() } else { format!("Perks - {skill_name}") };
     let mut rows: Vec<PerkRow> = Vec::new();
     for (i, p) in perks.iter().enumerate() {
-        rows.push(PerkRow::Title(p.name.to_uppercase(), p.icon.clone().or_else(|| (!skill_icon.is_empty()).then(|| skill_icon.clone()))));
+        rows.push(PerkRow::Title(p.name.to_uppercase(), (!general && !skill_icon.is_empty()).then(|| skill_icon.clone())));
         rows.push(PerkRow::Text(p.text()));
         rows.push(PerkRow::Text(String::new()));
-        if let Some(sk) = &p.skill {
-            let name = {
-                let g = abilities::lock();
-                g.as_ref().and_then(|a| a.skills.find(sk)).map(|s| s.def.name.clone()).unwrap_or_default()
-            };
-            let lv = imsim_core::skills::LEVEL_NAMES[p.level.min(3)];
-            rows.push(PerkRow::Text(l.requires.replacen("%s", &name, 1).replacen("%s", lv, 1)));
+        if p.skill.is_some() {
+            rows.push(PerkRow::Text(format!("Needs skill level: {}", imsim_core::skills::LEVEL_NAMES[p.level.min(3)])));
         }
-        rows.push(PerkRow::Text(format!("{}{}", l.points, p.cost)));
+        rows.push(PerkRow::Text(format!("Price: {} skill points", p.cost)));
         rows.push(PerkRow::Text(String::new()));
-        let owned = crate::perks::has(&p.class);
+        let owned = crate::perks::has(p.class);
         let can = crate::perks::purchasable(p);
-        let text = if owned { l.purchased.clone() } else if can { l.upgrade.clone() } else { l.unobtainable.clone() };
+        let text = if owned { "Owned" } else if can { "|&Buy" } else { "Can't Buy Yet" }.to_string();
         rows.push(PerkRow::Button(i, text, can));
         rows.push(PerkRow::Line);
     }
-    let owned: Vec<String> = crate::perks::list().into_iter().filter(|p| crate::perks::has(&p.class)).map(|p| p.name.to_uppercase()).collect();
+    let owned: Vec<String> = crate::perks::LIST.iter().filter(|p| crate::perks::has(p.class)).map(|p| p.name.to_uppercase()).collect();
     if !owned.is_empty() {
         rows.push(PerkRow::Text(String::new()));
-        rows.push(PerkRow::Text(l.obtained.clone()));
+        rows.push(PerkRow::Text("Your perks".to_string()));
         rows.push(PerkRow::Line);
         for n in owned {
             rows.push(PerkRow::Text(format!("- {n}")));
@@ -140,7 +134,7 @@ pub(super) fn perk_rows(f: &Fonts, mode: u8, skill: Option<&str>, w: i32) -> (St
         let h = match &r {
             PerkRow::Title(..) => 28,
             PerkRow::Text(t) if t.is_empty() => f.small.height,
-            PerkRow::Text(t) => wrap(&f.small, t, w - 8).len() as i32 * f.small.height,
+            PerkRow::Text(t) => wrap(&f.small, t, w - 18).len() as i32 * f.small.height,
             PerkRow::Button(..) => 18,
             PerkRow::Line => 5,
         };
@@ -173,7 +167,7 @@ pub(super) fn draw_perks(c: &mut Canvas, ctx: &mut Ctx, ui: &PersonaUi, cx: i32,
                 }
             }
             PerkRow::Text(t) => {
-                for (k, l) in wrap(&f.small, t, w - 8).iter().enumerate() {
+                for (k, l) in wrap(&f.small, t, w - 18).iter().enumerate() {
                     c.text(&f.small, x0 + 4, top + k as i32 * f.small.height, w - 8, f.small.height, HAlign::Left, VAlign::Top, crate::menuui::h_col(8), l);
                 }
             }
@@ -182,7 +176,7 @@ pub(super) fn draw_perks(c: &mut Canvas, ctx: &mut Ctx, ui: &PersonaUi, cx: i32,
                 let st = if *enabled { state(PB::PerkBuy(*i)) } else { 3 };
                 draw_button(c, ctx.hud, ctx.assets, &f.headers, x0 + 2, top, bw, text, st, false);
             }
-            PerkRow::Line => c.fill(x0 + 4, top + 2, w - 8, 1, Style::Normal, crate::menuui::h_col(8)),
+            PerkRow::Line => c.fill(x0 + 4, top + 2, w - 18, 1, Style::Normal, crate::menuui::h_col(8)),
         }
     }
     c.set_clip(None);
@@ -392,11 +386,10 @@ pub(super) fn draw_skills(
         st,
         false,
     );
-    // GMDX: the Perks button (Perks -> Perks (G) -> Info).
-    if let Some(l) = crate::perks::labels().filter(|_| crate::perks::active()) {
-        let pl = perk_button_label(&l, ui.perk_mode);
-        let pw = (4 + 6 + f.headers.width(&label(&pl)) + 8).max(20);
-        draw_button(c, ctx.hud, ctx.assets, &f.headers, cx + 10 + w, cy + 338, pw, &pl, state(PB::Perks), false);
+    if crate::perks::active() {
+        let pl = perk_button_label(ui.perk_mode);
+        let pw = (4 + 6 + f.headers.width(&label(pl)) + 8).max(20);
+        draw_button(c, ctx.hud, ctx.assets, &f.headers, cx + 10 + w, cy + 338, pw, pl, state(PB::Perks), false);
         w += pw;
     }
     if let Some(t) = ctx.hud.ui(ctx.assets, "PersonaButtonFiller") {

@@ -270,7 +270,7 @@ pub struct Global {
     /// Augmentique: outfits found / worn, weapon skins.
     #[serde(default)]
     pub augmentique: crate::augmentique::AugSave,
-    /// GMDX perks owned (class names).
+    /// Perks owned (perks.rs ids).
     #[serde(default)]
     pub perks: Vec<String>,
     /// The Nameless Mod's game-wide bank accounts (number, PIN, balance).
