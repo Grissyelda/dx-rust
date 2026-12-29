@@ -2203,6 +2203,11 @@ pub fn prepare_preprocess_bind_groups(
     mut bin_unpacking_bind_groups: ResMut<BinUnpackingBindGroups>,
     mut uniform_allocation_bind_groups: ResMut<UniformAllocationBindGroups>,
 ) {
+    // DX RUST: these are made anew for every view below; upstream never dropped the ones of views that are gone, so
+    // each camera and shadow light that ever lived kept its bind groups and the buffers in them.
+    bin_unpacking_bind_groups.clear();
+    uniform_allocation_bind_groups.clear();
+
     // Grab the `BatchedInstanceBuffers`.
     let BatchedInstanceBuffers {
         current_input_buffer: current_input_buffer_vec,

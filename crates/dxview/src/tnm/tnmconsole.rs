@@ -333,7 +333,7 @@ impl Console {
         };
         let mut text = raw.to_string();
         if !prefix.is_empty() {
-            if text.len() >= prefix.len() && text[..prefix.len()].eq_ignore_ascii_case(&prefix) {
+            if crate::util::starts_with_ci(&text, &prefix) {
                 text = text[prefix.len()..].to_string();
             } else {
                 text = format!("{default} {text}");
@@ -678,7 +678,7 @@ impl Dxig {
     /// resolve_file: "root:" or the current folder, then each folder step; the last word looked up there.
     fn resolve(&self, s: &str) -> Option<usize> {
         let s = s.replace('/', "\\");
-        let mut f = if s.len() >= 5 && s[..5].eq_ignore_ascii_case("root:") { self.t.root } else { self.cur };
+        let mut f = if crate::util::starts_with_ci(&s, "root:") { self.t.root } else { self.cur };
         let mut name = s.clone();
         let mut folder = false;
         let mut first = false;
@@ -1729,10 +1729,10 @@ impl RealIrc {
     /// tnmIRCLink.SendCommandText.
     fn command(&mut self, c: &mut Console, text: &str) {
         let mut t = text.to_string();
-        if t.len() >= 4 && t[..4].eq_ignore_ascii_case("MSG ") {
+        if crate::util::starts_with_ci(&t, "MSG ") {
             t = format!("PRIVMSG {}", &t[4..]);
         }
-        if t.len() >= 6 && t[..6].eq_ignore_ascii_case("LEAVE ") {
+        if crate::util::starts_with_ci(&t, "LEAVE ") {
             t = format!("PART {}", &t[6..]);
         }
         let out = match t.find(' ') {
@@ -1766,7 +1766,7 @@ impl RealIrc {
         };
         self.send(&out);
         // LoggingIn: a NICK changes ours at once.
-        if !self.logged_in && out.len() > 5 && out[..5].eq_ignore_ascii_case("NICK ") {
+        if !self.logged_in && out.len() > 5 && crate::util::starts_with_ci(&out, "NICK ") {
             let new = chop(&parse_delimited(&out, " ", 2, false));
             let old = self.link_nick.clone();
             self.chat.changed_nick(c, &old, &new);

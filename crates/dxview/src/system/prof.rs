@@ -563,6 +563,11 @@ fn gpu_memory_system(
         for (k, (b, n)) in v.iter().take(16) {
             println!("PROF   gpu-mem {:<48} {:8.1} MB  x{n}", if k.is_empty() { "(unlabelled)" } else { k }, *b as f64 / MB);
         }
+        // By number too: small buffers that are never let go don't show in the megabytes.
+        v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+        for (k, (b, n)) in v.iter().take(12) {
+            println!("PROF   gpu-count {:<46} x{n:<6} {:8.3} MB", if k.is_empty() { "(unlabelled)" } else { k }, *b as f64 / MB);
+        }
     } else {
         println!("PROF gpu-mem: no allocator report on this backend");
     }

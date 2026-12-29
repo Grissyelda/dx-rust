@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Long sessions stay light**: the engine kept a set of graphics buffers for every camera and shadow light that had ever
+  existed, thousands after a few dozen maps. They are let go now, and a run through all the game's maps ends with as few
+  as it began with.
+- **Saving no longer holds the picture**: saves are written in the background, the load screen remembers what it has read
+  instead of reading every save each time it opens, and a save holds the current mission's maps, not every map since the
+  start of the game.
 - **The Classic / Modern key is easy to change** (#83): *Settings > Keyboard/Mouse* lists *Switch Classic / Modern* beside the
   inventory (it was near the bottom, under a name too long to read). Giving an action a key that is taken now swaps the
   two and says so; before, giving Tab to the inventory quietly put the switch on F1.

@@ -20,6 +20,7 @@
 use crate::actors::{Animated, Blockers, Deco, MeshActorRef};
 use crate::ai::{GameFlags, Npc, NpcState, OutOfWorld, PlayerHealth, Takedown, Takedowns};
 use crate::pickups::{PickupItem, PlayerInventory};
+use crate::save_writer;
 use crate::weapons::{Clip, Clips, ModState, Weapons};
 use crate::{FlyCam, LevelRes, Player};
 use bevy::prelude::*;
@@ -50,8 +51,8 @@ static REQUESTS: Mutex<Vec<(PathBuf, String)>> = Mutex::new(Vec::new());
 static PLAY_BASE: Mutex<f64> = Mutex::new(0.0);
 static SESSION_START: Mutex<Option<std::time::Instant>> = Mutex::new(None);
 static SAVE_COUNT: AtomicU32 = AtomicU32::new(0);
-/// Result of the last save, for the HUD message.
-static LAST: Mutex<Option<String>> = Mutex::new(None);
+/// How the saves written since the last frame went, for the HUD message.
+static WRITTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 static LOADED_GAME: AtomicBool = AtomicBool::new(false);
 /// The pending restore is a map change: only what travels with the player (and the map's own state if he's been
@@ -120,6 +121,7 @@ fn autosave_path(i: usize) -> PathBuf {
 
 /// The slot to write: the first empty one, else the oldest.
 fn next_autosave() -> PathBuf {
+    save_writer::flush();
     (1..=AUTOSAVE_SLOTS)
         .map(autosave_path)
         .min_by_key(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
@@ -188,8 +190,20 @@ pub fn capture_travel(world: &mut World) -> SaveGame {
     let s = capture_inner(world, "Travel", false);
     if let Ok(mut v) = VISITED.lock() {
         v.insert(s.map.to_ascii_lowercase(), s.level.clone());
+        v.retain(|m, _| same_mission(m, &s.map));
     }
     s
+}
+
+/// Whether the player can come back from one map to the other: a mission's maps ("06_...") are never visited again once
+/// it's over, and the original forgets them then. Without this every save held every map since the start of the game.
+/// (The Nameless Mod's maps are all kept.)
+fn same_mission(a: &str, b: &str) -> bool {
+    let number = |m: &str| m.split('_').next().and_then(|n| n.parse::<u32>().ok());
+    match (number(a), number(b)) {
+        (Some(a), Some(b)) if a < 20 && b < 20 => a == b,
+        _ => true,
+    }
 }
 
 /// This copy of the game was started from a save (MissionScript.FirstFrame doesn't run again on a load).
@@ -498,6 +512,7 @@ pub fn quick_path() -> PathBuf {
 
 /// A new slot file name.
 pub fn new_slot() -> PathBuf {
+    save_writer::flush();
     let d = active_dir();
     for i in 1..10000 {
         let p = d.join(format!("Save{i:04}.ron"));
@@ -545,7 +560,38 @@ pub fn list_char(id: &str) -> Vec<SaveInfo> {
     v
 }
 
+/// What the save files said, by file, with their time and size when they were read: only new ones are read again.
+type Known = std::collections::HashMap<PathBuf, (std::time::SystemTime, u64, SaveInfo)>;
+static KNOWN: Mutex<Option<Known>> = Mutex::new(None);
+
+fn info_of(s: &SaveGame, path: &Path, id: &str, bytes: u64) -> SaveInfo {
+    SaveInfo {
+        bytes,
+        path: path.to_path_buf(),
+        char_id: id.to_string(),
+        char_name: s.global.name.clone(),
+        description: s.description.clone(),
+        location: s.location.clone(),
+        saved_unix: s.saved_unix,
+        play_time: s.play_time,
+        save_count: s.save_count,
+    }
+}
+
+fn remember(path: &Path, info: &SaveInfo) {
+    let Some((time, size)) = stamp(path) else { return };
+    if let Ok(mut k) = KNOWN.lock() {
+        k.get_or_insert_default().insert(path.to_path_buf(), (time, size, info.clone()));
+    }
+}
+
+fn stamp(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
+}
+
 fn list_in(folder: &Path, id: &str) -> Vec<SaveInfo> {
+    save_writer::flush();
     let mut v = Vec::new();
     let Ok(rd) = std::fs::read_dir(folder) else { return v };
     for e in rd.flatten() {
@@ -553,22 +599,24 @@ fn list_in(folder: &Path, id: &str) -> Vec<SaveInfo> {
         if p.extension().and_then(|x| x.to_str()) != Some("ron") {
             continue;
         }
+        let Some((time, size)) = stamp(&p) else { continue };
+        let known = KNOWN.lock().ok().and_then(|k| k.as_ref()?.get(&p).filter(|x| x.0 == time && x.1 == size).map(|x| x.2.clone()));
+        if let Some(i) = known {
+            v.push(i);
+            continue;
+        }
         let Ok(t) = std::fs::read_to_string(&p) else { continue };
-        // Only the header is needed; the whole file still parses quickly (tens of KB).
         let Ok(s) = ron::from_str::<SaveGame>(&t) else { continue };
-        v.push(SaveInfo {
-            bytes: t.len() as u64,
-            path: p,
-            char_id: id.to_string(),
-            char_name: s.global.name.clone(),
-            description: s.description,
-            location: s.location,
-            saved_unix: s.saved_unix,
-            play_time: s.play_time,
-            save_count: s.save_count,
-        });
+        let info = info_of(&s, &p, id, size);
+        remember(&p, &info);
+        v.push(info);
     }
     v
+}
+
+/// Reads through the saves on a thread at the start, so the load screen has them at hand when it opens.
+pub fn read_ahead() {
+    let _ = std::thread::Builder::new().name("save list".into()).spawn(list);
 }
 
 /// Bumped whenever a save is written or deleted, so a caller that keeps what [`latest`] said knows when to ask again.
@@ -580,6 +628,7 @@ pub fn generation() -> u64 {
 
 /// The character's most recently written save of any kind (by file time; cheaper than reading every save).
 pub fn latest() -> Option<PathBuf> {
+    save_writer::flush();
     let rd = std::fs::read_dir(active_dir()).ok()?;
     rd.flatten()
         .map(|e| e.path())
@@ -591,6 +640,7 @@ pub fn latest() -> Option<PathBuf> {
 
 /// The newest save (manual, quick or auto) of the playing character made on `map` (multiplayer's level restart).
 pub fn latest_for_map(map: &str) -> Option<PathBuf> {
+    save_writer::flush();
     let want = map.trim_end_matches(".dx").to_ascii_lowercase();
     let rd = std::fs::read_dir(active_dir()).ok()?;
     let mut v: Vec<(std::time::SystemTime, PathBuf)> = rd
@@ -606,6 +656,7 @@ pub fn latest_for_map(map: &str) -> Option<PathBuf> {
 }
 
 pub fn read(path: &Path) -> Option<SaveGame> {
+    save_writer::flush();
     let t = std::fs::read_to_string(path).ok()?;
     match ron::from_str::<SaveGame>(&t) {
         Ok(s) => Some(s),
@@ -617,6 +668,7 @@ pub fn read(path: &Path) -> Option<SaveGame> {
 }
 
 pub fn delete(path: &Path) {
+    save_writer::flush();
     let _ = std::fs::remove_file(path);
     let _ = std::fs::remove_file(snapshot_path(path));
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -632,6 +684,7 @@ pub fn snapshot_path(save: &Path) -> PathBuf {
 
 /// The snapshot as RGBA, if there is one.
 pub fn snapshot(save: &Path) -> Option<Vec<u8>> {
+    save_writer::flush();
     let b = std::fs::read(snapshot_path(save)).ok()?;
     if b.len() != SNAP_W * SNAP_H * 3 {
         return None;
@@ -797,6 +850,8 @@ fn capture(world: &mut World, description: &str) -> SaveGame {
     let mut s = capture_inner(world, description, true);
     s.visited = VISITED.lock().map(|v| v.clone()).unwrap_or_default();
     s.visited.remove(&s.map.to_ascii_lowercase());
+    let map = s.map.clone();
+    s.visited.retain(|m, _| same_mission(m, &map));
     s
 }
 
@@ -1502,65 +1557,88 @@ pub fn save_last_system(world: &mut World) {
         if restoring() {
             continue;
         }
+        let t0 = std::time::Instant::now();
         let s = capture(world, &desc);
-        let msg = match write(&path, &s) {
-            Ok(()) => {
-                println!("save: wrote {} ({})", path.display(), desc);
-                // The snapshot for the load screen (160 x 120, raw RGB beside the save). Not on the simple GPU
-                // path (gpuinit save_thumbnails off): no screen read-back there.
-                let shot = snapshot_path(&path);
-                if !crate::gpuinit::choices().save_thumbnails {
-                    crate::platform::note(&format!("saved {} (no thumbnail)", path.display()));
-                } else {
-                world
-                    .spawn(bevy::render::view::screenshot::Screenshot::primary_window())
-                    .observe(move |c: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
-                        if let Ok(img) = c.image.clone().try_into_dynamic() {
+        let copied = t0.elapsed();
+        // The snapshot for the load screen, beside the save. Not on the simple GPU path (gpuinit save_thumbnails
+        // off): no screen read-back there.
+        let thumbnail = crate::gpuinit::choices().save_thumbnails;
+        if thumbnail {
+            let shot = snapshot_path(&path);
+            world.spawn(bevy::render::view::screenshot::Screenshot::primary_window()).observe(
+                move |c: On<bevy::render::view::screenshot::ScreenshotCaptured>| {
+                    let (img, shot) = (c.image.clone(), shot.clone());
+                    save_writer::run(move || {
+                        if let Ok(img) = img.try_into_dynamic() {
                             let rgb = img.to_rgb8();
-                            let (fw, h) = (rgb.width() as usize, rgb.height() as usize);
-                            // The middle 4:3 of the screen.
-                            let w = fw.min(h * 4 / 3);
-                            let ox = (fw - w) / 2;
-                            let raw = rgb.as_raw();
-                            let mut out = Vec::with_capacity(SNAP_W * SNAP_H * 3);
-                            for y in 0..SNAP_H {
-                                for x in 0..SNAP_W {
-                                    // Box filter over the source pixels this one covers.
-                                    let (x0, x1) = (x * w / SNAP_W, ((x + 1) * w / SNAP_W).max(x * w / SNAP_W + 1));
-                                    let (y0, y1) = (y * h / SNAP_H, ((y + 1) * h / SNAP_H).max(y * h / SNAP_H + 1));
-                                    let mut acc = [0u32; 3];
-                                    let mut n = 0u32;
-                                    for sy in (y0..y1.min(h)).step_by(2) {
-                                        for sx in (x0..x1.min(w)).step_by(2) {
-                                            let i = (sy * fw + ox + sx) * 3;
-                                            for k in 0..3 {
-                                                acc[k] += raw[i + k] as u32;
-                                            }
-                                            n += 1;
-                                        }
-                                    }
-                                    for k in 0..3 {
-                                        out.push((acc[k] / n.max(1)) as u8);
-                                    }
-                                }
-                            }
-                            let _ = std::fs::write(&shot, out);
+                            let _ = std::fs::write(&shot, thumbnail_of(rgb.width() as usize, rgb.height() as usize, rgb.as_raw()));
                         }
                     });
-                }
-                format!("Game saved: {desc}")
-            }
-            Err(e) => {
-                eprintln!("save: can't write {}: {e}", path.display());
-                format!("Couldn't save the game: {e}")
-            }
-        };
-        if let Ok(mut m) = LAST.lock() {
-            *m = Some(msg.clone());
+                },
+            );
         }
+        save_writer::run(move || {
+            let t0 = std::time::Instant::now();
+            let msg = match write(&path, &s) {
+                Ok(()) => {
+                    println!("save: wrote {} ({desc}; copied in {} ms, written in {} ms)", path.display(), copied.as_millis(), t0.elapsed().as_millis());
+                    if !thumbnail {
+                        crate::platform::note(&format!("saved {} (no thumbnail)", path.display()));
+                    }
+                    format!("Game saved: {desc}")
+                }
+                Err(e) => {
+                    eprintln!("save: can't write {}: {e}", path.display());
+                    format!("Couldn't save the game: {e}")
+                }
+            };
+            if let Ok(mut m) = WRITTEN.lock() {
+                m.push(msg);
+            }
+        });
+    }
+    if let Some(msg) = WRITTEN.lock().ok().and_then(|mut m| m.drain(..).last()) {
         let mut hud = world.resource_mut::<crate::movers::HudMessage>();
         hud.text = msg;
         hud.time_left = 3.0;
+    }
+}
+
+/// The middle 4:3 of a screenshot as the load screen's picture (160 x 120, raw RGB).
+fn thumbnail_of(fw: usize, h: usize, raw: &[u8]) -> Vec<u8> {
+    let w = fw.min(h * 4 / 3);
+    let ox = (fw - w) / 2;
+    let mut out = Vec::with_capacity(SNAP_W * SNAP_H * 3);
+    for y in 0..SNAP_H {
+        for x in 0..SNAP_W {
+            // Box filter over the source pixels this one covers.
+            let (x0, x1) = (x * w / SNAP_W, ((x + 1) * w / SNAP_W).max(x * w / SNAP_W + 1));
+            let (y0, y1) = (y * h / SNAP_H, ((y + 1) * h / SNAP_H).max(y * h / SNAP_H + 1));
+            let mut acc = [0u32; 3];
+            let mut n = 0u32;
+            for sy in (y0..y1.min(h)).step_by(2) {
+                for sx in (x0..x1.min(w)).step_by(2) {
+                    let i = (sy * fw + ox + sx) * 3;
+                    for k in 0..3 {
+                        acc[k] += raw[i + k] as u32;
+                    }
+                    n += 1;
+                }
+            }
+            for a in acc {
+                out.push((a / n.max(1)) as u8);
+            }
+        }
+    }
+    out
+}
+
+/// The character whose folder a save is in ("" = Save/ itself).
+fn folder_char(path: &Path) -> String {
+    let Some(folder) = path.parent() else { return String::new() };
+    match folder.parent().and_then(|p| p.file_name()) {
+        Some(n) if n == "Characters" => folder.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+        _ => String::new(),
     }
 }
 
@@ -1574,6 +1652,9 @@ fn write(path: &Path, s: &SaveGame) -> std::io::Result<()> {
     let tmp = path.with_extension("ron.tmp");
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)?;
+    if path.parent() != Some(mp_dir().as_path()) {
+        remember(path, &info_of(s, path, &folder_char(path), std::fs::metadata(path).map_or(0, |m| m.len())));
+    }
     GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     Ok(())
 }
@@ -1622,10 +1703,11 @@ pub fn write_mp(world: &mut World, char_id: &str) {
     s.visited.clear();
     s.global.flags = imsim_core::flags::FlagBase::default();
     s.global.takedowns.clear();
-    match write(&mp_path(char_id), &s) {
+    let char_id = char_id.to_string();
+    save_writer::run(move || match write(&mp_path(&char_id), &s) {
         Ok(()) => println!("save: multiplayer character {char_id}"),
         Err(e) => eprintln!("save: multiplayer character {char_id}: {e}"),
-    }
+    });
 }
 
 /// A multiplayer character's travelling part, put on the host's map (as a map change would carry it).

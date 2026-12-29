@@ -388,7 +388,7 @@ pub fn jc_base_defaults(classes: &mut unreal_pkg::classes::ClassDb) -> Vec<unrea
 
 /// The infolink portrait of a speaker (HUDInfoLinkDisplay: Paul has one per skin, _1 to _5).
 pub fn portrait(speaker: &str) -> String {
-    let mut p = format!("InfoPortraits.{}", &speaker[..speaker.len().min(16)]);
+    let mut p = format!("InfoPortraits.{}", speaker.get(..16).unwrap_or(speaker));
     if speaker == "PaulDenton" {
         p.push_str(&format!("_{}", skin() + 1));
     }

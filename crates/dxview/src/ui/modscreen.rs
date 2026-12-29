@@ -514,6 +514,7 @@ pub fn own_args() -> Vec<String> {
 
 pub fn restart() {
     crate::settings::save();
+    crate::save_writer::flush();
     if let Some(g) = PENDING_GAME.lock().ok().and_then(|mut p| p.take()) {
         let _ = install::set_launcher_lines(&[("Game".into(), g.into())], &[]);
     }

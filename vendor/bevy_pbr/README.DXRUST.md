@@ -25,3 +25,5 @@ Used through `[patch.crates-io]` in the workspace Cargo.toml.
 - `volumetric_fog/half_res.rs`, `fog_composite.wesl` (and `render.rs`, `mod.rs`, `volumetric_fog.wesl`): fog is marched at half
   resolution in each direction and laid over the picture by depth, so it keeps its edges at a quarter of the rays.
   Without MSAA only; `DXVIEW_FOG_FULLRES=1` marches at full resolution, for comparing.
+- `render/gpu_preprocess.rs`: the bin unpacking and uniform allocation bind groups of views that no longer exist are dropped
+  (upstream keeps them, and the GPU buffers in them, for as long as the program runs).

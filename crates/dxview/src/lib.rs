@@ -231,7 +231,10 @@ pub fn run() {
     add_hud_light_systems(&mut app);
     add_world_systems(&mut app);
     add_menu_systems(&mut app);
+    save::read_ahead();
     app.run();
+    // (A save still being written gets to finish.)
+    save_writer::flush();
     // Android: the loop ended (the activity is going away). End the process too, so the next start is a fresh one
     // instead of a new activity beside a game still running without a window (its music still playing).
     if platform::android() {

@@ -99,6 +99,7 @@ fn activity_event(name: &str) {
         "Destroy" => {
             crate::settings::save();
             crate::platform::note("activity destroyed: exiting");
+            crate::save_writer::flush();
             std::process::exit(0);
         }
         _ => {}
