@@ -946,7 +946,16 @@ pub fn projectile_system(
                 // SpawnEffects: its scorch where it hit a surface, DrawScale = damage / 30 held to 0.5..3.
                 // uc: DeusExProjectile.SpawnEffects
                 if let Some(t) = p.decal.as_ref().filter(|_| h.fraction <= f) {
-                    crate::impacts::mark(at, h.normal, t, (p.damage / 30.0).clamp(0.5, 3.0));
+                    // (On a wall or floor. One that bursts on a person or a crate marks the floor under them, if it's
+                    // near: the mark used to hang in the air where they had stood.)
+                    let under = |at: DVec3| {
+                        let f = lvl.collision.trace(at, at - DVec3::Z * 110.0, DVec3::ZERO);
+                        (f.fraction < 1.0).then(|| (at - DVec3::Z * 110.0 * f.fraction, f.normal))
+                    };
+                    let spot = if h.actor.is_none() { Some((at, h.normal)) } else { under(at) };
+                    if let Some((at, n)) = spot {
+                        crate::impacts::mark(at, n, t, (p.damage / 30.0).clamp(0.5, 3.0));
+                    }
                 }
                 p.impact(at);
                 booms.0.extend(p.booms(at, r));

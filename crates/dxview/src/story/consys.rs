@@ -178,7 +178,7 @@ pub struct Play {
 
 /// The choices take no press for this long after coming up while the player is skipping lines, and for the short
 /// time otherwise (GitHub #80).
-const CHOICE_LOCK_SKIPPING: f32 = 1.5;
+const CHOICE_LOCK_SKIPPING: f32 = 0.8;
 const CHOICE_LOCK: f32 = 0.35;
 /// A skip this recent counts as "still skipping".
 const SKIP_RECENT: f32 = 1.5;

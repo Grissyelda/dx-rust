@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// The Deus Ex pickup a Nameless Mod pickup acts as (itself when it has rules of its own, or outside the mod).
 pub fn canon(class: &str) -> &str {
     if !crate::tnmmode::active() {
-        return class;
+        return unreal_pkg::anymod::item_acts_as(class).unwrap_or(class);
     }
     crate::util::with_lower(class, |l| match l {
         "tnmmedkit" => Some("MedKit"),

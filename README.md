@@ -179,8 +179,8 @@ one off).
 **Any other mod:** *Settings > Mods > Add Another Mod...* takes any Deus Ex mod's download or folder. Its page says what
 works and what doesn't yet, and lists its maps to play. Maps, textures, sounds, models and conversations work, and the
 scripts of a mod's own missions, triggers and objects run, in a closed engine that can't reach your files or the network.
-Its own people, weapons and items still act like the original they are built on, and overhauls that change the game's code
-can't be played yet.
+Its own people, weapons and items keep their own numbers, names and looks, act like the original they are built on and have
+begun to run their scripts (being tested). Overhauls that change the game's code can't be played yet.
 
 With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),

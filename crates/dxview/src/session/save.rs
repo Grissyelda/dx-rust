@@ -387,6 +387,10 @@ pub struct NpcSave {
     pub ammo_left: Vec<(String, i32)>,
     /// The pose a body lies in.
     pub pose: Option<Clip>,
+    /// The sequence it is of: the body may wear another mesh when it's loaded (Classic / Modern with models from a
+    /// mod), whose frames lie elsewhere.
+    #[serde(default)]
+    pub pose_seq: String,
     pub killer_alliance: String,
     pub emit_carcass: bool,
 }
@@ -973,6 +977,12 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
     }
     {
         let mut q = world.query::<(&Npc, &Deco, Option<&Animated>, Option<&OutOfWorld>, &Visibility)>();
+        let lvl = &world.resource::<LevelRes>().0;
+        let seq_of = |a: &Animated| {
+            let c = a.clip.as_ref()?;
+            let m = &lvl.mesh_actors.get(a.mesh_actor)?.anim.as_ref()?.mesh;
+            crate::skeletal::seq_name(m, c.start).map(str::to_string)
+        };
         for (n, d, an, out, vis) in q.iter(world) {
             if n.actor >= placed {
                 continue;
@@ -1000,6 +1010,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
                 arsenal: n.arsenal.iter().map(|w| w.class.clone()).collect(),
                 ammo_left: n.ammo_left.clone(),
                 pose: if dead { an.and_then(|a| a.clip.clone()) } else { None },
+                pose_seq: if dead { an.and_then(seq_of).unwrap_or_default() } else { String::new() },
                 killer_alliance: n.killer_alliance.clone(),
                 emit_carcass: n.emit_carcass,
             });
@@ -1304,6 +1315,8 @@ fn restore_level_part(world: &mut World, s: &SaveGame, l: &LevelSave) {
             }
         }
     }
+    let meshes: Vec<Option<std::sync::Arc<dx_level::actors::AnimMesh>>> =
+        world.resource::<LevelRes>().0.mesh_actors.iter().map(|m| m.anim.as_ref().map(|a| a.mesh.clone())).collect();
     // ---- pawns
     let by_actor: std::collections::HashMap<usize, &NpcSave> = l.npcs.iter().map(|n| (n.actor, n)).collect();
     {
@@ -1348,8 +1361,13 @@ fn restore_level_part(world: &mut World, s: &SaveGame, l: &LevelSave) {
                 n.knocked_out = sv.knocked_out;
                 n.weapon_drawn = false;
                 d.body.physics = imsim_core::body::BodyPhysics::None;
-                if let (Some(mut an), Some(pose)) = (an, sv.pose.clone()) {
-                    an.clip = Some(pose);
+                if let Some(mut an) = an {
+                    if let Some(c) = match meshes.get(an.mesh_actor).and_then(|m| m.as_ref()) {
+                        Some(m) => death_pose(m, &sv.pose_seq, sv.pose.clone()),
+                        None => sv.pose.clone(),
+                    } {
+                        an.clip = Some(c);
+                    }
                     an.tween = None;
                 }
                 blocker_updates.push((n.blocker, None, true));
@@ -1732,6 +1750,21 @@ pub fn write_for_test(char_id: &str, name: &str, description: &str, n: usize) {
     let _ = write(&char_dir(char_id).join(format!("Save{n:04}.ron")), &s);
 }
 
+/// A body's saved pose on the mesh it wears now: the same sequence, as far through it. Saves from before the sequence
+/// was kept count when their frames are a death's on this mesh too; else it lies as DeathBack ends.
+fn death_pose(mesh: &dx_level::actors::AnimMesh, seq: &str, pose: Option<Clip>) -> Option<Clip> {
+    let was = if !seq.is_empty() { seq } else { pose.as_ref().and_then(|p| crate::skeletal::seq_name(mesh, p.start)).unwrap_or("") };
+    let known = if seq.is_empty() && !was.to_ascii_lowercase().starts_with("death") { None } else { Clip::named(mesh, was, false) };
+    let done = pose.as_ref().map_or(1.0, |p| p.t * p.rate / p.frames.max(1) as f32);
+    match known.or_else(|| Clip::named(mesh, "DeathBack", false)).or_else(|| Clip::named(mesh, "DeathFront", false)) {
+        Some(mut c) => {
+            c.t = done * c.frames as f32 / c.rate.max(0.1);
+            Some(c)
+        }
+        None => pose,
+    }
+}
+
 /// DeusExPlayer.QuickSave: not on the logo map, while dead, or during an infolink.
 pub fn can_save(dead: bool) -> bool {
     if crate::tnmmode::active() {
@@ -1759,6 +1792,27 @@ pub fn can_save(dead: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// A body saved on one mesh lies in the same death on another whose frames are laid out differently.
+    #[test]
+    fn a_body_keeps_its_death_on_another_mesh() {
+        use super::{death_pose, Clip};
+        let seq = |name: &str, start: i32, n: i32| unreal_pkg::mesh::AnimSeq { name: name.into(), group: String::new(), start_frame: start, num_frames: n, rate: 10.0, notifies: Vec::new() };
+        let mesh = dx_level::actors::AnimMesh {
+            frame_verts: 0,
+            frames: 60,
+            verts: Vec::new(),
+            seqs: vec![seq("All", 0, 60), seq("Run", 0, 20), seq("DeathFront", 20, 10), seq("DeathBack", 30, 20)],
+            weapon_tri: Vec::new(),
+        };
+        let was = Clip { start: 5, frames: 8, rate: 16.0, looping: false, t: 1.0 };
+        let c = death_pose(&mesh, "DeathFront", Some(was.clone())).unwrap();
+        assert_eq!((c.start, c.frames), (20, 10));
+        assert!(c.frame() >= 9.0);
+        // An older save: those frames are a run here, so it lies as DeathBack ends.
+        assert_eq!(death_pose(&mesh, "", Some(was)).unwrap().start, 30);
+        assert_eq!(death_pose(&mesh, "", None).unwrap().start, 30);
+    }
+
     use super::*;
 
     #[test]

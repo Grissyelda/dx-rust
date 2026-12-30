@@ -97,6 +97,7 @@ pub fn newgame_view_system(
                 Exposure { ev100: -0.263 },
                 Msaa::Off,
                 PreviewCam,
+                crate::holo::PictureCam,
             ))
             .id();
         let node = commands

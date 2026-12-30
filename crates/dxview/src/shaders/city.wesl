@@ -1,7 +1,7 @@
 // The city beyond the map (city.rs): towers a mile or two out across the water, at night. Each wall knows its own metres
 // (uv: along, height over the street) and its building (uv_b: seed, kind; colour: the stone's tint, alpha = height / 1000), and
 // the lights are worked out here, never finer than the picture can show: where windows are smaller than a couple of pixels
-// they gather into bigger patches of light, so nothing sparkles or crawls.
+// they gather into bigger patches of light, the same ones wherever the player stands, so nothing sparkles or crawls.
 
 import bevy_pbr::render::{
     forward_io::VertexOutput,
@@ -15,7 +15,7 @@ struct CityParams {
     haze: vec4<f32>,
     // To the moon, and its strength.
     moon: vec4<f32>,
-    // x: which city (0 New York, 1 Hong Kong, 2 Paris).
+    // x: which city (0 New York, 1 Hong Kong, 2 Paris), yz: the middle of the map (world x, z).
     b: vec4<f32>,
 }
 
@@ -53,21 +53,41 @@ fn room(h: f32, cool: f32) -> vec3<f32> {
     return select(warm, white, fract(h * 13.7) < cool);
 }
 
-// The windows of a wall at one size of patch (`s` windows across and floors high).
-fn windows(uv: vec2<f32>, foot: vec2<f32>, bay: vec2<f32>, s: f32, seed: f32, lit: f32, cool: f32) -> vec3<f32> {
-    let q = uv / (bay * s);
-    let cell = floor(q);
+// The light of one patch of windows (`s` across and floors high).
+fn patch_light(cell: vec2<f32>, s: f32, seed: f32, lit: f32, cool: f32, many: f32) -> vec3<f32> {
     let h = hash3(vec3<f32>(cell, seed * 917.0 + s));
     // Whole floors at work, and floors gone dark.
-    let floor_h = hash3(vec3<f32>(floor(uv.y / bay.y / max(s, 2.0)), seed * 311.0, 5.0));
+    let floor_h = hash3(vec3<f32>(floor((cell.y + 0.5) * min(s, 2.0) * 0.5), seed * 311.0, 5.0));
     let share = clamp(lit * (0.45 + 1.3 * floor_h * floor_h), 0.0, 0.92);
     // One window is on or off; a patch of many is something in between.
-    let many = 1.0 - 1.0 / sqrt(s);
     let on = mix(select(0.0, 1.0, h < share), clamp(share * (0.35 + 1.5 * hash1(h * 31.0)), 0.0, 1.0), many);
-    let glass = stripe(q.x, foot.x / (bay.x * s), 0.5 - 0.31 * mix(1.0, 1.45, many), 0.5 + 0.31 * mix(1.0, 1.45, many))
-        * stripe(q.y, foot.y / (bay.y * s), 0.5 - 0.27 * mix(1.0, 1.6, many), 0.5 + 0.27 * mix(1.0, 1.6, many));
     let strength = 0.35 + 1.1 * hash1(h * 57.0 + 0.3);
-    return room(hash1(h * 23.0 + seed), cool) * on * glass * mix(strength, 0.75, many);
+    return room(hash1(h * 23.0 + seed), cool) * on * mix(strength, 0.75, many);
+}
+
+// The windows of a wall in patches of one size, each pixel the true mean of what it covers: a light on the edge of a pixel
+// passes into the next one evenly as the player walks, and never blinks.
+fn windows(uv: vec2<f32>, foot: vec2<f32>, bay: vec2<f32>, s: f32, soft: f32, seed: f32, lit: f32, cool: f32) -> vec3<f32> {
+    let q = uv / (bay * s);
+    let w = max(foot * 1.3 / (bay * s), vec2<f32>(0.02));
+    let lo = q - w * 0.5;
+    let hi = q + w * 0.5;
+    let first = floor(lo);
+    // (Single windows a pixel or three wide are drawn like the small patches beside them.)
+    let many = max(1.0 - 1.0 / sqrt(s), 0.3 * soft);
+    let pane = vec2<f32>(0.31, 0.27) * mix(vec2<f32>(1.0), vec2<f32>(1.45, 1.6), many);
+    var sum = vec3<f32>(0.0);
+    for (var i = 0; i < 4; i++) {
+        let cell = first + vec2<f32>(f32(i & 1), f32(i >> 1));
+        let over = max(min(hi, cell + 0.5 + pane) - max(lo, cell + 0.5 - pane), vec2<f32>(0.0)) / w;
+        let share = over.x * over.y;
+        if (share > 0.0) {
+            sum += patch_light(cell, s, seed, lit, cool, many) * share;
+        }
+    }
+    // Seen along the wall, more than those four crowd into a pixel: their mean.
+    let mean = mix(vec3<f32>(1.0, 0.62, 0.30), vec3<f32>(0.85, 0.89, 0.89), cool) * lit * 0.88 * mix(0.9, 0.82, many) * 4.0 * pane.x * pane.y;
+    return mix(sum, mean, smoothstep(0.9, 1.7, max(w.x, w.y)));
 }
 
 // A made-up letter: a few strokes across and down in a square, no two alike.
@@ -92,7 +112,9 @@ fn letter(q: vec2<f32>, h: f32) -> f32 {
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let uv = in.uv;
     let foot = max(vec2<f32>(fwidth(uv.x), fwidth(uv.y)), vec2<f32>(1e-3));
-    let seed = in.uv_b.x;
+    // (Carried across a wall, a number comes out a hair different at every pixel, and the hashes below make another building
+    // of each hair: back onto the steps the mesh was built with.)
+    let seed = floor(in.uv_b.x * 8192.0 + 0.5) / 8192.0;
     let kind = i32(in.uv_b.y + 0.5);
     let tint = in.color.rgb;
     let tall = in.color.a * 1000.0;
@@ -140,10 +162,11 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         var bay = vec2<f32>(mix(2.8, 4.6, h1), mix(3.4, 4.3, h2));
         if (hk) { bay = vec2<f32>(mix(2.4, 3.4, h1), 2.9); }
         if (paris) { bay = vec2<f32>(mix(2.3, 2.9, h1), 3.4); }
-        let need = max(max(foot.x * 2.8 / bay.x, foot.y * 2.8 / bay.y), 1.0);
-        let level = log2(need);
-        let k = floor(level);
-        let s = exp2(k);
+        // How finely a building is drawn goes by how far it stands from the middle of the map, not from the player:
+        // its lights stay the same lights wherever he walks (a zoom shows more).
+        let pixel = 2.0 / (view.clip_from_view[1][1] * view.viewport.w) * length(in.world_position.xz - p.b.yz);
+        let need = max(max(pixel * 1.6 / bay.x, pixel * 1.6 / bay.y), 1.0);
+        let s = exp2(floor(log2(need) + 0.45 + 0.4 * hash1(seed + 0.23)));
         // One in five stands nearly dark; a few work the whole night. Fewer lights the higher up.
         var lit = select(0.07 + 0.36 * h3 * h3, 0.025, hash1(seed + 0.93) < 0.2) * p.a.w;
         if (hk) { lit = lit * 1.35 + 0.07; }
@@ -153,7 +176,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         var cool = select(0.10, 0.50, h1 > 0.70);
         if (hk) { cool = 0.28 + 0.45 * h2; }
         if (paris) { cool = 0.04; }
-        let e = mix(windows(uv, foot, bay, s, seed, lit, cool), windows(uv, foot, bay, s * 2.0, seed, lit, cool), smoothstep(0.35, 1.0, level - k));
+        let e = windows(uv, foot, bay, s, smoothstep(0.12, 0.3, pixel / min(bay.x, bay.y)), seed, lit, cool);
         // (Close by, a window is a lit room behind glass, not a lamp.)
         col += e * mix(1.0, select(2.2, 1.3, hk || paris), hash1(seed + 0.52)) * select(1.0, mix(0.5, 1.0, smoothstep(150.0, 600.0, dist)), hk || paris) * mix(vec3<f32>(1.0), tint * 1.6, 0.35);
         // Ribs up the taller fronts catch a little of it.

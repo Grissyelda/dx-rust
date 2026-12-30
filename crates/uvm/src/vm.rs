@@ -370,11 +370,34 @@ impl Vm {
         })
     }
 
-    /// Bring a new object to life: its first events, then its first state.
-    pub fn begin(&mut self, host: &mut dyn Host, o: Obj) {
+    /// A new object's first events, without a state: for one whose states the game runs (`follow`).
+    pub fn wake(&mut self, host: &mut dyn Host, o: Obj) {
         for e in ["Spawned", "PreBeginPlay", "BeginPlay", "PostBeginPlay", "PostPostBeginPlay"] {
             self.event(host, o, Nm::new(e), &[]);
         }
+    }
+
+    /// The game's own rules put the object in a state: its script hears of it (EndState, BeginState), and what the
+    /// state overrides counts. Not while the script's own state code runs.
+    pub fn follow(&mut self, host: &mut dyn Host, o: Obj, state: Nm) {
+        match self.objs.get(&o) {
+            Some(i) if i.state != state && i.run.is_none() => {}
+            _ => return,
+        }
+        if !self.state(o).is_none() {
+            self.event(host, o, W.end_state, &[]);
+        }
+        if let Some(i) = self.objs.get_mut(&o) {
+            i.state = state;
+            i.turn = i.turn.wrapping_add(1);
+            i.off.clear();
+        }
+        self.event(host, o, W.begin_state, &[]);
+    }
+
+    /// Bring a new object to life: its first events, then its first state.
+    pub fn begin(&mut self, host: &mut dyn Host, o: Obj) {
+        self.wake(host, o);
         let start = self.get(host, o, W.initial_state).name();
         self.enter(host, Some(o), |vm, host| {
             vm.goto_state(host, o, if start.is_none() { W.auto } else { start }, Nm::NONE);

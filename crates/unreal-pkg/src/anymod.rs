@@ -222,7 +222,7 @@ pub fn classes(packages: &[PathBuf]) -> Vec<ModClass> {
 }
 
 /// The original kinds whose mod versions run their own scripts (dxview's scripts.rs).
-pub const RUNNING_KINDS: &[&str] = &["Triggers", "Keypoint", "Info", "Decoration"];
+pub const RUNNING_KINDS: &[&str] = &["Triggers", "Keypoint", "Info", "Decoration", "ScriptedPawn"];
 /// Kinds of those that don't: they're the map's make-up.
 pub const STILL_KINDS: &[&str] = &["ZoneInfo", "DeusExLevelInfo", "GameInfo"];
 
@@ -239,13 +239,13 @@ fn parents(theirs: &[(&'static str, PathBuf)]) -> HashMap<String, String> {
 }
 
 fn runs(line: &HashMap<String, String>, base: &str) -> bool {
-    let mut c = base.to_ascii_lowercase();
-    let is = |l: &[&str], c: &str| l.iter().any(|k| k.eq_ignore_ascii_case(c));
+    built_on(line, base, RUNNING_KINDS) && !built_on(line, base, STILL_KINDS) || PLAIN.iter().any(|k| k.eq_ignore_ascii_case(base))
+}
+
+fn built_on(line: &HashMap<String, String>, class: &str, kinds: &[&str]) -> bool {
+    let mut c = class.to_ascii_lowercase();
     for _ in 0..32 {
-        if is(STILL_KINDS, &c) {
-            return false;
-        }
-        if is(RUNNING_KINDS, &c) {
+        if kinds.iter().any(|k| k.eq_ignore_ascii_case(&c)) {
             return true;
         }
         let Some(p) = line.get(&c) else { return false };
@@ -274,6 +274,32 @@ fn top_owner(p: &Package, e: &Export) -> usize {
 static STAND_INS: std::sync::RwLock<Vec<(String, String)>> = std::sync::RwLock::new(Vec::new());
 static ACTIVE: std::sync::RwLock<Vec<AnyMod>> = std::sync::RwLock::new(Vec::new());
 
+/// Weapons, ammo and things to use that keep their own class - their own numbers, looks, sounds and names - and act by
+/// the rules of the original they're built on: (class in lower case, original).
+static OWN_ITEMS: std::sync::RwLock<BTreeMap<String, &'static str>> = std::sync::RwLock::new(BTreeMap::new());
+
+/// Original things to use whose rules go by `item_acts_as` rather than by the class itself.
+const USABLE: &[&str] = &[
+    "MedKit", "BioelectricCell", "Candybar", "SoyFood", "Sodacan", "Liquor40oz", "LiquorBottle", "WineBottle", "Cigarettes", "Binoculars",
+    "Flare", "Rebreather", "AugmentationCannister", "AdaptiveArmor", "BallisticArmor", "HazMatSuit",
+];
+/// Nothing in particular: what they do is all in the mod's script.
+const PLAIN: &[&str] = &["Inventory", "Pickup", "DeusExPickup"];
+
+fn stays_itself(line: &HashMap<String, String>, base: &str) -> bool {
+    let among = |l: &[&str]| l.iter().any(|k| k.eq_ignore_ascii_case(base));
+    among(USABLE) || among(PLAIN) || built_on(line, base, &["Weapon", "Ammo"])
+}
+
+/// The original item a mod's own acts as (None: not one, or one that is like no other).
+pub fn item_acts_as(class: &str) -> Option<&'static str> {
+    let own = OWN_ITEMS.read().ok()?;
+    if own.is_empty() || crate::mods::suspended() {
+        return None;
+    }
+    own.get(&class.to_ascii_lowercase()).copied().filter(|b| !PLAIN.iter().any(|p| p.eq_ignore_ascii_case(b)))
+}
+
 /// Use these mods (their folders found, the first one's files winning): their files over the game's, their code
 /// packages' classes known. Once at start-up, before any class or map is read.
 /// Overhauls are left out.
@@ -293,8 +319,13 @@ pub fn activate(mut mods: Vec<AnyMod>) {
     // Only packages that hold classes are searched for them (the rest are pictures, meshes and sounds, found by name).
     let with: BTreeSet<String> = cls.iter().map(|c| c.package.clone()).collect();
     crate::classes::set_extra_packages(&with.iter().map(String::as_str).collect::<Vec<_>>());
+    let line = parents(&files(&game));
+    let (own, stand): (Vec<_>, Vec<_>) = cls.into_iter().map(|c| (c.name, c.base)).partition(|c| stays_itself(&line, &c.1));
     if let Ok(mut s) = STAND_INS.write() {
-        *s = cls.into_iter().map(|c| (c.name, c.base)).collect();
+        *s = stand;
+    }
+    if let Ok(mut o) = OWN_ITEMS.write() {
+        *o = own.into_iter().map(|(c, b)| (c.to_ascii_lowercase(), &*b.leak())).collect();
     }
     if let Ok(mut t) = CON_TEXTS.write() {
         *t = code_with(&roots, "Conversation");

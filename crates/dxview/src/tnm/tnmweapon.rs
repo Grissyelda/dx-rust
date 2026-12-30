@@ -16,7 +16,8 @@
 /// The Deus Ex weapon a Nameless Mod weapon acts as, for rules DX RUST keys on the class.
 pub fn canon(class: &str) -> &str {
     if !crate::tnmmode::active() {
-        return class;
+        // Another mod's own: the original it is built on.
+        return unreal_pkg::anymod::item_acts_as(class).unwrap_or(class);
     }
     crate::util::with_lower(class, |l| {
         Some(match l {

@@ -16,6 +16,7 @@ pub(crate) mod fps;
 pub(crate) mod frobui;
 pub(crate) mod glyphs;
 pub(crate) mod healui;
+pub(crate) mod holo;
 pub(crate) mod hud;
 pub(crate) mod hudfade;
 pub(crate) mod info;

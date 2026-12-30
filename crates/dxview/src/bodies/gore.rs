@@ -289,7 +289,7 @@ fn surface_cells(tris: &[[Vec3; 3]]) -> std::collections::HashSet<(i32, i32, i32
 /// face: rings of points round it are traced into the surface, and the decal shrinks until nearly all of them find
 /// it at the same depth. A pool on the top of a narrow wall (a body lying up there) spread a disc out over the drop,
 /// seen from below as a black splotch in the sky.
-fn fit_size(lvl: &dx_level::Level, p: DVec3, n: DVec3, size: f32) -> f32 {
+pub(crate) fn fit_size(lvl: &dx_level::Level, p: DVec3, n: DVec3, size: f32) -> f32 {
     let n = n.normalize_or(DVec3::Z);
     let a = n.cross(if n.z.abs() < 0.9 { DVec3::Z } else { DVec3::X }).normalize();
     let b = n.cross(a);

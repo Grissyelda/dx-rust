@@ -132,7 +132,7 @@ pub fn fov_system(
     weapons: Res<Weapons>,
     mut n: Local<u32>,
     mut steady: Local<u32>,
-    mut cams: Query<(&mut Projection, Has<ViewModelCam>), (With<Camera3d>, Without<crate::computers::FeedCam>, Without<crate::scope::ScopeCam>)>,
+    mut cams: Query<(&mut Projection, Has<ViewModelCam>), (With<Camera3d>, Without<crate::computers::FeedCam>, Without<crate::scope::ScopeCam>, Without<crate::holo::PictureCam>)>,
 ) {
     let _prof = crate::prof::scope("weapons::fov_system");
     ZOOMED.store(zoom.0.is_some(), std::sync::atomic::Ordering::Relaxed);

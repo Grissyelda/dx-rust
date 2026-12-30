@@ -256,9 +256,14 @@ pub fn impacts_system(
         let mat = assets.sprites.decal(&mut materials, img, false);
         let quad = assets.sprites.quad(&mut meshes);
         let p = at + n * 0.3;
+        // No bigger than the surface it's on (a big scorch at a corner hung out in the air).
+        let mut size = width * scale;
+        if !forever && level.0.collision.trace(at + n * 4.0, at - n * 8.0, DVec3::ZERO).fraction < 1.0 {
+            size = crate::gore::fit_size(&level.0, at, n, size);
+        }
         let tf = Transform::from_translation(Vec3::from(ue_to_bevy(p.as_vec3().to_array())))
             .with_rotation(Quat::from_rotation_arc(Vec3::Z, normal))
-            .with_scale(Vec3::splat(width * scale * dx_level::METERS_PER_UNIT));
+            .with_scale(Vec3::splat(size * dx_level::METERS_PER_UNIT));
         if forever {
             commands.spawn((Mesh3d(quad), MeshMaterial3d(mat), tf));
             continue;

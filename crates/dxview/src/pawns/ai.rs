@@ -226,6 +226,8 @@ pub fn npc_system(
     let disturbances = crate::smartai::take_disturbances();
     let stim = crate::reactions::take();
     let mut new_noises: Vec<Noise> = Vec::new();
+    // A mod's people may have a say in what hurts them (scripts.rs).
+    crate::scripts::screen_hits(&mut pawn_hits.0, &blockers);
     let mut hits_by = hits_by_pawn(&mut pawn_hits.0);
     let mut new_hits: Vec<crate::damage::PawnHit> = Vec::new();
     let (dt, now) = npc_clock(walk_test.is_some(), &time, &mut test_clock);

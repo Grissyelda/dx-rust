@@ -272,7 +272,11 @@ pub fn activate_pickup(
             crate::trestkon::request_molotov();
             consumed = false;
         }
-        _ => consumed = false,
+        _ => {
+            // A mod's own thing to use: what it does is in its script.
+            crate::scripts::use_item(&class);
+            consumed = false;
+        }
     }
     UseResult {
         consumed,

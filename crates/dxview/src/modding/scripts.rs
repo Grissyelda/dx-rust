@@ -1,16 +1,18 @@
 //! Mods' own scripts (UnrealScript, compiled), run by the closed engine in crates/uvm. This is the only side of the
 //! game they can see.
 //!
-//! What runs: a mod's mission script (DeusExLevelInfo.Script), and the scripts of its own triggers, keypoints and
-//! other unseen helpers, and decorations. A mod's people, weapons and items act like the original they are built on:
-//! their scripts lean on the original's from top to bottom, and the original's code never runs here - DX RUST's own
-//! rules stand in for it. When a script calls the original's version of what it replaces (`Super.Touch(Other)`), that
+//! What runs in full: a mod's mission script (DeusExLevelInfo.Script), and the scripts of its own triggers, keypoints
+//! and other unseen helpers, and decorations. A mod's people are run by DX RUST's own rules for the original they are
+//! built on, and their scripts hear what happens to them: they come to life, change state, tick, are hurt (and say
+//! how much), die. Its things to use that are like no original's run their Activated state. Its weapons act like the
+//! original's with the mod's numbers, looks and sounds. When a script calls the original's version of what it replaces (`Super.Touch(Other)`), that
 //! is handed to those rules (`Super`).
 //!
 //! Everything a script may do to the game goes through the queues the game's own mission code uses. Functions not
 //! answered yet are noted in the log, once each: "SCRIPT can't do ... yet".
 
 use crate::actors::Deco;
+use crate::damage::PawnHit;
 use crate::ai::{Npc, OutOfWorld, Sel, WorldReq};
 use crate::missions::PlayerReq;
 use crate::scriptworld::{ActorReq, ActorSel};
@@ -195,6 +197,43 @@ pub fn passed(actor: usize) -> bool {
     PASSED.lock().is_ok_and(|mut p| p.take_if(|a| *a == actor).is_some())
 }
 
+/// Hits on people whose scripts have a say: (actor, hit), and those let through.
+static HITS: Mutex<Vec<(usize, PawnHit)>> = Mutex::new(Vec::new());
+static THROUGH: Mutex<Vec<PawnHit>> = Mutex::new(Vec::new());
+/// The people whose scripts do.
+static SCREENED: RwLock<BTreeSet<usize>> = RwLock::new(BTreeSet::new());
+/// Things used from the inventory.
+static USES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Before the hits on pawns are dealt out: those whose scripts have a say are held for the next run of the scripts, and
+/// the last run's join in.
+pub fn screen_hits(hits: &mut Vec<PawnHit>, blockers: &crate::actors::Blockers) {
+    let through = THROUGH.lock().map(|mut t| std::mem::take(&mut *t)).unwrap_or_default();
+    if let Ok(who) = SCREENED.read() {
+        if !who.is_empty() && !hits.is_empty() {
+            if let Ok(mut q) = HITS.lock() {
+                hits.retain(|h| match blockers.list.get(h.blocker) {
+                    Some(b) if who.contains(&b.actor) => {
+                        q.push((b.actor, h.clone()));
+                        false
+                    }
+                    _ => true,
+                });
+            }
+        }
+    }
+    hits.extend(through);
+}
+
+/// Something with no rules of ours was used.
+pub fn use_item(class: &str) {
+    if on() {
+        if let Ok(mut q) = USES.lock() {
+            q.push(class.to_string());
+        }
+    }
+}
+
 pub fn take_supers() -> Vec<(usize, Super)> {
     SUPERS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
 }
@@ -235,6 +274,18 @@ pub fn reset_level() {
         q.clear();
     }
     if let Ok(mut q) = FROBS.lock() {
+        q.clear();
+    }
+    if let Ok(mut q) = HITS.lock() {
+        q.clear();
+    }
+    if let Ok(mut q) = THROUGH.lock() {
+        q.clear();
+    }
+    if let Ok(mut q) = USES.lock() {
+        q.clear();
+    }
+    if let Ok(mut q) = SCREENED.write() {
         q.clear();
     }
     if let Ok(mut q) = EVENTS.lock() {
@@ -304,6 +355,8 @@ enum MadeKind {
     Asked,
     /// An item, dropped into the world.
     Item,
+    /// One the player has.
+    Held,
     /// A goal of the player's log, by name.
     Goal(Nm),
 }
@@ -329,6 +382,12 @@ struct Keep {
     frame: u64,
     /// Tags this frame's scripts triggered actor by actor: one event for each does it.
     sent: HashSet<(Nm, bool)>,
+    /// The hit a pawn's script is looking at.
+    hit: Option<PawnHit>,
+    /// Pawns and decorations whose skins a script changed.
+    dress: BTreeSet<usize>,
+    /// The dead whose scripts know it.
+    dead: HashSet<usize>,
     /// What was triggered here already, so the event going round doesn't do it twice.
     done: HashMap<(Nm, bool), u32>,
 }
@@ -354,6 +413,9 @@ struct PawnView {
     in_world: bool,
     bind: String,
     alliance: String,
+    blocker: usize,
+    state: &'static str,
+    by_player: bool,
 }
 
 /// The game for one run of the scripts.
@@ -481,7 +543,7 @@ impl World<'_> {
     fn everything(&self) -> Vec<Obj> {
         let mut v: Vec<Obj> = vec![PLAYER];
         v.extend((0..self.lvl.actors.len()).map(World::obj));
-        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
+        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Held | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
         made.sort();
         v.extend(made);
         v.retain(|o| !uvm::Host::gone(self, *o));
@@ -669,6 +731,7 @@ impl uvm::Host for World<'_> {
                     "viewrotation" => Val::Rot([self.view[0], self.view[1], 0]),
                     "health" => Val::Int(self.ph.hp as i32),
                     "energy" => Val::Float(self.ph.energy),
+                    "drugeffecttimer" => Val::Float(self.ph.drug_timer),
                     "credits" => Val::Int(self.inv.credits as i32),
                     "flagbase" => Val::Obj(FLAGS),
                     "name" => Val::Name(Nm::new("JCDentonMale0")),
@@ -780,6 +843,7 @@ impl uvm::Host for World<'_> {
             }
             match low {
                 "energy" => self.ph.energy = v.float().max(0.0),
+                "drugeffecttimer" => self.ph.drug_timer = v.float().clamp(-1000.0, 1000.0),
                 "credits" => self.inv.credits = v.int().max(0) as u32,
                 "velocity" => crate::missions::player_req(PlayerReq::Push(d3(v) - self.player_vel)),
                 // The view and place are the player's own.
@@ -798,6 +862,13 @@ impl uvm::Host for World<'_> {
                 "binvincible" => crate::ai::world_req(WorldReq::Invincible(Sel::Actor(a), v.truthy())),
                 "minhealth" => crate::ai::world_req(WorldReq::MinHealth(Sel::Actor(a), v.float())),
                 "bindname" => crate::ai::world_req(WorldReq::Rebind(Sel::Actor(a), v.text(), None)),
+                "groundspeed" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "groundspeed", v.float())),
+                "sightradius" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "sightradius", v.float())),
+                "hearingthreshold" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "hearingthreshold", v.float())),
+                "baseaccuracy" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "baseaccuracy", v.float())),
+                "multiskins" | "skin" => {
+                    self.k.dress.insert(a);
+                }
                 _ => {}
             }
             return false;
@@ -806,6 +877,9 @@ impl uvm::Host for World<'_> {
             if low == "bhidden" {
                 crate::scriptworld::push(ActorReq::Hide(one(a), v.truthy()));
                 return true;
+            }
+            if low == "multiskins" || low == "skin" {
+                self.k.dress.insert(a);
             }
             return false;
         }
@@ -961,15 +1035,43 @@ impl uvm::Host for World<'_> {
                 "changeally" => crate::triggers::push_order(PawnOrder::Ally { sel, alliance: arg(0).name().to_string(), level: arg(1).float(), permanent: arg(2).truthy() }),
                 "sethomebase" => crate::ai::world_req(WorldReq::HomeAt(sel, d3(&arg(0)), arg(1).rot()[1])),
                 "catchfire" => crate::ai::world_req(WorldReq::Ignite(sel)),
-                // A blow that kills; lighter ones wait until pawns' own scripts run.
-                "takedamage" => {
-                    let p = self.pawn(o)?.1;
-                    if (arg(0).float()) < p.parts[1] {
-                        return None;
+                "takedamage" | "takedamagebase" => {
+                    // Its own script handing the blow on, or a new one from somewhere.
+                    if vm.has(o) && self.k.hit.is_some() {
+                        let base = Nm::new("TakeDamageBase");
+                        if name == "takedamage" && vm.handles(o, base) {
+                            let v: Vec<Val> = args.iter().take(5).cloned().chain([Val::Bool(true)]).collect();
+                            vm.event(self, o, base, &v);
+                        } else if let Some(mut h) = self.k.hit.take() {
+                            h.damage = arg(0).float();
+                            let t = arg(4).name();
+                            if !t.as_str().eq_ignore_ascii_case(h.damage_type) {
+                                h.damage_type = crate::util::intern(t.as_str());
+                            }
+                            self.let_through(vm, o, h);
+                        }
+                        return done;
                     }
-                    let kind = arg(4).name();
-                    crate::ai::world_req(if kind.lower() == "knockedout" || kind.lower() == "stunned" { WorldReq::KnockOut(sel) } else { WorldReq::KillShot(sel) });
+                    let by = arg(1).obj();
+                    let from = by.and_then(|b| self.pawn(b)).map(|p| p.1.blocker);
+                    let p = self.pawn(o)?.1;
+                    let hit = PawnHit {
+                        blocker: p.blocker,
+                        damage: arg(0).float(),
+                        damage_type: crate::util::intern(arg(4).name().as_str()),
+                        hit_loc: if matches!(arg(2), Val::Vec(_)) { d3(&arg(2)) } else { p.pos },
+                        attacker: from,
+                        attacker_pos: by.and_then(|b| self.where_is(b)).unwrap_or(p.pos),
+                        world: from.is_none() && by != Some(PLAYER),
+                    };
+                    if let Ok(mut q) = HITS.lock() {
+                        q.push((a, hit));
+                    }
                 }
+                // The original's say in what hurts it comes later, in the rules themselves.
+                "filterdamagetype" => return Some(Val::Bool(true)),
+                "shielddamage" => return Some(Val::Float(1.0)),
+                "modifydamage" => return Some(Val::Float(arg(0).float())),
                 "getpawnalliancetype" | "getalliancetype" | "isvalidenemy" => return None,
                 _ => return None,
             }
@@ -1113,7 +1215,17 @@ impl World<'_> {
             }
             "getlevelinfo" => Some(self.of_class(Nm::new("DeusExLevelInfo")).first().map_or(Val::None, |o| Val::Obj(*o))),
             "healplayer" => {
-                self.ph.heal(arg(0).float());
+                // (amount, with the Medicine skill)
+                let n = arg(0).float() * if arg(1).truthy() { crate::abilities::skill("SkillMedicine") } else { 1.0 };
+                Some(Val::Int(self.ph.heal(n) as i32))
+            }
+            "chargeplayer" => {
+                let before = self.ph.energy;
+                self.ph.energy = (before + arg(0).float()).clamp(0.0, 100.0);
+                Some(Val::Int((self.ph.energy - before) as i32))
+            }
+            "stoppoison" => {
+                self.ph.cure_poison();
                 done
             }
             "takedamage" => {
@@ -1132,11 +1244,53 @@ impl World<'_> {
                 // What it finds stands for the item: enough to tell whether the player has one.
                 let class = arg(0).class()?;
                 let has = self.inv.items.iter().any(|i| i.def.class.eq_ignore_ascii_case(class.as_str()));
-                Some(if has { self.stand_for(class, MadeKind::Item) } else { Val::None })
+                Some(if has { self.stand_for(class, MadeKind::Held) } else { Val::None })
             }
             "playerisclient" | "playerislistenclient" | "playerisremoteclient" => Some(Val::Bool(false)),
             "isinstate" => Some(Val::Bool(arg(0).name().lower() == if self.ph.dead { "dying" } else { "playerwalking" })),
             _ => None,
+        }
+    }
+
+    /// A hit past TakeDamage: the pawn's FilterDamageType and ShieldDamage, then on to the game.
+    fn let_through(&mut self, vm: &mut Vm, o: Obj, mut h: PawnHit) {
+        let before = h.damage;
+        let kind = Val::Name(Nm::new(h.damage_type));
+        let by = self.who_hit(&h);
+        let at = v3(h.hit_loc - self.where_is(o).unwrap_or(h.hit_loc));
+        if vm.event(self, o, Nm::new("FilterDamageType"), &[by.clone(), v3(h.hit_loc), at.clone(), kind.clone()]).is_some_and(|v| !v.truthy()) {
+            return;
+        }
+        if let Some(v) = vm.event(self, o, Nm::new("ModifyDamage"), &[Val::Int(h.damage.round() as i32), by, v3(h.hit_loc), at, kind.clone()]) {
+            h.damage = v.float();
+        }
+        if let Some(v) = vm.event(self, o, Nm::new("ShieldDamage"), &[kind]) {
+            h.damage *= v.float().max(0.0);
+        }
+        if env_on!("DXVIEW_SCRIPTLOG") {
+            println!("SCRIPT hit {} {before} -> {}", h.damage_type, h.damage);
+        }
+        if h.damage > 0.0 {
+            if let Ok(mut q) = THROUGH.lock() {
+                q.push(h);
+            }
+        }
+    }
+
+    fn who_hit(&self, h: &PawnHit) -> Val {
+        match h.attacker {
+            Some(b) => self.pawns.iter().find(|p| p.1.blocker == b).map_or(Val::None, |p| Val::Obj(World::obj(*p.0))),
+            None if h.world => Val::None,
+            None => Val::Obj(PLAYER),
+        }
+    }
+
+    /// One of these used up.
+    fn use_up(&mut self, vm: &mut Vm, o: Obj) {
+        let Some(class) = self.k.made.get(&o).filter(|m| m.kind == MadeKind::Held).map(|m| m.class) else { return };
+        let own = self.inv.items.iter().find(|i| i.def.class.eq_ignore_ascii_case(class.as_str())).map(|i| i.def.class.clone());
+        if own.is_none_or(|c| self.inv.use_one(&c) == 0) {
+            vm.goto_state(self, o, Nm::NONE, Nm::NONE);
         }
     }
 
@@ -1164,6 +1318,14 @@ impl World<'_> {
         match name {
             "getplayerpawn" => return Some(Val::Obj(PLAYER)),
             "spawn" => return Some(self.spawn(vm, This::Obj(o), args)),
+            "destroy" | "useonce" if self.k.made.get(&o).is_some_and(|m| m.kind == MadeKind::Held) => {
+                self.use_up(vm, o);
+                return Some(Val::Bool(true));
+            }
+            "activate" if self.k.made.get(&o).is_some_and(|m| m.kind == MadeKind::Held) => {
+                vm.goto_state(self, o, Nm::new("Activated"), Nm::NONE);
+                return done;
+            }
             "destroy" => {
                 if o == PLAYER {
                     return Some(Val::Bool(false));
@@ -1202,12 +1364,19 @@ impl World<'_> {
             }
             // For the eye only, or done by the game's own code already.
             "stopsound" | "detachdecal" | "setscaleglow" | "playanim" | "loopanim" | "tweenanim" | "finishanim" | "makenoise" | "hidehighlight" | "changeplayervisibility" | "resumedatalinks" | "additionaldeactivation" | "killshadow" | "createshadow" | "showhud" | "aisendevent"
-            | "aistartevent" | "aiendevent" | "aiclearevent" | "resetgoals" | "resetconversationhistory" | "pawnlist" => return done,
+            | "aistartevent" | "aiendevent" | "aiclearevent" | "aiseteventcallback" | "aicleareventcallback" | "updatereactioncallbacks" | "presetmovement" | "playturnhead" | "playblendanim"
+            | "stopblendanims" | "addpawn" | "removepawn" | "resetgoals" | "resetconversationhistory" | "pawnlist" => return done,
             "attachdecal" => return Some(Val::Bool(false)),
             "isanimating" => return Some(Val::Bool(false)),
             "hasanim" => {
                 let a = actor.and_then(|a| self.lvl.actors[a].props.iter().find(|p| p.name.eq_ignore_ascii_case("Mesh")));
                 return Some(Val::Bool(a.is_some()));
+            }
+            "getitemname" if f.params.len() == 1 => return Some(Val::str(arg(0).text().rsplit('.').next().unwrap_or(""))),
+            "aicansee" => {
+                let (a, b) = (self.where_is(o)?, self.where_is(arg(0).obj()?)?);
+                let clear = self.lvl.collision.trace(a, b, DVec3::ZERO).fraction >= 1.0;
+                return Some(Val::Float(if clear { 1.0 } else { 0.0 }));
             }
             "getactivedatalink" => return Some(Val::None),
             "getactiveconversation" => return Some(Val::None),
@@ -1341,6 +1510,37 @@ impl World<'_> {
 
 // ---- Each frame ----
 
+/// The state a pawn's original would be in.
+fn state_name(n: &Npc) -> &'static str {
+    use crate::ai::{NpcState as S, Orders as O};
+    if crate::consys::conversing(n.blocker).is_some() {
+        return "Conversation";
+    }
+    match n.state {
+        S::Idle | S::Surprised(_) => match n.orders {
+            O::Patrolling => "Patrolling",
+            O::Wandering => "Wandering",
+            O::Sitting => "Sitting",
+            O::RunningTo => "RunningTo",
+            O::GoingTo => "GoingTo",
+            O::WaitingFor => "WaitingFor",
+            O::Following => "Following",
+            O::Dancing => "Dancing",
+            O::Shadowing => "Shadowing",
+            O::Standing => "Standing",
+        },
+        S::Attacking => "Attacking",
+        S::TakingHit(_) => "TakingHit",
+        S::Stunned(_) => "Stunned",
+        S::RubbingEyes(_) => "RubbingEyes",
+        S::Seeking => "Seeking",
+        S::Burning => "Burning",
+        S::Fleeing => "Fleeing",
+        S::Alerting => "Alerting",
+        S::Dead => "Dying",
+    }
+}
+
 /// Actor kinds of the mod's whose scripts run, by the original they are built on.
 fn runs(prog: &Program, class: Nm) -> bool {
     use unreal_pkg::anymod::{RUNNING_KINDS, STILL_KINDS};
@@ -1425,6 +1625,9 @@ pub fn script_system(
                 in_world: !out,
                 bind: n.bind_name.clone(),
                 alliance: n.alliance.clone(),
+                blocker: n.blocker,
+                state: state_name(n),
+                by_player: n.killer_bind.eq_ignore_ascii_case("JCDenton"),
             };
             (n.actor, p)
         })
@@ -1477,9 +1680,70 @@ pub fn script_system(
                 vm.add(*o, w.k.classes[(o.0 - ACTORS) as usize], []);
             }
             for o in &placed {
-                vm.begin(&mut w, *o);
+                if w.pawn(*o).is_some() {
+                    vm.wake(&mut w, *o);
+                } else {
+                    vm.begin(&mut w, *o);
+                }
             }
             *live = placed;
+        }
+        w.k.dead = pawns.iter().filter(|p| p.1.dead).map(|p| *p.0).collect();
+    }
+    // People who came since (spawned): their scripts too.
+    for (a, p) in &pawns {
+        let o = World::obj(*a);
+        if !p.dead && !vm.has(o) && runs(prog, w.k.classes[*a]) && !w.k.gone.contains(&o) {
+            vm.add(o, w.k.classes[*a], []);
+            vm.wake(&mut w, o);
+            live.push(o);
+        }
+    }
+    // Hits on people whose scripts have a say.
+    for (a, h) in HITS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        let o = World::obj(a);
+        let first = ["TakeDamage", "TakeDamageBase"].map(Nm::new).into_iter().find(|n| vm.handles(o, *n));
+        let Some(f) = first.filter(|_| pawns.get(&a).is_some_and(|p| !p.dead)) else {
+            w.let_through(vm, o, h);
+            continue;
+        };
+        let by = w.who_hit(&h);
+        let v = [Val::Int(h.damage.round() as i32), by, v3(h.hit_loc), Val::Vec([0.0; 3]), Val::Name(Nm::new(h.damage_type)), Val::Bool(true)];
+        if env_on!("DXVIEW_SCRIPTLOG") {
+            println!("SCRIPT {} {f} {} {}", lvl.actors[a].name, h.damage, h.damage_type);
+        }
+        w.k.hit = Some(h);
+        vm.event(&mut w, o, f, &v[..if f.lower() == "takedamage" { 5 } else { 6 }]);
+        w.k.hit = None;
+    }
+    // Things used.
+    for class in USES.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        let c = Nm::new(&class);
+        if prog.classes.get(&c).is_none_or(|c| !c.runs) {
+            continue;
+        }
+        let Val::Obj(o) = w.stand_for(c, MadeKind::Held) else { continue };
+        if !vm.has(o) {
+            vm.add(o, c, [(W.owner, Val::Obj(PLAYER))]);
+        }
+        println!("SCRIPT use {class}");
+        let (activate, on) = (Nm::new("Activate"), Nm::new("Activated"));
+        // A second use switches it off (its Activated state's own Activate).
+        if vm.handles(o, activate) {
+            vm.event(&mut w, o, activate, &[]);
+        } else {
+            vm.goto_state(&mut w, o, if vm.in_state(o, on) { Nm::new("DeActivated") } else { on }, Nm::NONE);
+        }
+    }
+    // The dead.
+    for (a, p) in pawns.iter().filter(|p| p.1.dead) {
+        if w.k.dead.insert(*a) && vm.has(World::obj(*a)) {
+            if env_on!("DXVIEW_SCRIPTLOG") {
+                println!("SCRIPT {} died", lvl.actors[*a].name);
+            }
+            let killer = if p.by_player { Val::Obj(PLAYER) } else { Val::None };
+            vm.event(&mut w, World::obj(*a), Nm::new("Died"), &[killer, Val::Name(Nm::new("Shot")), v3(p.pos)]);
+            vm.follow(&mut w, World::obj(*a), Nm::new("Dying"));
         }
     }
     // What happened since: touches and uses, then events by Tag.
@@ -1515,7 +1779,7 @@ pub fn script_system(
         }
     }
     // Time passes. Things scripts made join in.
-    let mut made: Vec<Obj> = w.k.made.iter().filter(|(_, m)| m.kind == MadeKind::Script).map(|(o, _)| *o).collect();
+    let mut made: Vec<Obj> = w.k.made.iter().filter(|(_, m)| matches!(m.kind, MadeKind::Script | MadeKind::Held)).map(|(o, _)| *o).filter(|o| vm.has(*o)).collect();
     made.sort();
     for o in made {
         if !live.contains(&o) {
@@ -1525,10 +1789,17 @@ pub fn script_system(
     let slow = env_on!("DXVIEW_SCRIPTPROF");
     w.k.frame += 1;
     for o in live.clone() {
-        // Decorations far away take turns.
+        let person = w.actor(o).and_then(|a| pawns.get(&a));
+        if let Some(p) = person {
+            if p.dead || !p.in_world {
+                continue;
+            }
+            vm.follow(&mut w, o, Nm::new(p.state));
+        }
+        // Decorations and people far away take turns.
         let mut dt = dt;
-        if let Some(d) = w.actor(o).and_then(|a| decos.get(&a)) {
-            if (d.0 - w.player_pos).length_squared() > 2500.0 * 2500.0 {
+        if let Some(at) = person.map(|p| p.pos).or_else(|| w.actor(o).and_then(|a| decos.get(&a)).map(|d| d.0)) {
+            if (at - w.player_pos).length_squared() > 2500.0 * 2500.0 {
                 if (o.0 as u64 + w.k.frame) % 4 != 0 {
                     continue;
                 }
@@ -1555,15 +1826,22 @@ pub fn script_system(
         }
         keep
     });
+    // New skins.
+    for a in std::mem::take(&mut w.k.dress) {
+        let o = World::obj(a);
+        let Val::Array(skins) = vm.get(&mut w, o, Nm::new("MultiSkins")) else { continue };
+        let mut list: Vec<(u32, String)> =
+            skins.iter().enumerate().filter_map(|(i, s)| if let Val::Asset(_, p) = s { Some((i as u32, p.to_string())) } else { None }).collect();
+        if let (false, Val::Asset(_, p)) = (list.iter().any(|l| l.0 == 0), vm.get(&mut w, o, Nm::new("Skin"))) {
+            list.push((0, p.to_string()));
+        }
+        crate::reskin::request_actor(a, list);
+    }
     // Pawns, decorations and items asked for, with whatever the script set on them since.
     let mut new: Vec<(Obj, Made)> = w.k.made.iter().filter(|(_, m)| matches!(m.kind, MadeKind::New | MadeKind::Item) && m.actor.is_none()).map(|(o, m)| (*o, m.clone())).collect();
     new.sort_by_key(|m| m.0);
     for (o, m) in new {
         let vars = vm.vars(o);
-        if m.kind == MadeKind::Item && vars.is_empty() {
-            // (Only stands for one the player has.)
-            continue;
-        }
         let of = |n: Nm| vars.iter().find(|v| v.0 == n).map(|v| v.1.clone()).unwrap_or(Val::None);
         let (at, rot) = (d3(&of(W.location)), of(W.rotation).rot());
         let mut props: Vec<Property> = vars.iter().filter(|v| v.0 != W.location && v.0 != W.rotation).filter_map(|(n, v)| property(prog, *n, v)).collect();
@@ -1592,13 +1870,24 @@ pub fn script_system(
         *w.k.done.entry(k).or_default() += 1;
     }
     let mut takes: HashSet<(usize, Ev)> = HashSet::new();
+    let mut screened: BTreeSet<usize> = BTreeSet::new();
     for o in live.iter() {
         if let Some(a) = w.actor(*o) {
+            if pawns.contains_key(&a) {
+                if ["TakeDamage", "TakeDamageBase", "FilterDamageType", "ShieldDamage", "ModifyDamage"].iter().any(|n| vm.handles(*o, Nm::new(n))) {
+                    screened.insert(a);
+                }
+                // Talking to people and running into them is the rules' business.
+                continue;
+            }
             takes.extend(Ev::ALL.into_iter().filter(|e| vm.handles(*o, e.name())).map(|e| (a, e)));
         }
     }
     if let Ok(mut t) = TAKES.write() {
         *t = Some(takes);
+    }
+    if let Ok(mut t) = SCREENED.write() {
+        *t = screened;
     }
     for (e, _) in &out {
         println!("SCRIPT event {e}");

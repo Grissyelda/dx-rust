@@ -55,11 +55,17 @@ pub(crate) fn detect_bc1(
 }
 
 /// A TextureImage's pixels for the GPU: (format, mips concatenated). BC1 blocks pass through unless the device
-/// can't take them, then they decode to RGBA8.
+/// can't take them (or the picture's sides aren't multiples of 4, which no device takes: some mods have such), then
+/// they decode to RGBA8.
 pub fn image_data(t: &dx_level::TextureImage) -> (TextureFormat, Vec<u8>, u32) {
+    image_data_for(t, GPU_BC.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn image_data_for(t: &dx_level::TextureImage, gpu_bc: bool) -> (TextureFormat, Vec<u8>, u32) {
+    let blocks = gpu_bc && t.width % 4 == 0 && t.height % 4 == 0;
     let mut data = Vec::new();
     if t.bc3 {
-        if GPU_BC.load(std::sync::atomic::Ordering::Relaxed) {
+        if blocks {
             for m in &t.mips {
                 data.extend_from_slice(m);
             }
@@ -74,7 +80,7 @@ pub fn image_data(t: &dx_level::TextureImage) -> (TextureFormat, Vec<u8>, u32) {
         }
         return (TextureFormat::Rgba8UnormSrgb, data, n.max(1));
     }
-    if t.bc1 && GPU_BC.load(std::sync::atomic::Ordering::Relaxed) {
+    if t.bc1 && blocks {
         for m in &t.mips {
             data.extend_from_slice(m);
         }
@@ -1236,6 +1242,29 @@ pub(crate) fn uv_scroll(
             }
             m.uv_transform =
                 bevy::math::Affine2::from_translation(Vec2::new(off.x.fract(), off.y.fract()));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A compressed picture with odd sides (a mod's 1229 wide one closed the game) goes to the GPU as plain pixels.
+    #[test]
+    fn odd_sized_blocks_decode() {
+        let t = |w: u32, h: u32, bc1: bool| dx_level::TextureImage {
+            name: "x".into(),
+            width: w,
+            height: h,
+            mips: vec![vec![0u8; (w.div_ceil(4) * h.div_ceil(4)) as usize * if bc1 { 8 } else { 16 }]],
+            bc1,
+            bc3: !bc1,
+        };
+        for bc1 in [true, false] {
+            let (f, d, n) = image_data_for(&t(1229, 10, bc1), true);
+            assert_eq!((f, d.len(), n), (TextureFormat::Rgba8UnormSrgb, 1229 * 10 * 4, 1));
+            assert_ne!(image_data_for(&t(1228, 8, bc1), true).0, TextureFormat::Rgba8UnormSrgb);
         }
     }
 }

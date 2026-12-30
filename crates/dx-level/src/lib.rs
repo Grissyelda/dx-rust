@@ -768,7 +768,7 @@ impl TexLib {
                 if from_hd && !tex.masked && self.orig_masked(path) {
                     tex.masked = true;
                 }
-                if let Some(mips) = bc1_mips(&tex) {
+                if let Some(mips) = bc1_mips(&tex).filter(|_| tex.width() % 4 == 0 && tex.height() % 4 == 0) {
                     // (A masked game texture whose HD version has no holes takes them from the game's picture:
                     // decoded below, not kept as BC1.)
                     let holes = bc1_has_holes(&mips[0]);
@@ -816,9 +816,11 @@ impl TexLib {
         if force_mask {
             tex.masked = true;
         }
+        // (Compressed pictures go to the GPU as they are only with sides that are multiples of 4.)
+        let blocks = gpu && bc1_supported() && d.width % 4 == 0 && d.height % 4 == 0;
         let (bc1, bc3, mips) = match d.format {
-            dds::Format::Bc1 if gpu && bc1_supported() => (true, false, d.mips.clone()),
-            dds::Format::Bc3 if gpu && bc1_supported() => (false, true, d.mips.clone()),
+            dds::Format::Bc1 if blocks => (true, false, d.mips.clone()),
+            dds::Format::Bc3 if blocks => (false, true, d.mips.clone()),
             _ => {
                 let mut m = dds::decode_all(&d);
                 // Masked textures see through where alpha is low; opaque ones ignore alpha.

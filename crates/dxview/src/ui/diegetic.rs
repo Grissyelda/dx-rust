@@ -162,6 +162,8 @@ struct Session {
     /// Keypads: the buttons on `rect`, and the display above (or beside) them.
     keys: Option<(Keys, Rect3)>,
     phase: Phase,
+    /// Frames it has been Active: its picture is ready to show after a few (the first ones are blank).
+    ready: u32,
     t: f32,
     /// Seconds the mouse has been off the screen.
     out: f32,
@@ -175,6 +177,19 @@ struct Session {
     desk: (i32, i32, i32),
     /// Live (Doom 3 style): the crosshair is the cursor, the view doesn't move.
     live: bool,
+}
+
+impl Session {
+    /// The terminal's own picture is on its monitor (until then the standby one stays up).
+    fn pictured(&self) -> bool {
+        self.kind == Kind::Computer && self.phase == Phase::Active && self.ready > 3
+    }
+}
+
+/// This terminal will come up on its own monitor: computers.rs shows nothing in the window while it waits for that
+/// (it used to flash up there, on black, for a frame).
+pub fn will_show(lvl: &dx_level::Level, actor: usize) -> bool {
+    enabled() && mesh_actor_of(lvl, actor).is_some_and(|mi| crate::terminals::installed(lvl, mi).is_some())
 }
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
@@ -463,6 +478,7 @@ pub fn diegetic_system(
                     rect,
                     keys: None,
                     phase: Phase::Opening,
+                    ready: 0,
                     t: 0.0,
                     out: 0.0,
                     mouse_uv: None,
@@ -488,6 +504,7 @@ pub fn diegetic_system(
                         rect,
                         keys: Some((*keys, lcd)),
                         phase: Phase::Opening,
+                        ready: 0,
                         t: 0.0,
                         out: 0.0,
                         mouse_uv: None,
@@ -526,6 +543,9 @@ pub fn diegetic_system(
             if s.live {
                 res.block = Some(s.actor);
             }
+        }
+        if s.phase == Phase::Active {
+            s.ready = s.ready.saturating_add(1);
         }
         // The mouse on the screen.
         s.mouse_uv = None;
@@ -700,7 +720,7 @@ pub fn diegetic_system(
         };
     }
     // ---- the screen quad (computers: the UI image; shown once the terminal has opened)
-    let show_screen = guard.as_ref().is_some_and(|s| s.kind == Kind::Computer && s.phase == Phase::Active);
+    let show_screen = guard.as_ref().is_some_and(|s| s.pictured());
     let cam_img = res.cam.as_ref().map(|c| c.1.clone());
     if let (Some(s), Some(img)) = (guard.as_ref(), cam_img.as_ref()) {
         if s.kind == Kind::Computer {
@@ -1006,7 +1026,7 @@ pub fn standby_system(
     }
     let eye = ue(cam.translation());
     let fwd = ue(cam.translation() + *cam.forward()) - eye;
-    let busy = SESSION.lock().ok().and_then(|s| s.as_ref().filter(|s| s.kind == Kind::Computer && s.phase == Phase::Active).map(|s| s.actor));
+    let busy = SESSION.lock().ok().and_then(|s| s.as_ref().filter(|s| s.pictured()).map(|s| s.actor));
     let mut want: Vec<(f64, usize)> = Vec::new();
     for (k, (actor, _, rect, _, _)) in res.list.as_ref().unwrap().iter().enumerate() {
         if Some(*actor) == busy || crate::scriptworld::is_hidden(*actor) {

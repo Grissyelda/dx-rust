@@ -313,7 +313,7 @@ pub fn body_for(mesh: &str) -> Option<&'static Body> {
 }
 
 /// The textures Deus Ex hides a mesh section with.
-fn is_mask(name: &str) -> bool {
+pub(crate) fn is_mask(name: &str) -> bool {
     let n = name.rsplit('.').next().unwrap_or(name).to_ascii_lowercase();
     matches!(n.as_str(), "graymasktex" | "blackmasktex" | "pinkmasktex")
 }
@@ -1080,7 +1080,7 @@ fn write_bones(s: &SkelBody, tfs: &mut Query<&mut Transform, Without<SkelBody>>)
 /// The sequence a frame belongs to: the one starting there, else the shortest holding it. (Deus Ex meshes list an
 /// "All" sequence over every frame first; taking the first match named every pose and mouth shape "All", so no
 /// person walked, gestured or moved their lips.)
-fn seq_name(mesh: &dx_level::actors::AnimMesh, frame: usize) -> Option<&str> {
+pub(crate) fn seq_name(mesh: &dx_level::actors::AnimMesh, frame: usize) -> Option<&str> {
     let holds = |s: &&unreal_pkg::mesh::AnimSeq| frame >= s.start_frame.max(0) as usize && frame < (s.start_frame.max(0) + s.num_frames.max(1)) as usize;
     mesh.seqs
         .iter()
@@ -2523,4 +2523,54 @@ mod face_uv {
         }
     }
 
+}
+
+/// JC's rebuilt body (or his outfit's, or hers) posed by itself, for a picture of him (ui/holo.rs): idling, his arms held a
+/// little off.
+/// Metres, feet at 0, facing +z, its own left toward +x.
+pub struct Figure {
+    pub body: &'static Body,
+    rig: &'static Rig,
+    pose: Vec<Trs>,
+    globals: Vec<Mat4>,
+    /// Rig node of each of the body's joints.
+    nodes: Vec<usize>,
+}
+
+impl Figure {
+    pub fn new(mesh: &str) -> Option<Figure> {
+        let body = body_for(mesh)?;
+        let rig = &rigs()[body.female as usize];
+        let nodes = body.joint_names.iter().map(|n| rig.names.iter().position(|r| r == n).unwrap_or(0)).collect();
+        Some(Figure { body, rig, pose: rig.rest.clone(), globals: Vec::new(), nodes })
+    }
+
+    /// Breathing at time `t`.
+    pub fn idle(&mut self, t: f32) {
+        if let Some(c) = clip_for(self.rig, "BreatheLight", self.body.female) {
+            let long = c.frames() as f32 / CLIP_FPS;
+            sample(self.rig, c, (t * 0.5).rem_euclid(long), true, &mut self.pose);
+        }
+        globals(self.rig, &self.pose, &mut self.globals);
+        for (side, turn) in [(".L", 0.30f32), (".R", -0.30)] {
+            let Some(at) = self.joint(&format!("DEF-upper_arm{side}")) else { continue };
+            let m = Mat4::from_translation(at) * Mat4::from_rotation_z(turn) * Mat4::from_translation(-at);
+            for (n, g) in self.rig.names.iter().zip(&mut self.globals) {
+                if n.contains(side) && ["upper_arm", "forearm", "hand", "f_", "thumb"].iter().any(|k| n.contains(k)) {
+                    *g = m * *g;
+                }
+            }
+        }
+    }
+
+    /// Where a bone starts.
+    pub fn joint(&self, name: &str) -> Option<Vec3> {
+        let i = self.rig.names.iter().position(|n| n == name)?;
+        self.globals.get(i).map(|g| g.w_axis.truncate())
+    }
+
+    /// Each joint's matrix for the body's vertices as they are stored.
+    pub fn skin(&self) -> Vec<Mat4> {
+        self.nodes.iter().zip(&self.body.ibm).map(|(n, ibm)| self.globals[*n] * *ibm).collect()
+    }
 }

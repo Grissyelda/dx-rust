@@ -493,8 +493,8 @@ pub fn glow_system(
         }
     });
     let healed: Vec<usize> = HEALED.lock().map(|mut g| std::mem::take(&mut *g)).unwrap_or_default();
-    if !healed.is_empty() {
-        // The screen: a soft green pulse.
+    if !healed.is_empty() && !crate::healui::active() {
+        // The screen: a soft green pulse (the figure of Diegetic Healing shows it better).
         ph.flash = ph.flash.max(0.35);
         ph.flash_color = [0.25, 0.9, 0.5];
     }

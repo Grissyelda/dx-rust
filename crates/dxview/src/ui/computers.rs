@@ -246,6 +246,8 @@ pub struct Computers {
     pending: HashMap<usize, CompSave>,
     /// The UI camera the nodes render through while diegetic (diegetic.rs).
     ui_target: Option<Entity>,
+    /// Frames an open terminal has waited for its monitor (diegetic::will_show).
+    dg_wait: u32,
     /// What the diegetic desktop was last drawn for (redrawn when the clock or user changes).
     desk_key: String,
 }
@@ -803,8 +805,12 @@ fn show_open_state(
     layer_nodes: &mut Query<(&mut bevy::ui::Node, &mut Visibility, &MaterialNode<HudLayer>), (Without<ImageNode>, Without<Backdrop>)>,
     feed_nodes: &mut Query<(&mut bevy::ui::Node, &mut Visibility, &mut ImageNode), (Without<MaterialNode<HudLayer>>, Without<Backdrop>)>,
 ) -> bool {
-    let CompCx { st, binds, .. } = cx;
+    let CompCx { st, binds, lvl, .. } = cx;
     let is_open = st.term.is_some();
+    // Its monitor isn't ready for a frame or two.
+    let wait = st.term.as_ref().is_some_and(|t| fr.dg.is_none() && crate::diegetic::will_show(lvl, t.actor));
+    st.dg_wait = if wait { st.dg_wait.saturating_add(1) } else { 0 };
+    let wait = wait && st.dg_wait < 20;
     OPEN.store(is_open, Ordering::Relaxed);
     OPEN_ACTOR.store(st.term.as_ref().map_or(usize::MAX, |t| t.actor), Ordering::Relaxed);
     if is_open {
@@ -813,9 +819,9 @@ fn show_open_state(
     let nodes = st.nodes.as_mut().unwrap();
     if let Ok(mut v) = backdrop.get_mut(nodes.backdrop) {
         // (Diegetic: the desktop stands in for the black backdrop.)
-        v.set_if_neq(if is_open && fr.dg.is_none() { Visibility::Inherited } else { Visibility::Hidden });
+        v.set_if_neq(if is_open && !wait && fr.dg.is_none() { Visibility::Inherited } else { Visibility::Hidden });
     }
-    if !is_open {
+    if !is_open || wait {
         st.desk_key.clear();
         for e in [nodes.comp.e, nodes.overlay.e, nodes.hack.e, nodes.accounts.e, nodes.cursor.e, nodes.desk.e] {
             if let Ok((_, mut v, _)) = layer_nodes.get_mut(e) {

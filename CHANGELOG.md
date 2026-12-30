@@ -7,8 +7,19 @@
   models and conversations are used; new kinds of items and people act like the original they are built on. A mod's
   own page lists its maps: *Play* starts a new game there. The scripts of its own missions, triggers and
   objects run, in a closed engine that can reach neither your files nor the network and stops a script that never ends.
-  Its people, weapons and items don't run theirs yet, and overhauls that change the game's code can't be played yet;
-  both are on the [roadmap](ROADMAP.md).
+  Its people, weapons and items keep their own numbers, names and looks and have begun to run their scripts too (being
+  tested). Overhauls that change the game's code can't be played yet; they are on the [roadmap](ROADMAP.md).
+- **Diegetic Healing, redone**: hold Alt with a medkit (controller: LT) and JC himself stands before you as a hologram, coat,
+  shades and outfit included, breathing, each part of him colored by its health. He opens on the part that is worst
+  off and turns a little toward the medkit; a tag shows its health and what the medkit will give. Treating it runs a
+  band of light over the part and its color climbs back. The black box is gone.
+- **The city's lights hold still**: the windows of the Modern City flickered and swam as you walked (every pixel of a wall
+  took it for a different building). They are now the same windows wherever you stand, and much sharper.
+- **Crash fixed**: high-resolution textures (Helios and other .dds packs) whose size isn't a multiple of four could stop the
+  game while a map loaded, often at the intro.
+- **Smaller fixes**: people killed before switching Classic / Modern no longer run in place afterwards; the GEP gun's scorch
+  mark lies on the ground instead of hanging in the air where someone stood; dialogue choices wait 0.8 seconds
+  instead of 1.5 while you skip; terminals used in the world no longer flash the old full-screen picture first.
 - **Modern needs no mods**: *Perks* (small talents bought with skill points on the Skills screen) are built in, with their own
   names, prices and numbers, and are a switch in *Enhancements*; they no longer read anything from GMDX. Perks in old
   saves are kept. Modern Deathmatch no longer needs Augmentique either: without it you play as JC, with it you get
@@ -67,8 +78,10 @@
   street below.
 - **Floodlit Statue** (*Enhancements*, on in Modern): the Statue of Liberty is weathered copper in floodlight, with
   shadows in its folds, and lamps shine up the pedestal. The damage stays, and so does the head in the yard.
-- **Harbor Life** (*Enhancements*, on in Modern): flashing buoys, patrol boats with wakes and searchlights, a distant
-  helicopter, and searchlights over Liberty Island. Scenery only: nothing out there sees you.
+- **Harbor Life** (*Enhancements*, on in Modern): flashing buoys, patrol boats with wakes and searchlights, a fast launch with
+  a blue light, lit ferries crossing over, a tug hauling a barge of gravel, a dredger at work and a container ship far
+  out, each on its own round at its own time, with a horn now and then (*Soundscape*); a distant helicopter, and
+  searchlights over Liberty Island. Scenery only: nothing out there sees you.
 - In the rain, water drips and runs off the edges of roofs and ledges, and goes on for a while after it stops.
   With *Wet Ground* on, drops gather on the rifle's scope and on window glass that faces the sky, and JC's coat darkens
   a little and carries a few beads.

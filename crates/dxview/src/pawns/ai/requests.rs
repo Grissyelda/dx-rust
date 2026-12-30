@@ -83,6 +83,8 @@ pub enum WorldReq {
     /// Each body part at least this much, as the scripts list them (head, torso, left leg, right leg, left arm,
     /// right arm); GenerateTotalHealth after.
     MinParts(Sel, [f32; 6]),
+    /// A number of the pawn's own that a mod's script changed: GroundSpeed, SightRadius, HearingThreshold, BaseAccuracy.
+    Number(Sel, &'static str, f32),
     /// A scripted state that only loops one animation and ignores everything (The Nameless Mod's
     /// ScaraKing.ScaraBan: LoopAnim('Shocked')).
     LoopAnim(Sel, &'static str),
@@ -320,6 +322,12 @@ pub fn world_system(
                 WorldReq::MinHealth(sel, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => {
                     npc.min_health = *v;
                 }
+                WorldReq::Number(sel, what, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => match *what {
+                    "groundspeed" => npc.params.ground_speed = v.max(0.0) as f64,
+                    "sightradius" => npc.sight_radius = v.max(0.0) as f64,
+                    "hearingthreshold" => npc.hear_threshold = *v,
+                    _ => npc.base_accuracy = *v,
+                },
                 WorldReq::HomeHere(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.home = deco.body.location;
                     npc.home_yaw = npc.yaw;

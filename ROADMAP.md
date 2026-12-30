@@ -33,7 +33,8 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Surfaces, signs and windows**: sharper textures with real grain, deeper brick, grime where walls meet the ground;
      signs and lit windows that throw their light on the street, windows with curtains and depth behind them (done).
    - **Statue and stonework**: finer detail and proper floodlighting on the statue and its base (done).
-   - **Harbor life**: searchlights, patrol boats with wakes, buoy lights, distant helicopters (done).
+   - **Harbor life**: searchlights, patrol boats, ferries, tugs and freighters with wakes, buoy lights, distant helicopters
+     (done).
    - **Rain on things**: water running off roof edges, drops on the scope and on window glass, JC's coat (done).
    - **Heavier firefights**: gun smoke that hangs in the light, brighter flashes, chips and dust off cover, steam from
      grates (done).
@@ -41,13 +42,17 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark (done).
    - **Street detail**: gutters, swaying cables, pipes, ledges and curbs (done).
    - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows (done).
-8. **Mod loader**: install any classic Deus Ex mod and play it. Modern itself needs no mods (done). Mods may run their own
+8. **Living interface**: menus and HUD with depth and movement, built on the original's designs: screens that open,
+   breathe and answer the cursor, the health display and augmentations as holograms like the new healing. An option;
+   the original's flat screens stay.
+9. **Mod loader**: install any classic Deus Ex mod and play it. Modern itself needs no mods (done). Mods may run their own
    code; the base game stays Rust.
    - **Install and report** (in, being tested): any mod's folder or download, with a plain list of what works and what
      doesn't yet. Textures, sounds, models, maps and conversations work.
    - **New items and people** (started): a mod's own classes, treated as the original class they are built on.
    - **Mod scripts** (started): a mod's compiled scripts run in a closed engine, with no access to your files or the
-     network and limits on their time. Its missions, triggers and objects run theirs; its people, weapons and items next.
+     network and limits on their time. Its missions, triggers and objects run theirs; its people, weapons and items have
+     begun to (being tested).
    - **Overhauls**: a mod that replaces the game's own code plays as a game of its own, one at a time, with its own
      saves. Only what it changes from the original is run.
    - **Test mods**: The Nameless Mod and GMDX.

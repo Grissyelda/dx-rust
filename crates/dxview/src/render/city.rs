@@ -20,7 +20,7 @@ pub struct CityParams {
     pub a: Vec4,
     pub haze: Vec4,
     pub moon: Vec4,
-    /// x: which city (0 New York, 1 Hong Kong, 2 Paris).
+    /// x: which city (0 New York, 1 Hong Kong, 2 Paris), yz: the middle of the map (world x, z).
     pub b: Vec4,
 }
 
@@ -131,7 +131,8 @@ impl Build {
             self.pos.push(p[i].to_array());
             self.normal.push(n.to_array());
             self.uv.push(uv[i]);
-            self.id.push([look.seed, kind as u32 as f32]);
+            // (On the steps the shader snaps it back to: see city.wesl.)
+            self.id.push([(look.seed * 8192.0).round() / 8192.0, kind as u32 as f32]);
             self.color.push([look.tint[0], look.tint[1], look.tint[2], look.tall / 1000.0]);
         }
         self.index.extend([k, k + 1, k + 2, k, k + 2, k + 3]);
@@ -454,9 +455,9 @@ pub fn lights(pano: &Panorama, site: &Site, seed: &mut u64) -> Build {
 const CLEAR: f32 = 1.0 / 9500.0;
 const STORMY: f32 = 1.0 / 1900.0;
 
-fn params(ground: f32, lvl: &dx_level::Level, which: f32) -> CityParams {
+fn params(ground: f32, lvl: &dx_level::Level, which: f32, eye: Vec3) -> CityParams {
     let moon = crate::shafts::moon_dir(lvl).unwrap_or(Vec3::new(0.3, 0.8, 0.5));
-    CityParams { a: Vec4::new(ground, CLEAR, 0.0, 1.0), haze: Vec4::new(0.036, 0.021, 0.013, 0.0), moon: moon.extend(1.0), b: Vec4::new(which, 0.0, 0.0, 0.0) }
+    CityParams { a: Vec4::new(ground, CLEAR, 0.0, 1.0), haze: Vec4::new(0.036, 0.021, 0.013, 0.0), moon: moon.extend(1.0), b: Vec4::new(which, eye.x, eye.z, 0.0) }
 }
 
 /// How far out the towers begin: a mile and more across a harbour, a few streets away where the photo towers over the map
@@ -503,7 +504,7 @@ pub fn build(
     }
     println!("city: {} buildings from {base:.0} m out, {} triangles, in {} ms", city.buildings, city.index.len() / 3, t0.elapsed().as_millis());
     let glow = lights(&pano, &site, seed);
-    spawn(commands, meshes, materials, city, glow, params(ground, lvl, 0.0));
+    spawn(commands, meshes, materials, city, glow, params(ground, lvl, 0.0, site.eye));
     true
 }
 
@@ -532,7 +533,7 @@ pub fn build_own(
         _ => return,
     };
     println!("city: {} buildings from {:.0} m out, street at {:.0} m, {} triangles, in {} ms", city.buildings, site.base, site.ground, city.index.len() / 3, t0.elapsed().as_millis());
-    spawn(commands, meshes, materials, city, glow, params(site.ground, lvl, k));
+    spawn(commands, meshes, materials, city, glow, params(site.ground, lvl, k, site.eye));
 }
 
 fn spawn(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<CityMaterial>, city: Build, glow: Build, params: CityParams) {
