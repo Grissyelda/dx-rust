@@ -132,7 +132,7 @@ pub(super) fn draw_hit(
     // Children, bottom first: the body outline, the parts, the bars. (3D HUD: he stands there himself.)
     let figure = crate::hud3d::body();
     if let Some((_, p)) = &figure {
-        c.lay(crate::hud3d::BODY.0, crate::hud3d::BODY.1, p);
+        c.lay(crate::hud3d::BODY.0, crate::hud3d::BODY.1, p.w, &p.px);
     } else if let Some(t) = hud.ui(assets, "HUDHitDisplay_Body") {
         c.texture(24, 15, 34, 68, 0, 0, &t, Style::Translucent, COL_ARMOR);
     }

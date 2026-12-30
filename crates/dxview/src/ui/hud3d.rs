@@ -340,7 +340,7 @@ pub fn hud3d_system(
         if c == class {
             let pic = bevy::tasks::block_on(task);
             let mut canvas = Canvas::new(ICON.0, ICON.1, s);
-            canvas.lay(0, 0, &pic);
+            canvas.lay(0, 0, pic.w, &pic.px);
             // What the belt writes over its picture.
             if let Some(f) = hud.font(&mut assets, "FontTiny") {
                 let text = hud.belt_text(&mut assets, slot, &inv);

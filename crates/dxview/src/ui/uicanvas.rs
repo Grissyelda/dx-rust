@@ -239,11 +239,12 @@ impl Canvas {
         self.said.clear();
     }
 
-    /// A picture of device pixels (hud3d.rs) laid over what's there, its corner at (x, y).
-    pub fn lay(&mut self, x: i32, y: i32, p: &crate::hud3d::Picture) {
+    /// A picture of device pixels, `w` across (colour and coverage: hud3d.rs), laid over what's there, its corner at (x, y).
+    #[allow(dead_code)]
+    pub fn lay(&mut self, x: i32, y: i32, w: usize, px: &[[f32; 4]]) {
         let (row, s) = ((self.w * self.s) as usize, self.s);
         let (x0, y0) = ((x * s).max(0) as usize, (y * s).max(0) as usize);
-        for (j, line) in p.px.chunks_exact(p.w.max(1)).enumerate().take(((self.h * s) as usize).saturating_sub(y0)) {
+        for (j, line) in px.chunks_exact(w.max(1)).enumerate().take(((self.h * s) as usize).saturating_sub(y0)) {
             for (i, c) in line.iter().enumerate().take(row.saturating_sub(x0)) {
                 let a = c[3];
                 if a > 0.0 {
