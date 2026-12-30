@@ -406,7 +406,10 @@ pub fn frob_system(
     // Carrying a body (POVCorpse in hand), ParseRightClick still frobs a door or a device it points at; anything
     // else and the click throws the body (weapons.rs, which asks frobui::body_frob() first).
     let with_body = weapons.corpse.is_some();
-    if !wants || carrying.consumed || carrying.held.is_some() || (with_body && !crate::frobui::body_frob()) {
+    // A mod's script passing a use on to the original's rules (scripts.rs).
+    let passed = crate::scripts::take_frob().and_then(|a| blockers.list.iter().position(|c| c.actor == a));
+    let clicked = wants && !carrying.consumed && carrying.held.is_none() && (!with_body || crate::frobui::body_frob());
+    if !clicked && passed.is_none() {
         return;
     }
     // Ray from the eye, MaxFrobDistance (112 units) long.
@@ -422,7 +425,7 @@ pub fn frob_system(
     let wall = level.collision.trace(eye, end, small).fraction;
     let ray = FrobRay { eye, dir, end, small, wall };
     // A dart or throwing knife stuck in a wall, before anything else on the ray (DeusExProjectile.Frob).
-    if !only_tool && !punch_only {
+    if !only_tool && !punch_only && passed.is_none() {
         if let Some((class, weapon)) = crate::projectiles::grab(eye, dir, 112.0 * wall, 12.0) {
             if weapon {
                 let d = assets.classes.defaults(&class);
@@ -443,8 +446,8 @@ pub fn frob_system(
     let best = nearest_target(level, &blockers, &mv, ray, &items, &bodies, &grenades);
     let best = narrow_target(best, level, &blockers, &hacking, ray, tool, only_tool, with_body);
     // A test run's "frob this device" (loader GOTO "secs;<Actor>;frob"): as if the player looked at it.
-    let best = FORCE_DEVICE.lock().ok().and_then(|mut f| f.take()).map(|b| (Target::Device(b), 0.0)).or(best);
-    if punch_only {
+    let best = FORCE_DEVICE.lock().ok().and_then(|mut f| f.take()).or(passed).map(|b| (Target::Device(b), 0.0)).or(best);
+    if punch_only && passed.is_none() {
         let presses = matches!(best, Some((Target::Device(b), _))
             if blockers.list.get(b).and_then(|c| level.actors.get(c.actor)).is_some_and(|a| crate::trestkon::punch_presses(&a.class)));
         if !presses {
@@ -537,7 +540,7 @@ fn nearest_target(
             }
             continue;
         }
-        if !device_like(&level.actors[c.actor]) {
+        if !device_like(&level.actors[c.actor]) && !crate::scripts::takes(c.actor, crate::scripts::Ev::Frob) {
             continue;
         }
         if let Some(t) = ray_cylinder(eye, end, c.center, c.radius + 2.0, c.height + 2.0) {
@@ -1409,6 +1412,10 @@ fn frob_device(
         .as_deref()
         .filter(|t| cx.only_tool && (*t == "Multitool" || *t == "Lockpick"));
     println!("FROB device {} ({})", a.name, a.class);
+    // A mod's own script for it.
+    if !crate::scripts::passed(blockers.list[b].actor) && crate::scripts::hand_over(blockers.list[b].actor, crate::scripts::Ev::Frob, None) {
+        return;
+    }
     // The Nameless Mod's easter eggs (EasterEgg.Frob): recorded, 50 skill points, gone.
     if crate::tnmeggs::is_egg(&a.class) {
         let msg = crate::tnmeggs::frob(&a.props);

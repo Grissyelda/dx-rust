@@ -567,6 +567,7 @@ fn reset_modules() {
     crate::info::reset_level();
     crate::zones::reset_level();
     crate::logic::reset_level();
+    crate::scripts::reset_level();
     crate::hanging::reset_level();
     crate::stamina::reset_level();
     crate::smartai::reset_level();
@@ -1061,7 +1062,12 @@ fn dev_goto(world: &mut World) {
                 let ev = crate::devices::name_prop(&lvl.actors[i].props, "Event");
                 let code = Some(crate::devices::code_of(&lvl.actors[i].props)).filter(|c| !c.is_empty()).unwrap_or_else(|| "1234".to_string());
                 let seat = crate::overwatch::enabled() && crate::overwatch::is_seat(&class);
-                if crate::computers::is_terminal(&class) && !seat {
+                if crate::scripts::takes(i, crate::scripts::Ev::Frob) {
+                    if let Some(b) = world.resource::<crate::actors::Blockers>().list.iter().position(|c| c.actor == i) {
+                        *crate::pickups::FORCE_DEVICE.lock().unwrap_or_else(|e| e.into_inner()) = Some(b);
+                        world.resource_mut::<crate::pickups::FrobRequest>().0 = true;
+                    }
+                } else if crate::computers::is_terminal(&class) && !seat {
                     crate::computers::frob(i);
                 } else if seat {
                     // An Overwatch seat: through the player's Use (pickups.rs), as at the computer.

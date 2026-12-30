@@ -239,7 +239,9 @@ pub fn mission_system(
             }
             lddp_first_frame(&st.map, fl);
             first_frame(lvl, &st.map, fl);
-            if mission >= 2 {
+            if crate::scripts::runs_mission(lvl) {
+                crate::scripts::mission_turn("FirstFrame");
+            } else if mission >= 2 {
                 let map = st.map.clone();
                 let st = &mut *st;
                 let mut c = ctx(lvl, fl, &map, mission, &npcs, &decos, &mut movers, &mut assets, &player, &ph, &mut st.vars, &mut st.seed, time.elapsed_secs_f64());
@@ -249,6 +251,11 @@ pub fn mission_system(
                 crate::missions::first_frame(&mut c);
             }
         }
+    }
+    // A mod's own mission script (scripts.rs) instead of the original's.
+    if crate::scripts::runs_mission(lvl) {
+        crate::scripts::mission_turn("Timer");
+        return;
     }
     if mission >= 2 {
         let map = st.map.clone();

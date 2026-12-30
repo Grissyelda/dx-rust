@@ -6,6 +6,7 @@
 use crate::actors::{Blockers, Deco, MeshActorRef};
 use crate::LevelRes;
 use bevy::prelude::*;
+use glam::DVec3;
 use std::collections::HashSet;
 use std::sync::Mutex;
 use unreal_pkg::props::{find, Value};
@@ -82,6 +83,8 @@ pub enum ActorReq {
     Vehicle(ActorSel, bool),
     /// DesiredRotation.Yaw (turned at RotationRate).
     Yaw(ActorSel, i32),
+    /// SetLocation / SetRotation: there at once.
+    Place(ActorSel, Option<DVec3>, Option<[i32; 3]>),
     Restore(Vec<usize>),
 }
 
@@ -108,7 +111,7 @@ pub fn scriptworld_system(
     time: Res<Time>,
     level: Res<LevelRes>,
     mut blockers: ResMut<Blockers>,
-    mut q: Query<(Entity, &MeshActorRef, &mut Visibility, Option<&mut Deco>)>,
+    mut q: Query<(Entity, &MeshActorRef, &mut Visibility, Option<&mut Deco>, &mut Transform)>,
     mut turning: Local<Turning>,
     mut map_gen: Local<u64>,
     mut started: Local<bool>,
@@ -123,7 +126,7 @@ pub fn scriptworld_system(
         *started = true;
         // Vehicles.PostBeginPlay: bInWorld=False ones leave the world at once.
         let mut out = Vec::new();
-        for (_, mr, _, _) in &q {
+        for (_, mr, ..) in &q {
             let a = &lvl.actors[lvl.mesh_actors[mr.0].actor];
             if crate::classtree::is_a(&a.class, "Vehicles") && dx_level::actors::out_of_world(&a.props) {
                 out.push(mr.0);
@@ -136,7 +139,7 @@ pub fn scriptworld_system(
         // The Nameless Mod: its bodies, datacubes and decorations placed with bInWorld=False wait out of the world
         // until a mission script's EnterWorld (pawns are ai.rs's).
         if crate::tnmmode::active() {
-            for (_, mr, _, _) in &q {
+            for (_, mr, ..) in &q {
                 let ai = lvl.mesh_actors[mr.0].actor;
                 let a = &lvl.actors[ai];
                 if dx_level::actors::out_of_world(&a.props)
@@ -151,7 +154,7 @@ pub fn scriptworld_system(
     for r in reqs {
         if let ActorReq::Restore(list) = &r {
             let set: HashSet<usize> = list.iter().copied().collect();
-            for (_, mr, mut vis, _) in &mut q {
+            for (_, mr, mut vis, ..) in &mut q {
                 let ai = lvl.mesh_actors[mr.0].actor;
                 let hide = set.contains(&ai);
                 vis.set_if_neq(if hide { Visibility::Hidden } else { Visibility::Inherited });
@@ -164,12 +167,12 @@ pub fn scriptworld_system(
             }
             continue;
         }
-        for (e, mr, mut vis, deco) in &mut q {
+        for (e, mr, mut vis, mut deco, mut tf) in &mut q {
             let ai = lvl.mesh_actors[mr.0].actor;
             let a = &lvl.actors[ai];
             let tag = tag_of(&a.props);
             let sel = match &r {
-                ActorReq::Hide(s, _) | ActorReq::Destroy(s) | ActorReq::Vehicle(s, _) | ActorReq::Yaw(s, _) => s,
+                ActorReq::Hide(s, _) | ActorReq::Destroy(s) | ActorReq::Vehicle(s, _) | ActorReq::Yaw(s, _) | ActorReq::Place(s, _, _) => s,
                 ActorReq::Restore(_) => continue,
             };
             let hit = match &sel.tag {
@@ -232,6 +235,21 @@ pub fn scriptworld_system(
                     turning.0.retain(|t| t.0 != e);
                     turning.0.push((e, *yaw, rate));
                 }
+                ActorReq::Place(_, to, rot) => {
+                    let Some(d) = deco.as_mut() else { continue };
+                    if let Some(r) = rot {
+                        d.rotation = *r;
+                        d.spun = true;
+                    }
+                    if let Some(to) = to {
+                        let by = *to - d.body.location;
+                        d.body.location = *to;
+                        tf.translation += Vec3::from(dx_level::ue_to_bevy(by.as_vec3().to_array()));
+                        if let Some(b) = blocker {
+                            blockers.list[b].center += by;
+                        }
+                    }
+                }
                 _ => {}
             }
         }
@@ -239,7 +257,7 @@ pub fn scriptworld_system(
     // DesiredRotation: turn toward the goal yaw at RotationRate (shortest way round).
     let dt = time.delta_secs_f64().min(0.1);
     turning.0.retain(|(e, goal, rate)| {
-        let Ok((_, _, _, Some(mut d))) = q.get_mut(*e) else { return false };
+        let Ok((_, _, _, Some(mut d), _)) = q.get_mut(*e) else { return false };
         let cur = d.rotation[1];
         let diff = ((goal - cur) % 65536 + 65536 + 32768) % 65536 - 32768;
         let step = (rate * dt) as i32;

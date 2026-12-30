@@ -455,6 +455,13 @@ impl ConState {
         crate::sound::play_player("DeusExSounds.UserInterface.LogGoalAdded", 1.0, 0.0);
     }
 
+    /// A goal's text, set after it was added (DeusExGoal.SetText).
+    pub fn set_goal_text(&mut self, name: &str, text: &str) {
+        if let Some(g) = self.goals.iter_mut().find(|g| g.name.eq_ignore_ascii_case(name)) {
+            g.text = text.to_string();
+        }
+    }
+
     /// Player.ClientMessage from a mission script.
     pub fn message(&mut self, text: &str) {
         self.messages.push(text.to_string());

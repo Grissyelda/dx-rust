@@ -5,8 +5,10 @@
 - **Any Deus Ex mod** (first step): *Settings > Mods > Add Another Mod...* takes any mod's download or folder. DX RUST looks it
   over and says plainly what works and what doesn't yet, and whether files are missing. New maps, textures, sounds, music,
   models and conversations are used; new kinds of items and people act like the original they are built on. A mod's
-  own page lists its maps: *Play* starts a new game there. Scripts of a mod's own don't run yet, and overhauls that
-  change the game's code can't be played yet; both are on the [roadmap](ROADMAP.md).
+  own page lists its maps: *Play* starts a new game there. The scripts of its own missions, triggers and
+  objects run, in a closed engine that can reach neither your files nor the network and stops a script that never ends.
+  Its people, weapons and items don't run theirs yet, and overhauls that change the game's code can't be played yet;
+  both are on the [roadmap](ROADMAP.md).
 - **Modern needs no mods**: *Perks* (small talents bought with skill points on the Skills screen) are built in, with their own
   names, prices and numbers, and are a switch in *Enhancements*; they no longer read anything from GMDX. Perks in old
   saves are kept. Modern Deathmatch no longer needs Augmentique either: without it you play as JC, with it you get

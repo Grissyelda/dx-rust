@@ -1040,12 +1040,12 @@ fn apply_pawn_orders(
                 npc.set_orders(lvl, orders, orders_tag, player_center, now);
             }
             crate::triggers::PawnOrder::Script { sel, orders, orders_tag }
-                if sel_hit(sel, &lvl.actors[npc.actor].class, &npc.bind_name, my_tag) =>
+                if sel_hit(sel, &lvl.actors[npc.actor].class, &npc.bind_name, my_tag, npc.actor) =>
             {
                 npc.set_orders(lvl, orders, orders_tag, player_center, now);
             }
             crate::triggers::PawnOrder::Ally { sel, alliance, level, permanent }
-                if sel_hit(sel, &lvl.actors[npc.actor].class, &npc.bind_name, my_tag) =>
+                if sel_hit(sel, &lvl.actors[npc.actor].class, &npc.bind_name, my_tag, npc.actor) =>
             {
                 npc.alliances.change_ally(alliance, *level, *permanent, false);
                 if !npc.hates("Player") && npc.target == Some(Target::Player) {

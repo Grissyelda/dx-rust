@@ -46,8 +46,8 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Install and report** (in, being tested): any mod's folder or download, with a plain list of what works and what
      doesn't yet. Textures, sounds, models, maps and conversations work.
    - **New items and people** (started): a mod's own classes, treated as the original class they are built on.
-   - **Mod scripts**: a mod's compiled scripts run in a closed engine, with no access to your files or the network and
-     limits on their time.
+   - **Mod scripts** (started): a mod's compiled scripts run in a closed engine, with no access to your files or the
+     network and limits on their time. Its missions, triggers and objects run theirs; its people, weapons and items next.
    - **Overhauls**: a mod that replaces the game's own code plays as a game of its own, one at a time, with its own
      saves. Only what it changes from the original is run.
    - **Test mods**: The Nameless Mod and GMDX.

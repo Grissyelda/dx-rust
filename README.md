@@ -177,8 +177,10 @@ Folder...* takes one folder holding mods you unpacked yourself (or set each mod 
 one off).
 
 **Any other mod:** *Settings > Mods > Add Another Mod...* takes any Deus Ex mod's download or folder. Its page says what
-works and what doesn't yet, and lists its maps to play. Maps, textures, sounds, models and conversations work; a mod's own
-scripts don't run yet, and overhauls that change the game's code can't be played yet.
+works and what doesn't yet, and lists its maps to play. Maps, textures, sounds, models and conversations work, and the
+scripts of a mod's own missions, triggers and objects run, in a closed engine that can't reach your files or the network.
+Its own people, weapons and items still act like the original they are built on, and overhauls that change the game's code
+can't be played yet.
 
 With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),

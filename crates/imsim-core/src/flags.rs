@@ -37,6 +37,11 @@ impl FlagBase {
         self.set(name, FlagValue::Bool(v), self.default_exp);
     }
 
+    /// Set with the expiration scripts give when they name none.
+    pub fn set_default(&mut self, name: &str, v: FlagValue) {
+        self.set(name, v, self.default_exp);
+    }
+
     // native: FlagBase.SetDefaultExpiration
     pub fn set_default_expiration(&mut self, mission: i32) {
         self.default_exp = mission;

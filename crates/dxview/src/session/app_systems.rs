@@ -330,6 +330,7 @@ pub(crate) fn add_mission_systems(app: &mut App) {
         .add_systems(Update, breath::breath_system.before(particles::particle_system).run_if(tnmmode::active))
         .add_systems(Update, radish::silhouette_system.after(skeletal::mirror_skel_system))
         .add_systems(Update, tnmaugs::tnm_aug_system.before(weapons::weapon_system).before(ai::npc_system))
+        .add_systems(Update, scripts::script_system.after(mission::mission_system).after(devices::device_system).run_if(scripts::on))
         .add_systems(Update, scriptworld::scriptworld_system.after(mission::mission_system))
         .add_systems(Update, missions::mission_fx_system.after(mission::mission_system))
         .add_systems(Update, credits::credits_system)

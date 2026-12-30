@@ -459,6 +459,7 @@ pub fn device_system(
         if on {
             crate::achievements::event(&lvl.name, &name);
         }
+        crate::scripts::dispatch(&name, on);
         crate::triggers::dispatch(&name, on);
         crate::logic::event(&name, on);
         crate::particles::event(&name, on);

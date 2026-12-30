@@ -30,7 +30,18 @@ pub struct ActorInfo {
     pub props: Vec<Property>,
 }
 
+/// The property holding an actor's own class where it is listed under the one it stands for (alias.rs).
+pub const REAL_CLASS: &str = "#Class";
+
 impl ActorInfo {
+    /// Its own class, whatever it is listed under.
+    pub fn real_class(&self) -> &str {
+        match find(&self.props, REAL_CLASS) {
+            Some(Value::Name(c)) => c,
+            _ => &self.class,
+        }
+    }
+
     pub fn location(&self) -> [f32; 3] {
         match find(&self.props, "Location") {
             Some(Value::Vector(v)) => *v,
@@ -372,6 +383,10 @@ pub fn build(
             continue;
         }
         class_begin_play(classes, &class, &mut props);
+        let own = pkg.class_name(e.class_index);
+        if own != class {
+            props.push(Property { name: REAL_CLASS.into(), index: 0, value: Value::Name(own.to_string()) });
+        }
         actors.push(ActorInfo { name: e.name.clone(), class, export: i as i32 + 1, props });
     }
     // Actors a mod adds to this map (Augmentique's outfit boxes, from GMDX Augmented's copy of the map).

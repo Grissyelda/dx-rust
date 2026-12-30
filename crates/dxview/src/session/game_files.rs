@@ -85,6 +85,7 @@ pub(crate) fn setup_mods(root: &String) {
     }
     unreal_pkg::anymod::activate(others);
     let using = unreal_pkg::anymod::active();
+    crate::scripts::prepare();
     if !using.is_empty() {
         println!(
             "dxview: other mods {:?}, {} classes standing for original ones, conversations {:?}",

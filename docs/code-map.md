@@ -19,6 +19,7 @@ state or function a piece of code answers for.
 | `dxlauncher`, `dxlobby`, `dxbuilder` | The launcher, the lobby server, the release builder |
 | `dxandroid` | The Android shell round `dxview` |
 | `modkit`, `dxupdate` | Installing mods; looking for updates |
+| `uvm` | Runs the compiled scripts of mods in a closed box (the base game never uses it); `modding/scripts.rs` is its only way to the game |
 | `dxtool` | Command-line look into packages and maps |
 
 `vendor/` holds three patched Bevy / winit crates; each has a `README.DXRUST.md` saying what differs.
@@ -35,7 +36,7 @@ sits (`crate::weapons`, not `crate::hero::weapons`), so files can move without b
 | `dev/` (5) | Test rigs and aids. |
 | `hero/` (18) | The player's side of play: moving, weapons, items, skills and augmentations. |
 | `input/` (7) | Keyboard, mouse, controllers and touch. |
-| `modding/` (5) | Support for other people's mods, read from the player's own copies. |
+| `modding/` (6) | Support for other people's mods, read from the player's own copies. |
 | `multi/` (21) | Multiplayer: the link, the rooms, deathmatch and its mechanics. |
 | `pawns/` (10) | Everyone and everything that thinks: people, robots, animals. |
 | `render/` (44) | What the GPU draws: the level, light, water, sky and effects. |

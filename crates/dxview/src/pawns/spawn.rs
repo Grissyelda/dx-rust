@@ -134,7 +134,7 @@ pub fn spawn_system(
         Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),
         _ => return,
     };
-    for r in reqs {
+    for mut r in reqs {
         let mut props = assets.classes.defaults(&r.class).to_vec();
         let pawn = find(&props, "GroundSpeed").is_some();
         let deco_class = !pawn && assets.classes.ancestry(&r.class).iter().any(|a| a.eq_ignore_ascii_case("DeusExDecoration"));
@@ -143,7 +143,12 @@ pub fn spawn_system(
             continue;
         }
         let autoturret = deco_class && assets.classes.ancestry(&r.class).iter().any(|a| a.eq_ignore_ascii_case("AutoTurret"));
-        for p in r.props {
+        // A mod's own class goes by the original it is built on, as the map's do (dx_level::alias).
+        let stands = dx_level::alias::of(&r.class);
+        if stands != r.class {
+            set(&mut props, dx_level::actors::REAL_CLASS, Value::Name(std::mem::replace(&mut r.class, stands)));
+        }
+        for p in std::mem::take(&mut r.props) {
             // Overrides replace the same array slot (InitialAlliances[1] etc.).
             props.retain(|q| !(q.name.eq_ignore_ascii_case(&p.name) && q.index == p.index));
             props.push(p);

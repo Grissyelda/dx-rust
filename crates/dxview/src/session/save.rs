@@ -347,6 +347,9 @@ pub struct LevelSave {
     /// DamageTriggers' (index, bIsOn, bInitiallyActive).
     #[serde(default)]
     pub damage_triggers: Vec<(usize, bool, bool)>,
+    /// What the mods' scripts keep (scripts.rs).
+    #[serde(default)]
+    pub scripts: Option<crate::scripts::ScriptSave>,
     /// Nanokeys pawns still carry: (pawn tag, KeyID, description).
     pub keys_carried: Vec<(String, String, String)>,
     /// Actors a mission script has hidden (bHidden / out of the world).
@@ -1095,6 +1098,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
     l.warps = crate::warpzone::save();
     l.tnm_puzzles = crate::tnmpuzzle::save();
     l.damage_triggers = crate::logic::damage_state();
+    l.scripts = crate::scripts::save();
     l.keys_carried = crate::keys::carried();
 
     let count = if count_it {
@@ -1480,6 +1484,7 @@ fn restore_level_part(world: &mut World, s: &SaveGame, l: &LevelSave) {
         crate::tnmpuzzle::reapply_skins(lvl, &mut assets);
     });
     crate::logic::set_damage_state(&l.damage_triggers);
+    crate::scripts::restore(l.scripts.clone());
     {
         let mut hud = world.resource_mut::<crate::movers::HudMessage>();
         hud.text = String::new();

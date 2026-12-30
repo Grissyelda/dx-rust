@@ -558,7 +558,7 @@ pub fn frob_target_system(
         h.mover_idx.is_some()
             || h.blocker.is_some_and(|b| {
                 blockers.list.get(b).is_some_and(|c| {
-                    !crate::consys::has_conversations(b) && crate::pickups::device_like(&lvl.actors[c.actor])
+                    !crate::consys::has_conversations(b) && (crate::pickups::device_like(&lvl.actors[c.actor]) || crate::scripts::takes(c.actor, crate::scripts::Ev::Frob))
                 })
             })
     });

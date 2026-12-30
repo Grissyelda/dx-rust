@@ -114,6 +114,7 @@ enum Kind {
 }
 
 struct Logic {
+    actor: usize,
     group: String,
     tag: String,
     event: String,
@@ -134,7 +135,7 @@ impl LogicActors {
 
 fn build(level: &dx_level::Level) -> Vec<Logic> {
     let mut out = Vec::new();
-    for a in &level.actors {
+    for (ai, a) in level.actors.iter().enumerate() {
         let p = &a.props;
         let kind = match a.class.as_str() {
             "Dispatcher" => {
@@ -183,6 +184,7 @@ fn build(level: &dx_level::Level) -> Vec<Logic> {
         };
         let l = a.location();
         out.push(Logic {
+            actor: ai,
             group: crate::triggers::group_of(p),
             tag: name(p, "Tag"),
             event: name(p, "Event"),
@@ -251,7 +253,10 @@ pub fn logic_system(
     for l in st.list.iter_mut() {
         let hit: Vec<bool> = inbox
             .iter()
-            .filter(|(n, _)| !l.tag.is_empty() && n.eq_ignore_ascii_case(&l.tag))
+            .filter(|(n, on)| {
+                let ev = if *on { crate::scripts::Ev::Trigger } else { crate::scripts::Ev::UnTrigger };
+                !l.tag.is_empty() && n.eq_ignore_ascii_case(&l.tag) && !crate::scripts::takes(l.actor, ev)
+            })
             .map(|(_, on)| *on)
             .collect();
         let inside = (l.pos - pc).truncate().length() < l.radius + pr && (l.pos.z - pc.z).abs() < l.height + phh;

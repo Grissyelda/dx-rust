@@ -20,6 +20,8 @@ pub enum Sel {
     ClassTag(String, String),
     /// Mission scripts: class by IsA (subclasses too), Tag, BindName - each optional.
     Pick { class: Option<String>, tag: Option<String>, bind: Option<String> },
+    /// One pawn (Level::actors index).
+    Actor(usize),
 }
 
 impl Sel {
@@ -112,8 +114,9 @@ pub fn world_req(r: WorldReq) {
     }
 }
 
-pub(super) fn sel_matches_tag(sel: &Sel, class: &str, bind: &str, tag: &str) -> bool {
+pub(super) fn sel_matches_tag(sel: &Sel, class: &str, bind: &str, tag: &str, actor: usize) -> bool {
     match sel {
+        Sel::Actor(a) => *a == actor,
         Sel::ClassTag(c, t) => class.eq_ignore_ascii_case(c) && tag.eq_ignore_ascii_case(t),
         Sel::Bind(b) => bind.eq_ignore_ascii_case(b),
         Sel::Class(c) => class.eq_ignore_ascii_case(c),
@@ -127,8 +130,8 @@ pub(super) fn sel_matches_tag(sel: &Sel, class: &str, bind: &str, tag: &str) -> 
 }
 
 /// For the PawnOrder pass (ai::npc_system): does this pawn match a selection?
-pub fn sel_hit(sel: &Sel, class: &str, bind: &str, tag: &str) -> bool {
-    sel_matches_tag(sel, class, bind, tag)
+pub fn sel_hit(sel: &Sel, class: &str, bind: &str, tag: &str, actor: usize) -> bool {
+    sel_matches_tag(sel, class, bind, tag, actor)
 }
 
 /// uc: ScriptedPawn.EnterWorld, ScriptedPawn.LeaveWorld, ScriptedPawn.PutInWorld, ScriptedPawn.SetHomeBase
@@ -160,7 +163,7 @@ pub fn world_system(
             let tag = name_of(&level.0.actors[npc.actor].props, "Tag");
             let dead = npc.state == NpcState::Dead;
             match &r {
-                WorldReq::Leave(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && out.is_none() => {
+                WorldReq::Leave(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && out.is_none() => {
                     if let Some(c) = blockers.list.get_mut(npc.blocker) {
                         commands.entity(e).insert((
                             OutOfWorld {
@@ -174,7 +177,7 @@ pub fn world_system(
                     crate::scriptworld::mark_hidden(npc.actor, true);
                     println!("LEAVEWORLD {class} {tag}");
                 }
-                WorldReq::KnockOut(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::KnockOut(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     hits.0.push(crate::damage::PawnHit { world: false,
                         blocker: npc.blocker,
                         damage: 10000.0,
@@ -184,7 +187,7 @@ pub fn world_system(
                         attacker_pos: deco.body.location,
                     });
                 }
-                WorldReq::Enter(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) => {
+                WorldReq::Enter(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => {
                     if let Some(o) = out {
                         if let Some(c) = blockers.list.get_mut(npc.blocker) {
                             c.radius = o.radius;
@@ -205,7 +208,7 @@ pub fn world_system(
                     npc.state = NpcState::Dead;
                     commands.entity(e).try_despawn();
                 }
-                WorldReq::Destroy(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::Destroy(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     if let Some(c) = blockers.list.get_mut(npc.blocker) {
                         c.radius = 0.0;
                     }
@@ -214,7 +217,7 @@ pub fn world_system(
                     println!("DESTROY {} {}", class, npc.bind_name);
                 }
                 WorldReq::Kill(sel)
-                    if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead && out.is_none() =>
+                    if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead && out.is_none() =>
                 {
                     // Mission01: HealthTorso = 0, TakeDamage(1, self, 'Shot'), inventory deleted.
                     npc.arsenal.clear();
@@ -229,27 +232,27 @@ pub fn world_system(
                         attacker_pos: deco.body.location,
                     });
                 }
-                WorldReq::Disable(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead && npc.hp_body.robot => {
+                WorldReq::Disable(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead && npc.hp_body.robot => {
                     npc.emp_hp = 0.0;
                     npc.state = NpcState::Stunned(1.0e9);
                     npc.target = None;
                     npc.anim = "";
                     println!("PAWN {class} {tag} disabled by a trigger");
                 }
-                WorldReq::LoopAnim(sel, a) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::LoopAnim(sel, a) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.script_loop = Some(a);
                     npc.target = None;
                     npc.state = NpcState::Idle;
                 }
                 WorldReq::Rebind(sel, new, check)
-                    if sel_matches_tag(sel, class, &npc.bind_name, &tag)
+                    if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor)
                         && check.as_ref().is_none_or(|c| c == &npc.bind_name) =>
                 {
                     npc.bind_name = new.clone();
                     crate::consys::rebind(npc.blocker, new);
                     println!("REBIND {class} {tag} -> {new}");
                 }
-                WorldReq::Ignite(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead && out.is_none() => {
+                WorldReq::Ignite(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead && out.is_none() => {
                     // Set alight the way fire damage does it.
                     hits.0.push(crate::damage::PawnHit { world: false,
                         blocker: npc.blocker,
@@ -261,7 +264,7 @@ pub fn world_system(
                     });
                 }
                 WorldReq::Teleport(sel, pos, yaw) | WorldReq::TeleportOrders(sel, pos, yaw, _)
-                    if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead =>
+                    if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead =>
                 {
                     // SetLocation -> FarMoveActor: a spot whose cylinder dips into the world is nudged out
                     // (FindSpot) - SpawnPoints sit low (PaulTeleport is 15 units off the dock).
@@ -297,16 +300,16 @@ pub fn world_system(
                         }
                     }
                 }
-                WorldReq::Hunt(sel, at) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead && out.is_none() => {
+                WorldReq::Hunt(sel, at) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead && out.is_none() => {
                     if npc.state == NpcState::Idle {
                         npc.set_seek_location(*at, SeekKind::Guess, false);
                         npc.enter_seeking();
                     }
                 }
-                WorldReq::Invincible(sel, on) if sel_matches_tag(sel, class, &npc.bind_name, &tag) => {
+                WorldReq::Invincible(sel, on) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => {
                     npc.hp_body.invincible = *on;
                 }
-                WorldReq::MinParts(sel, m) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::MinParts(sel, m) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     // Ours keeps arms before legs.
                     let want = [m[0], m[1], m[4], m[5], m[2], m[3]];
                     for (p, w) in npc.hp_body.parts.iter_mut().zip(want) {
@@ -314,20 +317,20 @@ pub fn world_system(
                     }
                     npc.hp_body.total();
                 }
-                WorldReq::MinHealth(sel, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag) => {
+                WorldReq::MinHealth(sel, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => {
                     npc.min_health = *v;
                 }
-                WorldReq::HomeHere(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::HomeHere(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.home = deco.body.location;
                     npc.home_yaw = npc.yaw;
                     npc.use_home = true;
                 }
-                WorldReq::HomeAt(sel, pos, yaw) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::HomeAt(sel, pos, yaw) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.home = *pos;
                     npc.home_yaw = *yaw as f64 / 65536.0 * std::f64::consts::TAU;
                     npc.use_home = true;
                 }
-                WorldReq::KillShot(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::KillShot(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.hp_body.invincible = false;
                     hits.0.push(crate::damage::PawnHit { world: false,
                         blocker: npc.blocker,
@@ -338,14 +341,14 @@ pub fn world_system(
                         attacker_pos: deco.body.location,
                     });
                 }
-                WorldReq::Killswitch(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::Killswitch(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.hp_body.invincible = false;
                     npc.killswitch = Some(0.0);
                     npc.target = None;
                     npc.route = None;
                     println!("KILLSWITCH {}", npc.bind_name);
                 }
-                WorldReq::Face(sel, at) if sel_matches_tag(sel, class, &npc.bind_name, &tag) && !dead => {
+                WorldReq::Face(sel, at) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     let d = *at - deco.body.location;
                     npc.yaw = d.y.atan2(d.x);
                     npc.pause_yaw = Some(npc.yaw);

@@ -1,8 +1,8 @@
 //! Any Deus Ex mod (ours): mods DX RUST has no special support for. A mod is a folder laid out like the game's
 //! (System, Maps, Textures, Sounds, Music); its files are used in place of the game's, except the game's own code:
 //! DX RUST's rules are written against the original's, so a mod that replaces it is an overhaul, to be played as a game
-//! of its own. The mod's own classes stand for the original class they are built on (`stand_ins`); their scripts don't
-//! run yet. `report` says what of all this a mod holds.
+//! of its own. The mod's own classes stand for the original class they are built on (`stand_ins`); dxview's
+//! scripts.rs runs the scripts of its missions, triggers and decorations. `report` says what of all this a mod holds.
 //!
 //! launcher.txt: `Any.<id>=<folder>`, `AnyOn.<id>=0|1`.
 
@@ -221,6 +221,39 @@ pub fn classes(packages: &[PathBuf]) -> Vec<ModClass> {
     out
 }
 
+/// The original kinds whose mod versions run their own scripts (dxview's scripts.rs).
+pub const RUNNING_KINDS: &[&str] = &["Triggers", "Keypoint", "Info", "Decoration"];
+/// Kinds of those that don't: they're the map's make-up.
+pub const STILL_KINDS: &[&str] = &["ZoneInfo", "DeusExLevelInfo", "GameInfo"];
+
+/// The game's own classes with what each is built on, in lower case.
+fn parents(theirs: &[(&'static str, PathBuf)]) -> HashMap<String, String> {
+    let code = theirs.iter().map(|(_, p)| p).filter(|p| ext(p) == "u" && is_game_code(&format!("{}.u", stem(p))));
+    let mut out = HashMap::new();
+    for p in code.filter_map(|p| Package::open_exact(p).ok()) {
+        for e in p.exports.iter().filter(|e| e.class_index == 0 && e.super_index != 0) {
+            out.insert(e.name.to_ascii_lowercase(), p.object_name(e.super_index).to_ascii_lowercase());
+        }
+    }
+    out
+}
+
+fn runs(line: &HashMap<String, String>, base: &str) -> bool {
+    let mut c = base.to_ascii_lowercase();
+    let is = |l: &[&str], c: &str| l.iter().any(|k| k.eq_ignore_ascii_case(c));
+    for _ in 0..32 {
+        if is(STILL_KINDS, &c) {
+            return false;
+        }
+        if is(RUNNING_KINDS, &c) {
+            return true;
+        }
+        let Some(p) = line.get(&c) else { return false };
+        c = p.clone();
+    }
+    false
+}
+
 /// The export at the top of `e`'s owners (the class a function belongs to), by index.
 fn top_owner(p: &Package, e: &Export) -> usize {
     let mut i = e.package;
@@ -267,8 +300,39 @@ pub fn activate(mut mods: Vec<AnyMod>) {
         *t = code_with(&roots, "Conversation");
     }
     crate::paths::set_any(roots);
+    terminals(&game);
     if let Ok(mut a) = ACTIVE.write() {
         *a = mods;
+    }
+}
+
+/// A mod's own computers are built on the bare Computers class: each stands for the original whose terminal
+/// (`terminalType`) it opens.
+fn terminals(game: &Path) {
+    let bare = |b: &str| b.eq_ignore_ascii_case("Computers") || b.eq_ignore_ascii_case("ElectronicDevices");
+    let Ok(mut list) = STAND_INS.write() else { return };
+    if !list.iter().any(|s| bare(&s.1)) {
+        return;
+    }
+    let mut db = crate::classes::ClassDb::open(&game.join("System"));
+    for (class, base) in list.iter_mut().filter(|s| bare(&s.1)) {
+        let d = db.defaults(class);
+        // (Some mods keep it in a variable of their own, "terminalType..." something.)
+        let own = d.iter().rev().find_map(|p| match &p.value {
+            crate::props::Value::Path(t) | crate::props::Value::Str(t) if t != "None" && p.name.to_ascii_lowercase().starts_with("terminaltype") => Some(t.clone()),
+            _ => None,
+        });
+        let Some(t) = own else { continue };
+        let line = db.ancestry(t.rsplit('.').next().unwrap_or(&t));
+        // Its own terminal windows are often copies, not built on the original's: told by their names.
+        const OF: [(&str, &str); 4] =
+            [("security", "ComputerSecurity"), ("personal", "ComputerPersonal"), ("public", "ComputerPublic"), ("atm", "ATM")];
+        if !line.iter().any(|l| l.eq_ignore_ascii_case("networkterminal")) {
+            continue;
+        }
+        if let Some((_, b)) = OF.iter().find(|(n, _)| line.iter().any(|l| l.to_ascii_lowercase().ends_with(n))) {
+            *base = b.to_string();
+        }
     }
 }
 
@@ -322,6 +386,8 @@ pub struct Report {
     /// It brings its own text or speech for conversations.
     pub conversations: bool,
     pub classes: Vec<ModClass>,
+    /// How many of them have scripts that run (missions, triggers, decorations).
+    pub running: usize,
     /// The game's own code it replaces, with its classes changed / added (None: nothing to compare).
     pub overhaul: Vec<String>,
     pub overhaul_classes: Option<(usize, usize)>,
@@ -339,8 +405,8 @@ pub enum Verdict {
     Nothing,
     /// Everything in it works.
     Works,
-    /// Maps, looks and sounds work; scripts of its own don't run yet.
-    NoScripts,
+    /// It plays; its people, weapons and items act like the original's.
+    Partly,
     /// It replaces the game's own code.
     Overhaul,
 }
@@ -357,8 +423,8 @@ impl Report {
             Verdict::Overhaul
         } else if any == 0 && !self.conversations {
             Verdict::Nothing
-        } else if self.scripted() > 0 || !self.native.is_empty() {
-            Verdict::NoScripts
+        } else if self.scripted() > self.running || !self.native.is_empty() {
+            Verdict::Partly
         } else {
             Verdict::Works
         }
@@ -369,7 +435,7 @@ impl Report {
         match self.verdict() {
             Verdict::Nothing => "Nothing in it that DX RUST can use",
             Verdict::Works => "Should work",
-            Verdict::NoScripts => "Plays, but its own scripts don't run yet",
+            Verdict::Partly => "Plays, but its own people and items act like the original's",
             Verdict::Overhaul => "An overhaul: can't be played yet",
         }
     }
@@ -397,7 +463,13 @@ impl Report {
             let plain = self.classes.len() - self.scripted();
             v.push(("New items and people".into(), format!("{} kinds: {plain} work as they are", self.classes.len())));
             if self.scripted() > 0 {
-                v.push(("Scripts".into(), format!("{} kinds act like the original they're built on", self.scripted())));
+                let rest = self.scripted() - self.running;
+                let t = match (self.running, rest) {
+                    (n, 0) => format!("{n} kinds run"),
+                    (0, r) => format!("{r} kinds act like the original they're built on"),
+                    (n, r) => format!("{n} kinds run, {r} act like the original they're built on"),
+                };
+                v.push(("Scripts".into(), t));
             }
         }
         if !self.overhaul.is_empty() {
@@ -487,6 +559,8 @@ pub fn report(game: &Path, root: &Path) -> Report {
     }
     r.later_maps = startable.into_iter().filter(|m| !r.start_maps.contains(m)).collect();
     r.classes = classes(&code_packages(root));
+    let line = parents(&theirs);
+    r.running = r.classes.iter().filter(|c| c.scripts > 0 && runs(&line, &c.base)).count();
     r.native = entries(root)
         .into_iter()
         .filter(|p| p.is_dir())

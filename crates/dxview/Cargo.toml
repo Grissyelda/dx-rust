@@ -29,6 +29,7 @@ dxupdate = { path = "../dxupdate" }
 imsim-body = { path = "../imsim-body" }
 imsim-core = { path = "../imsim-core" }
 unreal-pkg = { path = "../unreal-pkg" }
+uvm = { path = "../uvm" }
 imsim-audio = { path = "../imsim-audio" }
 imsim-plants = { path = "../imsim-plants" }
 imsim-water = { path = "../imsim-water" }

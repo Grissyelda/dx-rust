@@ -2777,6 +2777,7 @@ dependencies = [
  "ron",
  "serde",
  "unreal-pkg",
+ "uvm",
  "wesl",
  "wgpu",
  "windows 0.62.2",
@@ -6358,6 +6359,14 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "uvm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "unreal-pkg",
 ]
 
 [[package]]

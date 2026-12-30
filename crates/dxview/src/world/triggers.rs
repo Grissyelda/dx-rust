@@ -477,6 +477,11 @@ pub fn group_of(p: &[Property]) -> String {
 }
 
 /// Trigger.Touch (the base class): IsRelevant was checked by the caller.
+/// Who touched, for a mod's script: the player (None), or a pawn by its actor.
+fn toucher(player: bool, pawn: Option<usize>) -> Option<usize> {
+    pawn.filter(|a| !player && *a != COLLIDER)
+}
+
 fn base_touch(t: &mut Trig, now: f32, out: &mut Out) {
     if !t.active {
         return;
@@ -1122,7 +1127,26 @@ pub fn trigger_system(
             .iter_mut()
             .filter(|t| !t.destroyed && t.tag.eq_ignore_ascii_case(&name))
         {
+            // (A mod's script answers for its own triggers: scripts.rs hears every event itself.)
+            if crate::scripts::takes(t.actor, if on { crate::scripts::Ev::Trigger } else { crate::scripts::Ev::UnTrigger }) {
+                continue;
+            }
             triggered(t, on, fl, now, &mut out);
+        }
+    }
+    // What a mod's trigger script hands on to the original's code (Super.Touch and the like).
+    for (actor, act) in crate::scripts::take_supers() {
+        let Some(t) = tr.list.iter_mut().find(|t| t.actor == actor && !t.destroyed) else { continue };
+        use crate::scripts::{Ev, Super};
+        match act {
+            Super::Do(Ev::Touch, by_player) => touch(t, by_player, fl, now, &mut out),
+            Super::Do(Ev::UnTouch, by_player) => untouch(t, by_player, fl, &mut out),
+            Super::Do(Ev::Trigger, _) => triggered(t, true, fl, now, &mut out),
+            Super::Do(Ev::UnTrigger, _) => triggered(t, false, fl, now, &mut out),
+            Super::Do(Ev::Frob, _) => {} // (scripts::take_frob)
+            Super::Collide(on) => t.collide = on,
+            Super::Active(on) => t.active = on,
+            Super::Destroy => t.destroyed = true,
         }
     }
     // The Nameless Mod: AIEventTriggers whose event reached them fire their Event; the relay's touches.
@@ -1221,13 +1245,15 @@ pub fn trigger_system(
             t.touching = true;
             t.touch_player = player_in;
             let who = if player_in { pc } else { pawn_hit.map_or(pc, |p| p.0) };
-            if from_front(t, who) {
+            if from_front(t, who) && !crate::scripts::hand_over(t.actor, crate::scripts::Ev::Touch, toucher(player_in, pawn_hit.map(|p| p.3))) {
                 touch(t, player_in, fl, now, &mut out);
             }
         } else if !inside && t.touching {
             t.touching = false;
             let was_player = t.touch_player;
-            untouch(t, was_player, fl, &mut out);
+            if !crate::scripts::hand_over(t.actor, crate::scripts::Ev::UnTouch, toucher(was_player, None)) {
+                untouch(t, was_player, fl, &mut out);
+            }
         } else if inside {
             // DataLinkTrigger.Timer: recheck the flag every second while touched.
             let retry = if let Kind::DataLink {
