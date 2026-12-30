@@ -16,6 +16,7 @@ pub(crate) mod queue;
 pub(crate) mod recomp;
 pub(crate) mod rlach;
 pub(crate) mod runlog;
+pub(crate) mod stutter;
 pub(crate) mod threads;
 pub(crate) mod trace;
 pub(crate) mod util;

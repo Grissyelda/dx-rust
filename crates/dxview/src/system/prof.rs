@@ -17,6 +17,10 @@ static FRAME: Mutex<Vec<(&'static str, f64)>> = Mutex::new(Vec::new());
 
 static PROCESS_START: Mutex<Option<Instant>> = Mutex::new(None);
 
+pub(super) fn process_start() -> Option<Instant> {
+    PROCESS_START.lock().ok().and_then(|p| *p)
+}
+
 pub fn init() {
     if let Ok(mut p) = PROCESS_START.lock() {
         *p = Some(Instant::now());
@@ -166,9 +170,9 @@ pub fn scene_frames_system(time: bevy::prelude::Res<bevy::prelude::Time<bevy::pr
 
 fn hitch_write(text: &str) {
     use std::io::Write;
-    // At most 300 lines a run (a slow GPU would otherwise log every frame).
+    // At most 600 lines a run (a slow GPU would otherwise log every frame).
     static LINES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    if LINES.fetch_add(1, Ordering::Relaxed) >= 300 {
+    if LINES.fetch_add(1, Ordering::Relaxed) > 600 {
         return;
     }
     let path = unreal_pkg::paths::data_dir().join("hitch.log");
@@ -285,11 +289,7 @@ pub struct ProfState {
     frames: Vec<f64>,
     last: Option<Instant>,
     since: f64,
-    hitch_last: Option<Instant>,
-    started: Option<Instant>,
-    /// Running average frame time (ms) and the last stutter line written.
-    avg: f64,
-    stutter_at: Option<Instant>,
+    stutters: super::stutter::Stutters,
     /// With DXVIEW_PROF: each frame's time and scopes since the last report.
     pace: Vec<(f64, Vec<(&'static str, f64)>)>,
 }
@@ -301,49 +301,10 @@ pub fn prof_report_system(
     crate::watchdog::beat();
     let now = Instant::now();
     let clocks = frame_clocks();
-    // The hitch log: frames over 250 ms after the first 10 s (loading has its own lines).
     if HITCH.load(Ordering::Relaxed) {
-        if st.started.is_none() {
-            // Start-up: process start to the first frame.
-            if let Some(p) = PROCESS_START.lock().ok().and_then(|p| *p) {
-                hitch_write(&format!("--- start-up to the first frame: {:.0} ms\n", (now - p).as_secs_f64() * 1000.0));
-            }
-        }
-        let start = *st.started.get_or_insert(now);
-        if let Some(l) = st.hitch_last {
-            let ms = (now - l).as_secs_f64() * 1000.0;
-            let mut f = FRAME.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
-            f.extend(clocks.iter().filter(|c| c.1 > 2.0));
-            // Stutters: frames well over the running average (2.5x and at least 40 ms) in play, one line per
-            // half second at most - what made the frame long, so moving about can be traced.
-            let settled = (now - start).as_secs_f64() > 10.0;
-            let stutter = settled
-                && ms <= 400.0
-                && st.avg > 0.0
-                && ms > (st.avg * 2.5).max(40.0)
-                && st.stutter_at.is_none_or(|t| (now - t).as_secs_f64() > 0.5);
-            st.avg = if st.avg == 0.0 { ms } else { st.avg * 0.95 + ms.min(200.0) * 0.05 };
-            if stutter {
-                st.stutter_at = Some(now);
-                f.sort_by(|a, b| b.1.total_cmp(&a.1));
-                let mut text = format!("stutter {ms:.0} ms (avg {:.1}) at {:.1} s:", st.avg, (now - start).as_secs_f64());
-                for (k, v) in f.iter().take(6) {
-                    text.push_str(&format!(" {k} {v:.1}"));
-                }
-                text.push('\n');
-                hitch_write(&text);
-            }
-            if ms > 400.0 && settled {
-                f.sort_by(|a, b| b.1.total_cmp(&a.1));
-                let mut text = format!("frame {ms:.0} ms at {:.1} s:", (now - start).as_secs_f64());
-                for (k, v) in f.iter().take(8) {
-                    text.push_str(&format!(" {k} {v:.0}"));
-                }
-                text.push('\n');
-                hitch_write(&text);
-            }
-        }
-        st.hitch_last = Some(now);
+        let mut f = FRAME.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
+        f.extend(clocks.iter().filter(|c| c.1 > 2.0));
+        st.stutters.frame(now, f);
     }
     if !ON.load(Ordering::Relaxed) {
         return;
@@ -611,6 +572,9 @@ static MARK: Mutex<Option<Instant>> = Mutex::new(None);
 static RMARK: Mutex<Option<Instant>> = Mutex::new(None);
 
 fn add(name: &'static str, ms: f64) {
+    if !on() {
+        return;
+    }
     if let Ok(mut g) = STATS.lock() {
         let e = g.get_or_insert_with(HashMap::new).entry(name).or_insert((0.0, 0, 0.0, 0));
         e.0 += ms;
@@ -622,27 +586,38 @@ fn add(name: &'static str, ms: f64) {
     }
 }
 
-fn lap(m: &Mutex<Option<Instant>>, name: Option<&'static str>) {
+/// Milliseconds since this clock was last read (0 the first time), added to the profile under `name`.
+fn lap(m: &Mutex<Option<Instant>>, name: Option<&'static str>) -> f64 {
     let now = Instant::now();
-    if let Ok(mut g) = m.lock() {
-        if let (Some(n), Some(t)) = (name, *g) {
-            add(n, (now - t).as_secs_f64() * 1000.0);
-        }
-        *g = Some(now);
+    let Some(t) = m.lock().ok().and_then(|mut g| g.replace(now)) else { return 0.0 };
+    let ms = (now - t).as_secs_f64() * 1000.0;
+    if let Some(n) = name {
+        add(n, ms);
     }
+    ms
 }
 
+/// The main schedule's phases: always timed (four clock readings a frame), so that a stutter none of the timed
+/// systems explains still says which part of the frame it was in (stutter.rs).
+fn phase(name: &'static str) {
+    let ms = lap(&MARK, Some(name));
+    if ms > 5.0 && HITCH.load(Ordering::Relaxed) {
+        if let Ok(mut f) = FRAME.lock() {
+            f.push((name, ms));
+        }
+    }
+}
 fn mark_a() {
-    lap(&MARK, Some("~phase: outside main update (extract/present/winit)"));
+    phase("~phase: outside main update (extract/present/winit)");
 }
 fn mark_b() {
-    lap(&MARK, Some("~phase: main First..Update"));
+    phase("~phase: main First..Update");
 }
 fn mark_c() {
-    lap(&MARK, Some("~phase: main PostUpdate"));
+    phase("~phase: main PostUpdate");
 }
 fn mark_d() {
-    lap(&MARK, Some("~phase: main Last"));
+    phase("~phase: main Last");
 }
 fn r0() {
     lap(&RMARK, None);
@@ -666,14 +641,11 @@ fn r6() {
     lap(&RMARK, Some("~render: cleanup"));
 }
 
-/// With DXVIEW_PROF set: time the main schedule phases and the render world's stages.
+/// Times the main schedule's phases and, with DXVIEW_PROF set, the render world's stages.
 pub struct ProfPhasePlugin;
 
 impl bevy::app::Plugin for ProfPhasePlugin {
     fn build(&self, app: &mut bevy::app::App) {
-        if !env_on!("DXVIEW_PROF") {
-            return;
-        }
         use bevy::app::{Last, MainScheduleOrder, PostUpdate, Update};
         use bevy::prelude::IntoScheduleConfigs;
         app.add_systems(MarkA, mark_a)
@@ -686,6 +658,9 @@ impl bevy::app::Plugin for ProfPhasePlugin {
             order.insert_after(Update, MarkB);
             order.insert_after(PostUpdate, MarkC);
             order.insert_after(Last, MarkD);
+        }
+        if !env_on!("DXVIEW_PROF") {
+            return;
         }
         use bevy::render::{Render, RenderApp, RenderSystems as S};
         if let Some(r) = app.get_sub_app_mut(RenderApp) {

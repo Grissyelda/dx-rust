@@ -26,6 +26,12 @@
   windows stay the original's. It is drawn on a spare processor thread a few times a second rather than by extra cameras.
 - **The city's lights hold still**: the windows of the Modern City flickered and swam as you walked (every pixel of a wall
   took it for a different building). They are now the same windows wherever you stand, and much sharper.
+- **Fewer hitches**: the first explosion, bullet hole, ragdoll and menu of a session each cost a long frame while you watched;
+  what they need is now read behind the loading screen. Switching Classic / Modern no longer builds the new look's
+  skyline, clouds, trees and bodies twice. The *Frame Rate Cap* stands aside where VSync already holds that rate (the two
+  drifting against each other dropped a frame now and then) and wastes less processor time waiting.
+- **Better stutter reports**: `hitch.log` says for each long frame which part of the frame it was in, how many graphics
+  pipelines were built and how long the frames around it were, and every few minutes how the frame times were spread.
 - **Crash fixed**: high-resolution textures (Helios and other .dds packs) whose size isn't a multiple of four could stop the
   game while a map loaded, often at the intro.
 - **Smaller fixes**: the healing figure and the 3D screens no longer disappear after traveling to another map or loading a

@@ -451,6 +451,9 @@ pub fn clouds_system(
         update(&mut st, &mut mats, &mut lights, &mut commands, &time, &cam, &mut std_mats, &mut meshes);
         return;
     }
+    if crate::remaster::about_to_reload() {
+        return;
+    }
     st.last = want;
     st.mat = None;
     st.dry = None;

@@ -690,6 +690,9 @@ pub fn spawn_system(
     if crate::loader::new_map(&mut map_gen) {
         checked.clear();
     }
+    if crate::remaster::about_to_reload() {
+        return;
+    }
     let on = enabled();
     let redo: Vec<Entity> = REBUILD.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
     // Bodies whose pawn changed mesh (a carcass) or skins (reskin.rs), or with the setting off: back to the vertex

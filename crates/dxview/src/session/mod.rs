@@ -9,3 +9,4 @@ pub(crate) mod save;
 pub(crate) mod save_writer;
 pub(crate) mod settings;
 pub(crate) mod travel;
+pub(crate) mod warm;

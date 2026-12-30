@@ -110,6 +110,7 @@ pub(crate) fn add_startup_systems(app: &mut App) {
         .add_systems(First, (hud::hd_system, access::access_system))
         .add_systems(PostUpdate, cursor_record_system)
         .add_systems(Update, (loader::settle_system, loader::loading_screen_system).chain())
+        .add_systems(Update, warm::warm_system.after(ragdoll::start_system).after(menus::menu_system))
         .add_systems(Update, movers::mover_riders_system.after(movers::tick_movers).before(actors::deco_physics))
         .add_systems(Update, fps::fps_system);
 }

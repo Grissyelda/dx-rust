@@ -254,6 +254,13 @@ impl RagWorld {
         }
     }
 
+    /// The level's triangles sorted into cells ahead of the first body (warm.rs, during the load).
+    pub fn prepare(&mut self, lvl: &dx_level::Level) {
+        if !self.built && enabled() {
+            self.build(lvl);
+        }
+    }
+
     /// Static colliders for every cell within `r` metres of `p`.
     fn ensure(&mut self, commands: &mut Commands, p: Vec3, r: f32) {
         let (a, z) = (cell_of(p - Vec3::splat(r)), cell_of(p + Vec3::splat(r)));

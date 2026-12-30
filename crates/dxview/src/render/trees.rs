@@ -294,7 +294,7 @@ pub fn trees_system(
         return;
     }
     // A map on its way in (the Classic / Modern switch reloads for the visual mods): grow them there, not here.
-    if crate::loader::busy() {
+    if crate::loader::busy() || crate::remaster::about_to_reload() {
         return;
     }
     // Wait for the mesh actors' transforms (a frame after the map is built).

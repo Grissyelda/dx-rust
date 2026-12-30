@@ -826,6 +826,17 @@ fn menu_fonts(hud: &mut ClassicHud, assets: &mut RuntimeAssets) -> Option<Fonts>
     Some(Fonts { title, small, headers, fixed })
 }
 
+/// The main menu's fonts, window, texts and art, read ahead of the first Escape (warm.rs).
+pub fn warm(hud: &mut ClassicHud, assets: &mut RuntimeAssets) {
+    let _ = menu_fonts(hud, assets);
+    for class in ["MenuMain", "MenuSettings"] {
+        let Some(w) = open_window(hud, assets, class) else { continue };
+        for t in &w.f.textures {
+            let _ = hud.ui(assets, t);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests;
 

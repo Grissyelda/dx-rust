@@ -278,16 +278,14 @@ fn frames_of(d: &[unreal_pkg::props::Property]) -> Vec<String> {
     v.into_iter().map(|x| x.1).collect()
 }
 
-/// Spawn a fireball sprite (AnimatedSprite: `frames` played at animSpeed, size = texture width x DrawScale).
-pub fn spawn_fireball(
-    commands: &mut Commands,
+/// An explosion sprite's frames, seconds a frame and size (units) from its class. (Kept once loaded: the first blast
+/// of a session read them all from the package while the player watched, so warm.rs asks for them during the load.)
+pub fn fireball_frames(
     assets: &mut RuntimeAssets,
     images: &mut Assets<Image>,
-    meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
     class: &str,
-    at: DVec3,
-) {
+) -> Option<(Vec<Handle<StandardMaterial>>, f32, f32)> {
     let d = assets.classes.defaults(class);
     let mut paths = frames_of(&d);
     let n = match find(&d, "numFrames") {
@@ -332,12 +330,26 @@ pub fn spawn_fireball(
         frames.push(assets.sprites.material(materials, img));
     }
     if frames.is_empty() {
-        return;
+        return None;
     }
     let scale = match find(&d, "DrawScale") {
         Some(Value::Float(v)) => *v,
         _ => 1.0,
     };
+    Some((frames, speed, size * scale))
+}
+
+/// Spawn a fireball sprite (AnimatedSprite: `frames` played at animSpeed, size = texture width x DrawScale).
+pub fn spawn_fireball(
+    commands: &mut Commands,
+    assets: &mut RuntimeAssets,
+    images: &mut Assets<Image>,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    class: &str,
+    at: DVec3,
+) {
+    let Some((frames, speed, size)) = fireball_frames(assets, images, materials, class) else { return };
     let quad = assets.sprites.quad(meshes);
     let root = commands
         .spawn((
@@ -349,7 +361,7 @@ pub fn spawn_fireball(
         .spawn((
             Mesh3d(quad),
             MeshMaterial3d(frames[0].clone()),
-            Transform::from_scale(Vec3::splat(size * scale * dx_level::METERS_PER_UNIT)),
+            Transform::from_scale(Vec3::splat(size * dx_level::METERS_PER_UNIT)),
         ))
         .id();
     commands.entity(root).add_child(sprite);
@@ -357,7 +369,7 @@ pub fn spawn_fireball(
         frames,
         speed,
         t: 0.0,
-        size: size * scale,
+        size,
         sprite,
     });
 }

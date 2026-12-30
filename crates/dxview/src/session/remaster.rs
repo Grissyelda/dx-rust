@@ -427,6 +427,15 @@ pub fn covered() -> bool {
     COVERED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// The switch has set the new look's settings and is about to build the map again: nothing need be made for the map that
+/// is up (its skyline, clouds, trees, grass and bodies used to be built and thrown away a moment later).
+pub fn about_to_reload() -> bool {
+    // (Of this map only: on the frame the new one goes in, its systems may run before this module does.)
+    RELOADING.load(std::sync::atomic::Ordering::Relaxed) == crate::loader::generation() + 1
+}
+/// The map (loader::generation) being left, plus one; 0 for none.
+static RELOADING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// Systems still building something the new look shows (the grass field, a view model) call this each frame
 /// they aren't ready; the wipe waits for a few frames without it.
 static NOT_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -639,6 +648,7 @@ pub fn wipe_system(
                     *c = None;
                 }
                 commands.spawn(Screenshot::primary_window()).observe(|cap: On<ScreenshotCaptured>| {
+                    let _prof = crate::prof::scope("remaster::capture");
                     if let Ok(mut c) = CAPTURED.lock() {
                         *c = Some(cap.image.clone());
                     }
@@ -659,6 +669,7 @@ pub fn wipe_system(
                 return;
             };
             // The swapchain's format (BGRA, maybe HDR alpha): to plain sRGB RGBA, opaque.
+            let _prof = crate::prof::scope("remaster::frozen frame");
             let Ok(dynimg) = img.try_into_dynamic() else {
                 let _ = switch(to_modern);
                 *phase = Phase::Idle;
@@ -698,6 +709,9 @@ pub fn wipe_system(
             *since += time.delta_secs();
             *frames += 1;
             COVERED.store(start.is_none(), std::sync::atomic::Ordering::Relaxed);
+            if matches!(*swap, Swap::None) {
+                RELOADING.store(0, std::sync::atomic::Ordering::Relaxed);
+            }
             // The switch waits for the frozen frame to be on screen (its texture uploaded, drawn a frame).
             if !*switched {
                 if *frames >= 3 {
@@ -711,6 +725,7 @@ pub fn wipe_system(
                         let _ = std::fs::remove_file(swap_path());
                         crate::save::request(swap_path(), "Classic / Modern");
                         *swap = Swap::Saving(*t);
+                        RELOADING.store(crate::loader::generation() + 1, std::sync::atomic::Ordering::Relaxed);
                         eprintln!("REMASTER reloading the map for the visual mods");
                     }
                 }

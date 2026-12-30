@@ -220,6 +220,9 @@ pub fn grass_system(
         }
         return;
     }
+    if crate::remaster::about_to_reload() {
+        return;
+    }
     let eye = cam.translation;
     let now = time.elapsed_secs();
     // What stands on the grass: the player and the people and things near the eye (Bevy metres, radius).

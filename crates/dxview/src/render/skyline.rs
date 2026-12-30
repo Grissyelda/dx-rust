@@ -82,7 +82,7 @@ pub fn skyline_system(
     let fresh = crate::loader::new_map(&mut map_gen);
     let want = skyline_mode();
     // A setting change while the next map loads (the Classic / Modern switch's reload): build it there instead.
-    if !fresh && want != *last && crate::loader::busy() {
+    if !fresh && want != *last && (crate::loader::busy() || crate::remaster::about_to_reload()) {
         return;
     }
     if fresh || want != *last {

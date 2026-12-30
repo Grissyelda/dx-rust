@@ -56,5 +56,5 @@ Larger modules have a folder of the same name beside them: `pawns/ai.rs` holds t
 |---|---|
 | `crash.log` | the game crashed: message, last step, call stack |
 | `hang.log` | no frame for 10 seconds: which systems were still running |
-| `hitch.log` | a frame took far longer than its neighbours: what took the time |
+| `hitch.log` | a frame took far longer than its neighbours: what took the time (`system/stutter.rs`); every three minutes of play, the spread of the frame times |
 | `logs/` | every run: everything the game printed |

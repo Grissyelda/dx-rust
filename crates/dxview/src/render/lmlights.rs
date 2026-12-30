@@ -377,12 +377,12 @@ mod render {
         render_asset::RenderAssets,
         render_resource::{
             binding_types::{texture_2d, uniform_buffer_sized},
-            BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BufferInitDescriptor, BufferUsages,
+            BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BufferInitDescriptor, Buffer, BufferDescriptor, BufferUsages,
             CachedRenderPipelineId, ColorTargetState, ColorWrites, FragmentState, LoadOp, Operations, PipelineCache,
             RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor, ShaderStages, StoreOp,
             TextureFormat, TextureSampleType, VertexAttribute, VertexFormat, VertexState, VertexStepMode,
         },
-        renderer::RenderContext,
+        renderer::{RenderContext, RenderDevice, RenderQueue},
         texture::GpuImage,
     };
     use bevy::mesh::VertexBufferLayout;
@@ -443,11 +443,35 @@ mod render {
         commands.insert_resource(LmPipeline { layout, id });
     }
 
+    /// The buffers the frame's job is written into.
+    #[derive(Default)]
+    pub struct Kept {
+        lights: Option<Buffer>,
+        blocks: Option<Buffer>,
+    }
+
+    /// `data` in the kept buffer, which is made anew only when it is too small.
+    fn keep(device: &RenderDevice, queue: &RenderQueue, slot: &mut Option<Buffer>, label: &'static str, data: &[u8], usage: BufferUsages) -> Buffer {
+        // (The uniform buffer is bound whole: always the size its job has.)
+        let fits = |b: &Buffer| b.size() >= data.len() as u64 && (usage != BufferUsages::UNIFORM || b.size() == data.len() as u64);
+        if slot.as_ref().is_none_or(|b| !fits(b)) {
+            let size = if usage == BufferUsages::UNIFORM { data.len() as u64 } else { (data.len() as u64).next_power_of_two().max(4096) };
+            *slot = Some(device.create_buffer(&BufferDescriptor { label: Some(label), size, usage: usage | BufferUsages::COPY_DST, mapped_at_creation: false }));
+        }
+        let b = slot.clone().expect("made above");
+        if !data.is_empty() {
+            queue.write_buffer(&b, 0, data);
+        }
+        b
+    }
+
     /// Before the cameras draw (the RenderGraph schedule's Begin set): the frame's blocks into the lit lightmap.
     pub fn draw(
         pipe: Option<Res<LmPipeline>>,
         cache: Res<PipelineCache>,
         images: Res<RenderAssets<GpuImage>>,
+        queue: Res<RenderQueue>,
+        mut kept: Local<Kept>,
         mut ctx: RenderContext,
     ) {
         let mut jobs: Vec<Job> = std::mem::take(&mut *JOBS.lock().unwrap_or_else(|e| e.into_inner()));
@@ -475,18 +499,23 @@ mod render {
         let (Some(pipe), Some(base), Some(target)) = (pipe, images.get(first.base), images.get(first.target)) else { return };
         let Some(pipeline) = cache.get_render_pipeline(pipe.id) else { return };
         let layout = cache.get_bind_group_layout(&pipe.layout);
-        for job in &jobs {
+        for (i, job) in jobs.iter().enumerate() {
             let device = ctx.render_device().clone();
-            let lights = device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("dxview_lmlights_lights"),
-                contents: &job.lights,
-                usage: BufferUsages::UNIFORM,
-            });
-            let blocks = device.create_buffer_with_data(&BufferInitDescriptor {
-                label: Some("dxview_lmlights_blocks"),
-                contents: &job.blocks,
-                usage: BufferUsages::VERTEX,
-            });
+            // One job a frame as a rule: it writes into the buffers kept from the frames before. (Writes land before
+            // the frame's passes run, so a second job in the same frame needs buffers of its own.)
+            let (lights, blocks) = if i == 0 {
+                let k = &mut *kept;
+                (
+                    keep(&device, &queue, &mut k.lights, "dxview_lmlights_lights", &job.lights, BufferUsages::UNIFORM),
+                    keep(&device, &queue, &mut k.blocks, "dxview_lmlights_blocks", &job.blocks, BufferUsages::VERTEX),
+                )
+            } else {
+                let new = |label, contents: &[u8], usage| device.create_buffer_with_data(&BufferInitDescriptor { label: Some(label), contents, usage });
+                (
+                    new("dxview_lmlights_lights", &job.lights, BufferUsages::UNIFORM),
+                    new("dxview_lmlights_blocks", &job.blocks, BufferUsages::VERTEX),
+                )
+            };
             let bind = device.create_bind_group(
                 "dxview_lmlights_bind",
                 &layout,

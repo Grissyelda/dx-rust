@@ -5,15 +5,30 @@
 //! Windows, or a laptop waking up, looks the same from here and is no fault.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// No frame for this long is a freeze.
 const FROZEN: Duration = Duration::from_secs(10);
 
 static FRAMES: AtomicU64 = AtomicU64::new(0);
-/// The scopes open right now, on any thread (a handful at a time).
-static OPEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+/// The scopes open right now on one thread.
+type Open = Arc<Mutex<Vec<&'static str>>>;
+/// Every thread that has opened one. (A list of its own for each: with one list for all, the systems running side by
+/// side queued for its lock twice a scope. A thread's own is only ever wanted by somebody else in a freeze.)
+static THREADS: Mutex<Vec<Open>> = Mutex::new(Vec::new());
+
+thread_local! {
+    static MINE: Open = {
+        let mine = Open::default();
+        if let Ok(mut t) = THREADS.lock() {
+            // (Lists of threads that have ended go.)
+            t.retain(|o| Arc::strong_count(o) > 1);
+            t.push(mine.clone());
+        }
+        mine
+    };
+}
 
 /// A frame went by.
 pub fn beat() {
@@ -21,17 +36,27 @@ pub fn beat() {
 }
 
 pub fn enter(name: &'static str) {
-    if let Ok(mut o) = OPEN.lock() {
-        o.push(name);
-    }
+    let _ = MINE.try_with(|m| {
+        if let Ok(mut o) = m.lock() {
+            o.push(name);
+        }
+    });
 }
 
 pub fn leave(name: &'static str) {
-    if let Ok(mut o) = OPEN.lock() {
-        if let Some(i) = o.iter().rposition(|n| *n == name) {
-            o.swap_remove(i);
+    let _ = MINE.try_with(|m| {
+        if let Ok(mut o) = m.lock() {
+            if let Some(i) = o.iter().rposition(|n| *n == name) {
+                o.remove(i);
+            }
         }
-    }
+    });
+}
+
+/// The scopes open on any thread. (`try_lock`: the freeze may be inside one.)
+fn open() -> Vec<&'static str> {
+    let Ok(t) = THREADS.try_lock() else { return vec!["(unknown)"] };
+    t.iter().flat_map(|o| o.try_lock().map(|o| o.clone()).unwrap_or_else(|_| vec!["(unknown)"])).collect()
 }
 
 fn write(text: &str) {
@@ -56,8 +81,7 @@ pub fn start() {
                 continue;
             }
             if report.is_none() && since.elapsed() >= FROZEN {
-                // (`try_lock`: the freeze may be inside it.)
-                let open = OPEN.try_lock().map(|o| o.join(", ")).unwrap_or_else(|_| "(unknown)".into());
+                let open = open().join(", ");
                 let r = format!(
                     "dxview {} stopped drawing for {} s after frame {n}\nlast step: {}\nstill running: {}\n",
                     dxupdate::build_name(),
@@ -77,9 +101,33 @@ mod tests {
     #[test]
     fn scopes_open_and_close() {
         super::enter("watchdog_a");
-        super::enter("watchdog_b");
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                super::enter("watchdog_b");
+                // Seen from another thread, and by name.
+                assert!(super::open().contains(&"watchdog_a") && super::open().contains(&"watchdog_b"));
+                super::leave("watchdog_b");
+            });
+        });
+        assert!(super::open().contains(&"watchdog_a") && !super::open().contains(&"watchdog_b"));
         super::leave("watchdog_a");
-        assert!(super::OPEN.lock().unwrap().contains(&"watchdog_b") && !super::OPEN.lock().unwrap().contains(&"watchdog_a"));
-        super::leave("watchdog_b");
+        assert!(!super::open().contains(&"watchdog_a"));
+    }
+
+    /// What a timed scope costs (run by hand: `--ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn scope_cost() {
+        const N: u32 = 200_000;
+        crate::prof::init();
+        for threads in [1, 4] {
+            let t0 = std::time::Instant::now();
+            std::thread::scope(|s| {
+                for _ in 0..threads {
+                    s.spawn(|| (0..N).for_each(|_| drop(std::hint::black_box(crate::prof::scope("cost")))));
+                }
+            });
+            println!("{threads} threads: {:.0} ns a scope", t0.elapsed().as_nanos() as f64 / N as f64);
+        }
     }
 }
