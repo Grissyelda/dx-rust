@@ -145,14 +145,14 @@ struct Model {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Pose {
-    turn: Quat,
+    pub turn: Quat,
     /// The model's own middle (turned), the scale to canvas units, and the picture's middle from the slot's.
-    middle: Vec3,
-    scale: f32,
-    off: Vec2,
+    pub middle: Vec3,
+    pub scale: f32,
+    pub off: Vec2,
     /// How far it reaches from the line it turns about, and how like the picture it is (0..1).
-    reach: f32,
-    fit: f32,
+    pub reach: f32,
+    pub fit: f32,
 }
 
 struct Shown {
@@ -202,12 +202,12 @@ fn ways() -> Vec<Quat> {
 }
 
 /// A model to be posed: its triangles, each corner's place and texture coordinate, and each triangle's skin.
-struct Sitter {
-    tris: Vec<([Vec3; 3], [Vec2; 3], Option<Arc<UiTex>>)>,
+pub struct Sitter {
+    pub tris: Vec<([Vec3; 3], [Vec2; 3], Option<Arc<UiTex>>)>,
     /// Its picture: size, and each pixel's colour where there is one.
-    w: usize,
-    h: usize,
-    picture: Vec<Option<Vec3>>,
+    pub w: usize,
+    pub h: usize,
+    pub picture: Vec<Option<Vec3>>,
 }
 
 /// The picture on a coarse grid, cropped to what is in it.
@@ -298,7 +298,7 @@ impl Grid {
 }
 
 /// Which way a model stands to look like its picture: every way coarsely, then the best few a little this way and that.
-fn pose_for(s: &Sitter) -> Option<Pose> {
+pub fn pose_for(s: &Sitter) -> Option<Pose> {
     let set: Vec<(usize, usize)> = (0..s.w * s.h).filter(|&i| s.picture[i].is_some()).map(|i| (i % s.w, i / s.w)).collect();
     if set.is_empty() || s.tris.is_empty() {
         return None;

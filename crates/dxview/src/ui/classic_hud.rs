@@ -374,6 +374,31 @@ struct DamageIcon {
 #[derive(Component)]
 pub struct HudWindow(Win);
 
+impl HudWindow {
+    /// Is it the window of that name ("Hit", "Belt")?
+    pub fn is(&self, name: &str) -> bool {
+        matches!((self.0, name), (Win::Hit, "Hit") | (Win::Belt, "Belt"))
+    }
+}
+
+/// Where a belt slot is on the belt's window.
+pub fn slot_place(slot: usize, slots: usize) -> (i32, i32) {
+    let r = belt::slot_rect(slot, slots);
+    (r.0, r.1)
+}
+
+impl ClassicHud {
+    /// The health display's part colours now (head, torso, left arm, right, left leg, right).
+    pub fn part_colours(&self) -> [Rgb; 6] {
+        self.hit_cols
+    }
+
+    /// What the belt last wrote over a slot's picture.
+    pub fn belt_text(&mut self, _: &mut RuntimeAssets, slot: usize, _: &PlayerInventory) -> String {
+        self.slot_texts.get(slot).cloned().unwrap_or_default()
+    }
+}
+
 /// HUDHitDisplay.BodyPart: flash white when hurt (0.4 s), count up when healed (1 s).
 #[derive(Default, Clone, Copy)]
 struct BodyPart {
@@ -431,6 +456,8 @@ pub struct ClassicHud {
     parts: [BodyPart; 6],
     /// This frame's part colours (BodyPart.color ticks its flash; worked out before the redraw check).
     hit_cols: [Rgb; 6],
+    /// The words over each belt slot's picture as last drawn (hud3d.rs writes them over its model).
+    slot_texts: Vec<String>,
     images: HashMap<Win, (Handle<Image>, i32)>,
     last: HashMap<Win, Vec<u8>>,
     /// What a window was last drawn from, for windows that only change with their inputs.

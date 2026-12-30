@@ -255,6 +255,52 @@ pub struct Holo {
     spot: Vec3,
 }
 
+/// His body and what each slot of it wears.
+fn dressed(assets: &mut crate::weapons::RuntimeAssets) -> Option<(crate::skeletal::Figure, [Option<String>; 8])> {
+    use unreal_pkg::props::Value;
+    // (A mesh from a mod that has no rebuilt body: JC in his own coat, as the game has him.)
+    let (fig, skins) = match crate::skeletal::Figure::new(&who().0) {
+        Some(f) => (f, crate::travel::jc_defaults(&mut assets.classes)),
+        None => (crate::skeletal::Figure::new("GM_Trench")?, assets.classes.base_defaults("JCDentonMale")),
+    };
+    let skin_of = |slot: usize| {
+        skins.iter().find(|p| p.name.eq_ignore_ascii_case("MultiSkins") && p.index as usize == slot).and_then(|p| match &p.value {
+            Value::Path(p) if p != "None" => Some(p.clone()),
+            _ => None,
+        })
+    };
+    Some((fig, std::array::from_fn(skin_of)))
+}
+
+/// Him standing, as triangles (metres, his feet at nought), each with the part it is most of (persona's order).
+pub fn still(assets: &mut crate::weapons::RuntimeAssets, hud: &mut crate::classic_hud::ClassicHud) -> Option<Vec<crate::hud3d::Tri>> {
+    let (mut fig, skins) = dressed(assets)?;
+    fig.idle(0.0);
+    let skin = fig.skin();
+    let mut out = Vec::new();
+    for sec in &fig.body.sections {
+        let style = sec.style.to_ascii_uppercase();
+        let path = skins.get(sec.slot).cloned().flatten();
+        if style == "WEAPONTRI" || style == "TRANSLUCENT" || style == "MODULATED" || path.as_ref().is_some_and(|p| crate::skeletal::is_mask(p)) {
+            continue;
+        }
+        let tex = path.and_then(|p| hud.tex(assets, &p)).filter(|t| t.w > 0 && t.h > 0 && t.px.len() == (t.w * t.h) as usize);
+        let at: Vec<(Vec3, Vec3)> = (0..sec.positions.len()).map(|v| place(sec, v, &skin)).collect();
+        for t in sec.indices.chunks_exact(3) {
+            let v = [t[0] as usize, t[1] as usize, t[2] as usize];
+            let mut w = [0.0f32; 6];
+            for i in v {
+                for k in 0..4 {
+                    w[part_of(&fig.body.joint_names[sec.joints[i][k] as usize])] += sec.weights[i][k];
+                }
+            }
+            let part = (0..6).max_by(|&a, &b| w[a].total_cmp(&w[b])).unwrap_or(1) as u8;
+            out.push(crate::hud3d::Tri { p: v.map(|i| at[i].0), n: v.map(|i| at[i].1), uv: v.map(|i| Vec2::from(sec.uvs[i])), skin: tex.clone(), part });
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 impl Holo {
     /// `place`: which of the places (two figures may be about at once).
     pub fn new(
@@ -265,20 +311,10 @@ impl Holo {
         mats: &mut Assets<HoloMaterial>,
         assets: &mut crate::weapons::RuntimeAssets,
     ) -> Option<Holo> {
-        use unreal_pkg::props::Value;
         let who = who();
         let spot = SPOT + Vec3::X * 30.0 * place_no as f32;
-        // (A mesh from a mod that has no rebuilt body: JC in his own coat, as the game has him.)
-        let (mut fig, skins) = match crate::skeletal::Figure::new(&who.0) {
-            Some(f) => (f, crate::travel::jc_defaults(&mut assets.classes)),
-            None => (crate::skeletal::Figure::new("GM_Trench")?, assets.classes.base_defaults("JCDentonMale")),
-        };
-        let skin_of = |slot: usize| {
-            skins.iter().find(|p| p.name.eq_ignore_ascii_case("MultiSkins") && p.index as usize == slot).and_then(|p| match &p.value {
-                Value::Path(p) if p != "None" => Some(p.clone()),
-                _ => None,
-            })
-        };
+        let (mut fig, skins) = dressed(assets)?;
+        let skin_of = |slot: usize| skins.get(slot).cloned().flatten();
         fig.idle(0.0);
         let skin = fig.skin();
         let lines: Vec<(Vec3, Vec3)> = (0..6)

@@ -268,6 +268,9 @@ pub(super) fn draw_belt(
     ]
     .map(|n| hud.ui(assets, &format!("PersonaItemHighlight_{n}")));
     let held_class = snap.held.as_ref().map(|h| h.class.clone());
+    // 3D HUD: the item in hand is a model over its slot (hud3d.rs).
+    let model = crate::hud3d::held();
+    hud.slot_texts.clear();
     for slot in 0..slots {
         let (sx, sy, sw) = slot_rect(slot, slots);
         let sh = 54;
@@ -296,6 +299,7 @@ pub(super) fn draw_belt(
             ),
             None => (None, String::new(), None, String::new()),
         };
+        hud.slot_texts.push(text.clone());
         let selected = class.is_some() && class == held_class;
         let pending = snap.pending == Some(slot);
         // fillMode FM_Selected: a translucent box under the icon.
@@ -310,17 +314,9 @@ pub(super) fn draw_belt(
             );
         }
         if let Some(icon) = icon_path.and_then(|p| hud.tex(assets, &p)) {
-            c.texture(
-                sx + 1,
-                sy + 3,
-                42,
-                37,
-                0,
-                0,
-                &icon,
-                Style::Masked,
-                [255, 255, 255],
-            );
+            if model.is_none() || item.is_none() || model != class {
+                c.texture(sx + 1, sy + 3, 42, 37, 0, 0, &icon, Style::Masked, [255, 255, 255]);
+            }
             if let Some(f) = font {
                 // tnmHUDObjectSlot.DrawWindow: a Legendary weapon's label in its attributes' colour, 1 unit right.
                 // uc: tnmHUDObjectSlot.DrawWindow

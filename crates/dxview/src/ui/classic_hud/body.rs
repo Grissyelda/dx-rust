@@ -129,8 +129,11 @@ pub(super) fn draw_hit(
     if let (Some(b), Some(f)) = (stamina_pct, font) {
         c.text(f, 61, 74, 8, 8, HAlign::Left, VAlign::Top, color_scaled(b), "ST");
     }
-    // Children, bottom first: the body outline, the parts, the bars.
-    if let Some(t) = hud.ui(assets, "HUDHitDisplay_Body") {
+    // Children, bottom first: the body outline, the parts, the bars. (3D HUD: he stands there himself.)
+    let figure = crate::hud3d::body();
+    if let Some((_, p)) = &figure {
+        c.lay(crate::hud3d::BODY.0, crate::hud3d::BODY.1, p);
+    } else if let Some(t) = hud.ui(assets, "HUDHitDisplay_Body") {
         c.texture(24, 15, 34, 68, 0, 0, &t, Style::Translucent, COL_ARMOR);
     }
     const PARTS: [(&str, i32, i32, i32, i32); 6] = [
@@ -141,7 +144,7 @@ pub(super) fn draw_hit(
         ("HUDHitDisplay_LegLeft", 41, 44, 8, 36),
         ("HUDHitDisplay_LegRight", 33, 44, 8, 36),
     ];
-    for (i, (name, x, y, w, h)) in PARTS.iter().enumerate() {
+    for (i, (name, x, y, w, h)) in PARTS.iter().enumerate().filter(|_| figure.is_none()) {
         let col = hud.hit_cols[i];
         let _ = dt;
         if let Some(t) = hud.ui(assets, name) {
@@ -172,8 +175,16 @@ pub(super) fn draw_compass(hud: &mut ClassicHud, assets: &mut RuntimeAssets, c: 
     let (draw, wrap) = compass_positions(snap.yaw, north);
     if let Some(t) = hud.ui(assets, "HUDCompassTicks") {
         c.set_clip(Some((13, 7, CLIP_W, 22)));
+        if crate::hud3d::on() {
+            // 3D HUD: the strip wrapped round a drum, falling into shade at its sides.
+            for (x, from, light) in crate::hud3d::compass_drum(CLIP_W) {
+                let u = (CLIP_W / 2 - draw + from).rem_euclid(TICK_W);
+                c.texture(13 + x, 7, 1, 15, u, 0, &t, Style::Masked, COL_TICKS.map(|v| (v as f32 * light) as u8));
+            }
+        } else {
         c.texture(13 + draw, 7, TICK_W, 15, 0, 0, &t, Style::Masked, COL_TICKS);
         c.texture(13 + wrap, 7, TICK_W, 15, 0, 0, &t, Style::Masked, COL_TICKS);
+        }
         c.set_clip(None);
     }
     if let Some(t) = hud.ui(assets, "HUDCompassTickBox") {

@@ -27,6 +27,7 @@ pub(crate) mod modscreen;
 pub(crate) mod outfit_view;
 pub(crate) mod marks;
 pub(crate) mod items_view;
+pub(crate) mod hud3d;
 pub(crate) mod figure_view;
 pub(crate) mod paddiagram;
 pub(crate) mod persona;

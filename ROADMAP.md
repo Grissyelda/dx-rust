@@ -47,7 +47,7 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Health and augmentations**: the player himself in the screens' frames, with his wounds and augmentations (in, being
      tested).
    - **Inventory**: items as turning 3D models in their slots (in, being tested).
-   - **HUD**: the health display, compass and augmentations with depth and movement.
+   - **HUD**: a turning figure in the health display, the held item as a model, the compass as a drum (in, being tested).
 9. **Mod loader**: install any classic Deus Ex mod and play it. Modern itself needs no mods (done). Mods may run their own
    code; the base game stays Rust.
    - **Install and report** (in, being tested): any mod's folder or download, with a plain list of what works and what

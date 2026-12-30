@@ -21,6 +21,9 @@
   medical bot's screens too. In the *Inventory*, items are 3D models in their slots, each standing just as its original
   picture shows it; they sway a little, turn round under the cursor and are carried along when you drag them. (Whatever has
   no model keeps its picture.)
+- **3D HUD** (*Enhancements > Interface*, on in Modern): a small figure of JC in the health display, turning as you turn, each
+  part colored by its health; the item in hand comes round as a model in its belt slot; the compass is a rounded drum. The
+  windows stay the original's. It is drawn on a spare processor thread a few times a second rather than by extra cameras.
 - **The city's lights hold still**: the windows of the Modern City flickered and swam as you walked (every pixel of a wall
   took it for a different building). They are now the same windows wherever you stand, and much sharper.
 - **Crash fixed**: high-resolution textures (Helios and other .dds packs) whose size isn't a multiple of four could stop the

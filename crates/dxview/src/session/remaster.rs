@@ -53,6 +53,7 @@ pub const PRESET: &[(&str, f32)] = &[
     ("AugGlows", 1.0),
     ("DiegeticHealing", 1.0),
     ("Screens3D", 1.0),
+    ("Hud3D", 1.0),
     ("FirstPersonBody", 1.0),
     ("HurtPoses", 1.0),
     ("BodyWounds", 1.0),

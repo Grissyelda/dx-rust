@@ -197,6 +197,7 @@ pub(super) fn window_key(
             }
             snap.held.as_ref().map(|v| (&v.class, &v.ammo_class, v.loaded)).hash(&mut h);
             snap.pending.hash(&mut h);
+            crate::hud3d::held().hash(&mut h);
             // The loaded-ammo map in any order.
             snap.loaded_ammo.iter().fold(0u64, |a, kv| a ^ hkey(&kv)).hash(&mut h);
             inv.0.ammo.hash(&mut h);
@@ -250,6 +251,7 @@ pub(super) fn window_key(
                 snap.breath.map(|b| (b.clamp(0.0, 1.0) * 55.0) as i32),
                 snap.stamina.map(|b| (b.clamp(0.0, 1.0) * 55.0) as i32),
                 blink,
+                crate::hud3d::body().map(|b| b.0),
                 (ww, wh, s),
             )))
         }

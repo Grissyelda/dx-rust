@@ -239,6 +239,24 @@ impl Canvas {
         self.said.clear();
     }
 
+    /// A picture of device pixels (hud3d.rs) laid over what's there, its corner at (x, y).
+    pub fn lay(&mut self, x: i32, y: i32, p: &crate::hud3d::Picture) {
+        let (row, s) = ((self.w * self.s) as usize, self.s);
+        let (x0, y0) = ((x * s).max(0) as usize, (y * s).max(0) as usize);
+        for (j, line) in p.px.chunks_exact(p.w.max(1)).enumerate().take(((self.h * s) as usize).saturating_sub(y0)) {
+            for (i, c) in line.iter().enumerate().take(row.saturating_sub(x0)) {
+                let a = c[3];
+                if a > 0.0 {
+                    let q = &mut self.px[(y0 + j) * row + x0 + i];
+                    for k in 0..3 {
+                        q[k] = c[k] * a + q[k] * (1.0 - a);
+                    }
+                    q[3] = a + q[3] * (1.0 - a);
+                }
+            }
+        }
+    }
+
     /// Limit drawing to a rectangle (a child window's area); `None` resets to the whole canvas.
     pub fn set_clip(&mut self, r: Option<(i32, i32, i32, i32)>) {
         self.clip = match r {
