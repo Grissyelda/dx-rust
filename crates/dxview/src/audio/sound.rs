@@ -1308,7 +1308,7 @@ fn music_tick(
                     .is_some_and(|b| b.center.distance(me) < 1600.0 + b.radius)
         })
         .count();
-    // GMDX Audio: Play Combat Music = Restricted (setting RestrictedCombatMusic): two or more attackers, so one
+    // Setting RestrictedCombatMusic: two or more attackers, so one
     // distant guard doesn't start the combat track.
     crate::hudfade::ATTACKERS.store(attackers as u32, std::sync::atomic::Ordering::Relaxed);
     let combat = attackers >= if setting!("RestrictedCombatMusic") > 0.5 { 2 } else { 1 };

@@ -283,7 +283,7 @@ pub(super) fn view_defaults(
     }
     let mut d = defaults.to_vec();
     crate::augmentique::apply_weapon_skin(&mut d, &stats.class, &skin, true);
-    // A dark Dragon's Tooth (GMDX SetWeaponSkin with the charge used up): the blade sections masked out.
+    // A dark Dragon's Tooth (no bioenergy left): the blade sections masked out.
     if stats.kind == "WeaponNanoSword" && DTS_EMPTY.load(std::sync::atomic::Ordering::Relaxed) {
         let off: Vec<(u32, String)> = [1u32, 4, 5, 6, 7]
             .iter()
@@ -300,8 +300,9 @@ pub fn dts_energy() -> bool {
     setting!("DTSEnergy") > 0.5
 }
 
-/// Bioenergy a Dragon's Tooth blow takes (GMDX chargePerUse 5 of 100).
-pub(super) const DTS_DRAIN: f32 = 5.0;
+/// Bioenergy the Dragon's Tooth takes: keeping the blade going for a swing, and cutting something with it.
+pub(super) const DTS_SWING: f32 = 2.0;
+pub(super) const DTS_CUT: f32 = 4.0;
 
 /// The Dragon's Tooth blade is dark (no bioenergy left, with DTSEnergy on): set by weapon_system.
 pub(super) static DTS_EMPTY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

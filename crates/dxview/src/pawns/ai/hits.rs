@@ -377,7 +377,7 @@ pub(super) fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &c
             npc.params.height,
             npc.hp_body.robot,
         ));
-        // GMDX fix (G-Flex / Shifter; setting FixGibLoot): what a gibbed person carried is
+        // Setting FixGibLoot: what a gibbed person carried is
         // thrown out with the chunks instead of destroyed (not robots or animals).
         if setting!("FixGibLoot") > 0.5 && !npc.hp_body.robot && !npc.animal {
             for (k, w) in npc.arsenal.iter().enumerate() {
@@ -612,12 +612,12 @@ pub(super) fn pawn_hurt(npc: &mut Npc, an: &mut Animated, aff: &mut Afflictions,
         npc.burn_tick = 0.0;
         println!("PAWN {} caught fire", lvl.actors[npc.actor].name);
     }
-    // GMDX Hemorrhage: a player's shuriken (crate::perks) starts the bleed (StartBleed:
-    // 16 ticks of int(Damage x 0.1)); each BleedEffect tick sprays blood drops.
+    // perk Open Wounds: the player's throwing knives open a wound that bleeds for ten seconds, an eighth of the blow a
+    // second; each time a few drops fall.
     if crate::perks::take_bleed(npc.blocker, h.damage) {
-        aff.bleed_counter = 16;
+        aff.bleed_counter = 10;
         aff.bleed_timer = 0.0;
-        aff.bleed_damage = (h.damage * 0.1).floor();
+        aff.bleed_damage = (h.damage / 8.0).ceil();
     }
     if h.damage_type == "BleedEffect" && npc.can_bleed {
         for i in 0..10u32 {
@@ -762,7 +762,7 @@ pub(super) fn pawn_hurt(npc: &mut Npc, an: &mut Animated, aff: &mut Afflictions,
                     an.clip = Some(c);
                     npc.anim = name;
                     npc.state = NpcState::TakingHit(dur);
-                    // perk Piercing: 1.3 s with a hand-to-hand weapon in the player's hand
+                    // perk Weak Points: sooner with a hand-to-hand weapon in the player's hand
                     // (Grays and Karkians are slower to flinch there, so they keep 2).
                     let tough = matches!(
                         crate::tnmpawn::kind(lvl.actors[npc.actor].class.as_str()),

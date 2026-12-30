@@ -30,7 +30,7 @@ pub(super) fn run_action(cx: &mut InvCx, action: Option<Btn>, sel_class: &Option
                 }
                 Btn::Drop => {
                     let InvCx { st, binds, inv, weapons, assets, player, cam, drops, msg, .. } = cx;
-                    // GMDX HUD: Allow Dropping Item Stacks (setting DropStacks): Shift + Drop drops the whole stack.
+                    // Setting DropStacks: Shift + Drop drops the whole stack.
                     DROP_STACK.store(
                         setting!("DropStacks") > 0.5
                             && (binds.keys.pressed(KeyCode::ShiftLeft) || binds.keys.pressed(KeyCode::ShiftRight)),

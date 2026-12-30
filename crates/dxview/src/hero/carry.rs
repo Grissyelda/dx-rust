@@ -32,7 +32,7 @@ pub struct Held {
 }
 
 /// CanBeLifted: 50, times (level + 2) with Microfibral Muscle on.
-fn max_lift() -> f64 {
+pub fn max_lift() -> f64 {
     50.0 * muscle_mult()
 }
 
@@ -258,6 +258,10 @@ pub fn carry_system(
             || !crate::devices::name_prop(&a.props, "Event").is_empty()
             || !crate::devices::name_prop(&a.props, "textTag").is_empty())
     {
+        return;
+    }
+    // A mod's script has a use for it: that comes first.
+    if crate::scripts::takes(blockers.list[b].actor, crate::scripts::Ev::Frob) {
         return;
     }
     carrying.consumed = true;

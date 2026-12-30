@@ -62,13 +62,13 @@ pub struct Grenade {
 #[derive(Resource, Default)]
 pub struct GrenadeThrows(pub Vec<(String, DVec3, DVec3, Option<usize>, Option<DVec3>)>);
 
-/// A pawn's throw (Smarter AI, GMDX's nadeThrow): the grenade is spawned with its own velocity and blastRadius.
+/// A pawn's throw: the grenade starts with this velocity (and a glop with its own blast radius).
 struct NpcThrow {
     class: &'static str,
     pos: DVec3,
     vel: DVec3,
     from: Option<usize>,
-    blast: f64,
+    blast: Option<f64>,
 }
 
 static NPC_THROWS: std::sync::Mutex<Vec<NpcThrow>> = std::sync::Mutex::new(Vec::new());
@@ -88,7 +88,7 @@ pub fn set_reach(actor: usize, r: f64) {
 pub fn glop_throw(class: &str, pos: DVec3, vel: DVec3, from: Option<usize>, blast: f64) {
     if let Ok(mut q) = NPC_THROWS.lock() {
         if q.len() < 64 {
-            q.push(NpcThrow { class: crate::util::intern(class), pos, vel, from, blast });
+            q.push(NpcThrow { class: crate::util::intern(class), pos, vel, from, blast: Some(blast) });
         }
     }
 }
@@ -98,10 +98,10 @@ pub fn is_glop(p: &[Property]) -> bool {
     find(p, "numBlobs").is_some() && find(p, "fuseLength").is_some()
 }
 
-pub fn npc_throw(class: &'static str, pos: DVec3, vel: DVec3, from: usize, blast: f64) {
+pub fn npc_throw(class: &'static str, pos: DVec3, vel: DVec3, from: usize) {
     if let Ok(mut q) = NPC_THROWS.lock() {
         if q.len() < 16 {
-            q.push(NpcThrow { class, pos, vel, from: Some(from), blast });
+            q.push(NpcThrow { class, pos, vel, from: Some(from), blast: None });
         }
     }
 }
@@ -346,7 +346,7 @@ pub fn grenade_system(
         .chain(npc_throws.into_iter().map(|t| (t.class.to_string(), t.pos, DVec3::ZERO, t.from, None, Some((t.vel, t.blast)), None)))
         .chain(remote_in.into_iter().map(|g| {
             let v = |a: [f32; 3]| DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64);
-            (g.class.clone(), v(g.pos), DVec3::ZERO, Some(usize::MAX), g.wall.map(v), Some((v(g.vel), g.blast as f64)), Some((g.id, g.fuse)))
+            (g.class.clone(), v(g.pos), DVec3::ZERO, Some(usize::MAX), g.wall.map(v), Some((v(g.vel), Some(g.blast as f64))), Some((g.id, g.fuse)))
         }))
         .collect::<Vec<_>>();
     for (class, pos, dir, from, wall, given, net) in all {
@@ -361,7 +361,7 @@ pub fn grenade_system(
         };
         let placed_on_wall = wall.is_some();
         let mut g = make(&class, &d, pos, given.map_or(dir * speed, |(v, _)| v), from, false, placed_on_wall);
-        if let Some((_, blast)) = given {
+        if let Some((_, Some(blast))) = given {
             g.blast = blast;
         }
         let rot = match wall {
@@ -683,12 +683,12 @@ pub fn grenade_system(
                 fireball: matches!(g.damage_type, "Exploded" | "EMP"),
                 fx: if g.damage_type == "EMP" { 3 } else { 2 },
             });
-            // perk Knockout Gas: the player's gas grenade also knocks out what's in the blast (Damage 260,
-            // 'KnockedOut'; the tear gas clouds still come).
+            // perk Knockout Gas: the player's gas grenade also knocks out what's in the blast ('KnockedOut'; the
+            // tear gas clouds still come).
             if g.damage_type == "TearGas" && g.from.is_none() && !g.placed && crate::perks::has("PerkKnockoutGas") {
                 booms.0.push(Boom { world: false,
                     pos: g.pos,
-                    damage: 260.0,
+                    damage: 220.0,
                     radius: g.blast,
                     damage_type: "KnockedOut",
                     from: None,

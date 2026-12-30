@@ -177,9 +177,9 @@ pub fn scope_sway_system(
     // sideways by +-2048 x recoil per second; recoil = recoilStrength + skill x 2.
     if let Some(h) = weapons.held.as_ref() {
         let mut recoil = (h.stats.recoil + h.stats.skill * 2.0).max(0.0);
-        // Marksman perk: half the recoil on rifles.
-        if crate::perks::has("PerkMarksman") && h.stats.governing_skill.as_deref().is_some_and(|g| g.eq_ignore_ascii_case("SkillWeaponRifle")) {
-            recoil *= 0.5;
+        // Soft Shoulder perk: less recoil on rifles.
+        if let Some(v) = crate::perks::value_if("PerkMarksman").filter(|_| h.stats.governing_skill.as_deref().is_some_and(|g| g.eq_ignore_ascii_case("SkillWeaponRifle"))) {
+            recoil *= 1.0 - v;
         }
         if recoil > 0.0 && h.state == crate::weapons::WState::Firing && !h.clip.done() {
             let mut r = || {

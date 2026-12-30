@@ -20,7 +20,6 @@ pub(super) struct ReactCx<'a> {
     pub(super) player: &'a Player,
     pub(super) lf: &'a imsim_core::reactions::LookingFor,
     pub(super) ins: &'a ReactIn<'a>,
-    pub(super) npc_class: &'a str,
     pub(super) me: Cylinder,
     pub(super) my_eye: DVec3,
     pub(super) now: f32,
@@ -52,10 +51,8 @@ pub(super) fn reaction_steps(
             blockers: cx.blockers,
             heard: ins.heard,
             lf: cx.lf,
-            me: cx.me,
             my_eye: cx.my_eye,
             now: cx.now,
-            npc_class: cx.npc_class,
             player_center: cx.player_center,
             stunned_now: cx.stunned_now,
         },
@@ -70,11 +67,10 @@ pub(super) fn reaction_steps(
     burn_tick(npc, cx.lvl, &cx.me, hp, new_hits, dt);
 }
 
-/// HandleEnemy's Smarter AI side (ours): a guard that sees a light go out or a door move goes to look.
+/// HandleEnemy's Smarter AI side: a guard that sees a light go out or a door move goes to look.
 pub(super) fn react_disturbances(npc: &mut Npc, cx: &ReactCx, disturbances: &[(DVec3, crate::smartai::Disturb)]) {
     let (my_eye, now) = (cx.my_eye, cx.now);
     // HandleEnemy: HandlingEnemy -> Attacking, which runs instead for a pawn with nothing to fight with.
-    // Smarter AI (ours): a guard that sees a light go out or a door move goes to look.
     if !cx.stunned_now
         && !disturbances.is_empty()
         && matches!(npc.state, NpcState::Idle | NpcState::Seeking)
@@ -173,29 +169,24 @@ pub(super) fn react_alarms(npc: &mut Npc, cx: &ReactCx, alarms: &crate::alarms::
     // HandleAlarm: an alarm going off within earshot sends pawns who hate whoever set it off to search there.
     // The klaxon (AIStartEvent('Alarm', EAITYPE_Audio, 128/255, 25 x 65)) carries its full volume out to the
     // radius: the lobby guards hear the statue's front camera and run out to where it saw the player.
-    // Smarter AI (GMDX HandleAlarm, "don't ignore alarms"): military pawns, thugs and robots not already fighting
-    // answer any alarm they hear, whoever set it off. Deviation: not one belonging to an alliance they're at war
-    // with (Liberty Island's UNATCO troops would otherwise walk into the NSF's klaxons).
-    let any_alarm = crate::smartai::answers_any_alarm(cx.npc_class) && npc.weapon.is_some();
     // (AlarmTimer = 120 only keeps a pawn from pushing another alarm button; HandleAlarm itself always answers, and
     // needs no weapon. Seeking doesn't look for alarms, so a search runs its course first.)
-    if looking && cx.lf.alarm && (npc.react_alarm || npc.fear_alarm || any_alarm) {
+    if looking && cx.lf.alarm && (npc.react_alarm || npc.fear_alarm || crate::smartai::on()) {
         for u in alarms.units.iter().filter(|u| u.active) {
             let d = u.pos.distance(my_eye);
             let r = u.hear_radius();
             if d >= r || (128.0 / 255.0) < npc.hear_threshold {
                 continue;
             }
-            if any_alarm && npc.alarm_timer <= 0.0 && !(npc.hates(&u.alliance) && !u.alliance.is_empty()) {
+            // Smarter AI: his own side's alarm (never the enemy's) puts a soldier on edge and sends him there.
+            if npc.alarm_timer <= 0.0 && crate::smartai::answers_alarm(npc, &u.alliance) {
                 npc.alarm_timer = 120.0;
-                crate::smartai::alarm_boost(npc, cx.npc_class);
-                // 40%: a post-combat search there (SEEKTYPE_Guess, bSeekPostCombat); else as a sound.
-                let (kind, post) = if crate::sound::frand() < 0.4 { (SeekKind::Guess, true) } else { (SeekKind::Sound, false) };
+                crate::smartai::put_on_edge(npc, 90.0);
                 if npc.state == NpcState::Idle {
-                    npc.set_seek_location(u.seek, kind, post);
+                    npc.set_seek_location(u.seek, SeekKind::Sound, false);
                     npc.enter_seeking();
                 } else {
-                    npc.reseek(u.seek, kind);
+                    npc.reseek(u.seek, SeekKind::Sound);
                 }
                 break;
             }

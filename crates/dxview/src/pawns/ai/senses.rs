@@ -6,7 +6,7 @@ use super::*;
 /// surprise / seeking that follows.
 /// uc: ScriptedPawn.CheckEnemyPresence, ScriptedPawn.CheckCycle, ScriptedPawn.HandleSighting, ScriptedPawn.UpdateActorVisibility, ScriptedPawn.ComputeActorVisibility, ScriptedPawn.Attacking.Tick, ScriptedPawn.Fleeing.Tick
 pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
-    let SightCx { senses, blockers, ph, player, plight, me, my_eye, now, npc_class, player_center, check_other, check_player, stunned_now } = *cx;
+    let SightCx { senses, blockers, ph, player, plight, my_eye, now, player_center, check_other, check_player, stunned_now } = *cx;
     let pawns = senses.pawns;
     let sees = |center: DVec3, height: f64, check_dir: bool, other: Option<usize>| senses.sees(center, height, check_dir, other);
     let valid_enemy = |npc: &Npc, t: Target| senses.valid_enemy(npc, t);
@@ -110,18 +110,11 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                         npc.readiness = (npc.readiness - period / 4.0).max(0.0);
                     }
                 }
-                Some((t, pos, _, cum)) => {
+                Some((t, pos, d, cum)) => {
                     npc.sustain = 3.0;
                     let c = (cum * 2.0).clamp(0.5 / 4.5, 1.0);
-                    npc.readiness += c * period / 0.5 * crate::smartai::rise_mult(npc);
+                    npc.readiness += c * period / 0.5 * crate::smartai::rise_mult(npc, d);
                     if npc.readiness >= 1.0 {
-                        npc.begin_attack(t, pos, now);
-                    } else if npc.readiness >= npc.sight_pct
-                        && t == Target::Player
-                        && npc.state != NpcState::Seeking
-                        && crate::smartai::quick_reflex(npc, npc_class, (pos - me.center).length(), false)
-                    {
-                        // Smarter AI (GMDX HandleSighting): high alert - straight to the attack.
                         npc.begin_attack(t, pos, now);
                     } else if npc.readiness >= npc.sight_pct {
                         // HandleSighting.
@@ -187,7 +180,7 @@ pub(super) fn net_body_vis(npc: &Npc, id: u8, dist: f64) -> Option<f32> {
 // native: Pawn.AICanHear
 // native: Actor.AISetEventCallback
 pub(super) fn hear_noises(npc: &mut Npc, cx: &HearCx) {
-    let HearCx { senses, lvl, blockers, heard, lf, me, my_eye, now, npc_class, player_center, stunned_now } = *cx;
+    let HearCx { senses, lvl, blockers, heard, lf, my_eye, now, player_center, stunned_now } = *cx;
     let sees = |center: DVec3, height: f64, check_dir: bool, other: Option<usize>| senses.sees(center, height, check_dir, other);
     let valid_enemy = |npc: &Npc, t: Target| senses.valid_enemy(npc, t);
     let snap_of = |b: usize| senses.snap_of(b);
@@ -245,15 +238,7 @@ pub(super) fn hear_noises(npc: &mut Npc, cx: &HearCx) {
                     // (HandleLoudNoise needs no weapon.)
                     if let Some(t) = n.instigator {
                         if valid_enemy(npc, t) {
-                            if t == Target::Player
-                                && npc.weapon.is_some()
-                                && matches!(npc.state, NpcState::Idle | NpcState::Seeking)
-                                && n.maker == Some(Target::Player)
-                                && crate::smartai::quick_reflex(npc, npc_class, (player_center - me.center).length(), true)
-                            {
-                                // Smarter AI (GMDX HandleLoudNoise): heard close by - attack at once.
-                                npc.begin_attack(t, player_center, now - 1.0);
-                            } else if npc.state == NpcState::Idle {
+                            if npc.state == NpcState::Idle {
                                 npc.set_seek_location(n.pos, SeekKind::Sound, false);
                                 npc.enter_seeking();
                             } else if now - npc.last_seen > 2.0 {
@@ -496,10 +481,8 @@ pub(super) struct SightCx<'a> {
     pub(super) ph: &'a PlayerHealth,
     pub(super) player: &'a Player,
     pub(super) plight: &'a crate::stealth::PlayerLight,
-    pub(super) me: Cylinder,
     pub(super) my_eye: DVec3,
     pub(super) now: f32,
-    pub(super) npc_class: &'a str,
     pub(super) player_center: DVec3,
     pub(super) check_other: bool,
     pub(super) check_player: bool,
@@ -514,10 +497,8 @@ pub(super) struct HearCx<'a> {
     pub(super) blockers: &'a Blockers,
     pub(super) heard: &'a [Noise],
     pub(super) lf: &'a imsim_core::reactions::LookingFor,
-    pub(super) me: Cylinder,
     pub(super) my_eye: DVec3,
     pub(super) now: f32,
-    pub(super) npc_class: &'a str,
     pub(super) player_center: DVec3,
     pub(super) stunned_now: bool,
 }

@@ -478,7 +478,7 @@ impl PlayerHealth {
         (k, false)
     }
 
-    /// With `best_arm` (GMDX Ambidextrous perk, pistols) only the healthier arm counts.
+    /// With `best_arm` (perk Either Hand, pistols) only the healthier arm counts.
     // uc: DeusExWeapon.CalculateAccuracy (wounds)
     // Each arm adds 0.5 when gone, 0.2 under a third of its health, 0.1 under two thirds; the head adds 0.1 under
     // two thirds. (Parts are kept out of 100, the player's defaults.)

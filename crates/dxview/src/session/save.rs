@@ -1774,6 +1774,11 @@ fn death_pose(mesh: &dx_level::actors::AnimMesh, seq: &str, pose: Option<Clip>) 
 
 /// DeusExPlayer.QuickSave: not on the logo map, while dead, or during an infolink.
 pub fn can_save(dead: bool) -> bool {
+    can_save_at_all(dead) && !crate::overhaul::hardcore()
+}
+
+/// The same without an overhaul's Hardcore, which leaves saving to its save points.
+pub fn can_save_at_all(dead: bool) -> bool {
     if crate::tnmmode::active() {
         // Trestkon.IsSaveAllowed: also not once a script has set CantSave, in the stealth course (mission 95), and
         // with Allow Saves During Infolinks only once the infolink is under way.

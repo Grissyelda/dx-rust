@@ -329,13 +329,12 @@ pub(crate) fn walk_move(
     }
     let carried_mass = cx.carrying.held.as_ref().map(|h| h.mass).unwrap_or(0.0);
     // Can't jump with anything heavier than 20 in your arms; carrying slows you by Mass * 2.
-    // DoJump: nothing heavier than 20 in your arms. GMDX fix (setting FixCarryJump): the Muscle aug, which the
-    // original read only after giving up, lets you jump with up to (CurrentLevel + 3) x 50 (150-300).
-    let carry_limit = match crate::abilities::aug_level("AugMuscle") {
-        Some(l) if setting!("FixCarryJump") > 0.5 && crate::abilities::aug_active("AugMuscle") => {
-            (l as f64 + 3.0) * 50.0
-        }
-        _ => 20.0,
+    // DoJump: nothing heavier than 20 in your arms. Setting FixCarryJump: with the Muscle aug running, half of
+    // what it lets you lift is no hindrance.
+    let carry_limit = if setting!("FixCarryJump") > 0.5 && crate::abilities::aug_active("AugMuscle") {
+        crate::carry::max_lift() * 0.5
+    } else {
+        20.0
     };
     let jump = (cx.keys.just_pressed(KeyCode::Space) || plat_jump) && carried_mass <= carry_limit && !player.swimming && !w.drone;
     let world = actors::SwimWorld(cx.world());

@@ -25,6 +25,10 @@ pub enum Wait {
 
 /// The game, as scripts see it. Everything a script can reach goes through here.
 pub trait Host {
+    /// A function the game answers for this object itself, though the mod has a script for it.
+    fn ours(&self, _o: Obj, _func: Nm) -> bool {
+        false
+    }
     /// The class of one of the game's objects.
     fn class_of(&self, o: Obj) -> Option<Nm>;
     /// A variable the game keeps itself (a place, health ...); None: the script engine keeps it.
@@ -248,6 +252,11 @@ impl Vm {
 
     fn inst(&mut self, host: &dyn Host, o: Obj) -> &mut Inst {
         self.objs.entry(o).or_insert_with(|| Inst { class: host.class_of(o).unwrap_or(Nm::NONE), ..Default::default() })
+    }
+
+    /// The class an object was added with.
+    pub fn class_of_added(&self, o: Obj) -> Option<Nm> {
+        self.objs.get(&o).map(|i| i.class)
     }
 
     /// Whether scripts of a mod answer this event for the object.
@@ -792,7 +801,8 @@ impl Vm {
 
     /// Run a function whoever has it: the mod's script, the engine's own, or the game's stand-in.
     pub fn invoke(&mut self, host: &mut dyn Host, this: This, func: &Arc<Func>, vals: &mut [Val]) -> Val {
-        if !func.is_native() && func.theirs {
+        let ours = matches!(this, This::Obj(o) if host.ours(o, func.name));
+        if !func.is_native() && func.theirs && !ours {
             return self.run_func(host, this, func, vals);
         }
         if func.is_native() {

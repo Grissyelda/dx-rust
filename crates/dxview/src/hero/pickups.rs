@@ -261,6 +261,8 @@ enum Target {
     Talk(usize),
     /// Multiplayer: another player's body (Use heals him with one of our medkits).
     Mate(u8),
+    /// Something of a mod's one walks through, by actor (scripts::Usable).
+    Loose(usize),
 }
 
 /// The frob ray: from the eye along `dir`, MaxFrobDistance (112 units) to `end`; `wall` = the fraction where the
@@ -478,6 +480,9 @@ pub fn frob_system(
             }
         }
         Some((Target::Mate(id), _)) => frob_mate(&mut cx, id),
+        Some((Target::Loose(a), _)) => {
+            crate::scripts::hand_over(a, crate::scripts::Ev::Frob, None);
+        }
         Some((Target::Mover(idx), _)) => frob_mover(&mut cx, idx, &mut picking),
         Some((Target::Item(e), _)) => frob_item(&mut cx, e, &items, &net_items, &mut commands),
         Some((Target::Body(e), _)) => frob_body(&mut cx, e, &mut bodies, &mut vis),
@@ -547,6 +552,11 @@ fn nearest_target(
             if t <= wall + 0.01 && best.as_ref().is_none_or(|(_, f)| t < *f) {
                 best = Some((Target::Device(b), t));
             }
+        }
+    }
+    if let Some((u, t)) = crate::scripts::usable_on(eye, end) {
+        if t <= wall + 0.01 && best.as_ref().is_none_or(|(_, f)| t < *f) {
+            best = Some((Target::Loose(u.actor), t));
         }
     }
     for (idx, (info, rt)) in level.movers.iter().zip(&mv.rt).enumerate() {
@@ -657,7 +667,7 @@ fn nearest_target(
     best
 }
 
-/// What's in hand narrows the target: GMDX Wireless Strength reaches a device further off with the multitool; a
+/// What's in hand narrows the target: perk Long Reach reaches a device further off with the multitool; a
 /// tool's left click only works doors (lockpick, key ring) or hackable devices (multitool); with a body in hand only
 /// doors and devices are frobbed.
 #[allow(clippy::too_many_arguments)]
@@ -671,7 +681,7 @@ fn narrow_target(
     only_tool: bool,
     with_body: bool,
 ) -> Option<(Target, f64)> {
-    // GMDX Wireless Strength: a hackable device out of reach but in line, with the multitool.
+    // perk Long Reach: a hackable device out of reach but in line, with the multitool.
     if best.is_none() && tool == Some("multitool") {
         if let Some((b, t)) = crate::devices::wireless_target(level, blockers, hacking, ray.eye, ray.dir) {
             best = Some((Target::Device(b), t));
@@ -974,7 +984,7 @@ fn take_pickup(
         + inv.0.ammo.iter().map(|x| x.1 as usize).sum::<usize>()
         + inv.0.items.iter().map(|x| x.count as usize).sum::<usize>();
     println!("PICKUP {} -> {msg}", class);
-    // GMDX HUD: Pickup Message Shows Size (setting PickupSize): "... [2x3]" when it didn't fit.
+    // Setting PickupSize: "... [2x3]" when it didn't fit.
     let msg = if setting!("PickupSize") > 0.5 && msg == imsim_core::inventory::no_room(&def) {
         format!("{msg} [{}x{}]", def.inv_size.0, def.inv_size.1)
     } else {
@@ -1269,7 +1279,7 @@ fn frob_bot(cx: &mut FrobCx, e: Entity, bodies: &mut FrobBodies) {
         return;
     };
     let medic = cx.level.actors[npc.actor].class == "MedicalBot";
-    // GMDX HUD: Streamlined Repair Bot Interface (setting StreamlinedRepairBot): a bot that is still
+    // Setting StreamlinedRepairBot: a bot that is still
     // recharging just says so instead of opening its screen.
     if !medic && npc.service_cooldown > 0.0 && setting!("StreamlinedRepairBot") > 0.5 {
         cx.hud.text = format!("Recharging... {} seconds remaining", npc.service_cooldown.ceil() as i32);

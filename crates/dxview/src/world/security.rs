@@ -1254,7 +1254,7 @@ fn turret_pawns(npcs: &Query<&Npc>, lvl: &dx_level::Level, blockers: &Blockers) 
                 && (n.body.is_some() || n.net_player.is_some())
                 // Out of the world (bInWorld False): nothing to see or shoot.
                 && blockers.list.get(n.blocker).is_some_and(|c| c.radius > 0.0)
-                // GMDX fix (setting FixTurretAnimals): turrets don't waste rounds on rats, birds and dogs.
+                // Setting FixTurretAnimals: turrets don't waste rounds on rats, birds and dogs.
                 && !(setting!("FixTurretAnimals") > 0.5
                     && crate::classtree::is_a(&lvl.actors[n.actor].class, "Animal"))
         })
@@ -1425,7 +1425,7 @@ pub mod control {
     /// Host: the switched-on cameras of the level (or of `owner`) that see this point - its eye, range and cone.
     pub fn cameras_see(st: &Security, lvl: &dx_level::Level, at: DVec3, owner: u8) -> bool {
         st.cams.iter().filter(|c| !c.gone && c.active && !c.confused && c.mp_safe.is_none_or(|o| o == owner)).any(|c| {
-            if at.distance(c.pos) > crate::smartai::camera_range(c.range) {
+            if at.distance(c.pos) > c.range {
                 return false;
             }
             let (rp, ry) = rotator(at - c.pos);

@@ -1178,7 +1178,7 @@ pub fn hit_line(start: DVec3, end: DVec3, damage: f32, damage_type: &'static str
     }
 }
 
-/// One ring of a staggered blast whose whole Damage is `full` (GMDX's HurtRadiusGMDX mover fix uses it).
+/// One ring of a staggered blast. `full` > 0: the rings of one blast add up against a door (setting FixBlastDoors).
 pub fn blast_ring(pos: DVec3, radius: f64, damage: f32, damage_type: &'static str, full: f32) {
     if let Ok(mut q) = BLASTS.lock() {
         q.push((pos, radius, damage, damage_type, full));
@@ -1212,6 +1212,9 @@ pub fn mover_on_line(
     best
 }
 
+/// What each door has taken from each recent blast: (mover, blast centre, damage, since).
+static STRAIN: std::sync::Mutex<Vec<(usize, bevy::math::IVec3, f32, f32)>> = std::sync::Mutex::new(Vec::new());
+
 /// Apply queued damage to breakable movers and blow up the ones that give way.
 #[allow(clippy::too_many_arguments)]
 pub fn mover_damage_system(
@@ -1221,16 +1224,18 @@ pub fn mover_damage_system(
     mut events: ResMut<crate::devices::GameEvents>,
     mut booms: ResMut<crate::explosion::Explosions>,
     mut noises: ResMut<crate::stealth::Noises>,
+    time: Res<Time>,
 ) {
     let _prof = crate::prof::scope("movers::mover_damage_system");
+    let now = time.elapsed_secs();
     let lvl = &level.0;
-    // (mover, damage, type, past the threshold anyway: GMDX's ring fix)
-    let mut hits: Vec<(usize, f32, &'static str, bool)> = DIRECT
+    // (mover, damage, type, what it has taken from this blast so far)
+    let mut hits: Vec<(usize, f32, &'static str, f32)> = DIRECT
         .lock()
         .map(|mut q| std::mem::take(&mut *q))
         .unwrap_or_default()
         .into_iter()
-        .map(|(i, d, t)| (i, d, t, false))
+        .map(|(i, d, t)| (i, d, t, 0.0))
         .collect();
     for (start, end, dmg, ty) in LINE_HITS
         .lock()
@@ -1240,7 +1245,7 @@ pub fn mover_damage_system(
         // Extend a little past the hit point so the trace reaches the surface it stopped at.
         let dir = (end - start).normalize_or_zero();
         if let Some((i, _)) = mover_on_line(lvl, &movers.rt, start, end + dir * 4.0) {
-            hits.push((i, dmg, ty, false));
+            hits.push((i, dmg, ty, 0.0));
         }
     }
     let ring_fix = setting!("FixBlastDoors") > 0.5;
@@ -1264,17 +1269,28 @@ pub fn mover_damage_system(
             }
             let scale = (1.0 - ((d - 22.0) / radius).max(0.0)) as f32;
             if scale > 0.0 {
-                // GMDX fix (setting FixBlastDoors): the blast is dealt in five rings of 2 x Damage / 5, so a door
-                // whose threshold the whole blast beats was never hurt by any one ring. A ring counts whenever the
-                // full Damage at this distance would beat the threshold.
-                let bypass = ring_fix
-                    && full > 0.0
-                    && full * scale >= crate::sound::fprop(&lvl.actors[lvl.movers[i].actor].props, "minDamageThreshold", 10.0);
-                hits.push((i, dmg * scale, ty, bypass));
+                // A blast comes in five rings a moment apart, and a sturdy door shrugs off each one alone. With the
+                // setting it feels the strain of the whole blast: what the rings before did counts too, and once
+                // that is more than it can shrug off, all of it goes through.
+                let mut strain = 0.0;
+                if ring_fix && full > 0.0 {
+                    if let Ok(mut st) = STRAIN.lock() {
+                        st.retain(|s| now - s.3 < 2.0);
+                        let at = pos.round().as_ivec3();
+                        match st.iter_mut().find(|s| s.0 == i && s.1 == at) {
+                            Some(s) => {
+                                strain = s.2;
+                                s.2 += dmg * scale;
+                            }
+                            None => st.push((i, at, dmg * scale, now)),
+                        }
+                    }
+                }
+                hits.push((i, dmg * scale, ty, strain));
             }
         }
     }
-    for (i, dmg, ty, bypass) in hits {
+    for (i, dmg, ty, strain) in hits {
         // The Nameless Mod: an EMP-vulnerable staring mover is confused instead (StaringMover.TakeDamage).
         if ty == "EMP" && crate::staring::emp(i, dmg) {
             continue;
@@ -1303,7 +1319,7 @@ pub fn mover_damage_system(
         if barricade && ty == "Shot" {
             continue;
         }
-        let bypass = bypass || (barricade && ty == "Uberexploded");
+        let bypass = barricade && ty == "Uberexploded";
         let dmg = if barricade && ty == "Uberexploded" { 100_000.0 } else { dmg };
         let mut threshold = crate::sound::fprop(p, "minDamageThreshold", 10.0);
         if !rt.breakable.unwrap_or(matches!(
@@ -1311,20 +1327,22 @@ pub fn mover_damage_system(
             Some(unreal_pkg::props::Value::Bool(true))
         )) {
             // perk Breakdown (OnMapLoadAndPurchase): pickable doors that aren't breakable and fire no Event give
-            // way to a blast of PerkValue (160) or more.
+            // way to a blast of the perk's strength or more.
             let no_event = !matches!(unreal_pkg::props::find(p, "Event"), Some(unreal_pkg::props::Value::Name(n)) if !n.is_empty() && !n.eq_ignore_ascii_case("None"));
             match crate::perks::value_if("PerkBreakdown") {
                 Some(v) if rt.breakable.is_none() && rt.pickable && no_event => threshold = v,
                 _ => continue,
             }
         }
-        // perk Doorsman: every door's minDamageThreshold is PerkValue (5) lower, never below 1.
+        // perk Doorsman: every door's minDamageThreshold is lower by the perk's number, never below 1.
         if let Some(v) = crate::perks::value_if("PerkDoorsman") {
             threshold = (threshold - v).max(1.0);
         }
         // Damage is an int in the script: fractions drop.
         let dmg = dmg.floor();
-        if dmg >= threshold || bypass {
+        // (The rings that broke through bring the ones before with them; after that each counts as it comes.)
+        let dmg = if strain < threshold && strain + dmg >= threshold { (strain + dmg).floor() } else { dmg };
+        if dmg >= threshold || strain >= threshold || bypass {
             rt.door_strength = (rt.door_strength - dmg as f64 * 0.01).clamp(0.0, 1.0);
         }
         println!(

@@ -13,7 +13,7 @@ pub(super) enum Btn {
     Return,
     Withdraw,
     Close,
-    /// GMDX Data Recovery: "Save To Datavault" (and its greyed "Saved To Datavault").
+    /// perk Copy to Vault: "Save To Datavault" (and its greyed "Saved To Datavault").
     SaveEmail,
     /// The Nameless Mod's Print (an attached Printer).
     Print,

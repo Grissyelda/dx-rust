@@ -3,7 +3,7 @@
 use super::*;
 
 /// Damage over time on a pawn, apart from the rest of its state: ScriptedPawn.UpdatePoison (`poison_counter` more
-/// doses of PoisonEffect every 2 s) and GMDX's UpdateBleed (Hemorrhage: `bleed_counter` more BleedEffect ticks of
+/// doses of PoisonEffect every 2 s) and bleeding wounds (`bleed_counter` more BleedEffect ticks of
 /// `bleed_damage`, one a second). Started by npc_system's damage handling, ticked by `afflictions_system`.
 #[derive(Component, Default, Clone, Debug)]
 pub struct Afflictions {
@@ -172,7 +172,7 @@ mod affliction_tests {
 
     #[test]
     fn bleed_ticks_every_second() {
-        // GMDX StartBleed: 16 BleedEffect ticks a second apart; no damage tick when the bleed damage rounds to 0.
+        // A wound bleeds a second apart, as often as it says; no damage tick when the bleed damage rounds to 0.
         let mut a = Afflictions { bleed_counter: 16, bleed_damage: 2.0, ..Default::default() };
         let mut out = Vec::new();
         for _ in 0..(20 * 60) {

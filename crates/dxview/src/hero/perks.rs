@@ -2,9 +2,8 @@
 //! to a level of one skill, two open to everyone. What each one does lives in the system it changes, which asks `has()` /
 //! `value_if()` here.
 //!
-//! The idea and the workings of these perks come from GMDX (credited in THIRD_PARTY.md). The names, texts, prices and
-//! numbers below are DX RUST's own and nothing is read from any mod. The ids are GMDX's class names, kept because saves
-//! hold them.
+//! The names, texts, prices and numbers below are DX RUST's own and nothing is read from any mod; where the idea came from is
+//! in THIRD_PARTY.md. The ids stay as they are because saves hold them.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -73,42 +72,42 @@ const COMPUTER: Option<&str> = Some("SkillComputer");
 perks! {
     "PerkSteady" "Rooted Stance", RIFLE, 1, 400, 0.5 Percent, "Standing still steadies rifles and shotguns {}% faster.";
     "PerkMarksman" "Soft Shoulder", RIFLE, 2, 600, 0.5 Percent, "Rifles and shotguns kick {}% less.";
-    "PerkStoppingPower" "Full Pattern", RIFLE, 2, 800, 1.25 Gain, "A shotgun blast that lands every pellet in one target does {}% more damage.";
+    "PerkStoppingPower" "Full Pattern", RIFLE, 2, 800, 1.3 Gain, "A shotgun blast that lands every pellet in one target does {}% more damage.";
     "PerkSidearm" "Quick Draw", PISTOL, 1, 300, 0.0 Number, "Drawing a pistol keeps the steadiness you had built up standing still.";
-    "PerkHollowPoints" "Game Loads", PISTOL, 1, 350, 1.5 Gain, "10mm rounds do {}% more damage to animals.";
+    "PerkHollowPoints" "Game Loads", PISTOL, 1, 350, 1.6 Gain, "10mm rounds do {}% more damage to animals.";
     "PerkAmbidextrous" "Either Hand", PISTOL, 2, 500, 0.0 Number, "Pistols are aimed with your better arm: a wound to the other one doesn't spoil your aim.";
     "PerkHumanCombustion" "Firestarter", PISTOL, 2, 700, 0.0 Number, "Flare darts set whoever they hit on fire.";
     "PerkSharpEyed" "Bright Trails", LOW_TECH, 1, 200, 0.0 Number, "Darts and throwing knives leave a trail in the air, whoever threw them.";
-    "PerkPiercing" "Weak Points", LOW_TECH, 2, 700, 1.25 Gain, "Blades and clubs do {}% more damage to robots, cameras, turrets and alarms, and people hit by hand flinch more often.";
+    "PerkPiercing" "Weak Points", LOW_TECH, 2, 700, 1.3 Gain, "Blades and clubs do {}% more damage to robots, cameras, turrets and alarms, and people hit by hand flinch more often.";
     "PerkHemmorhage" "Open Wounds", LOW_TECH, 2, 600, 0.0 Number, "Your throwing knives leave a wound that goes on bleeding.";
-    "PerkPlasmaBreeder" "Breeder Cell", HEAVY, 1, 500, 5.0 Number, "The plasma rifle makes a round of its own for every {} it fires.";
+    "PerkPlasmaBreeder" "Breeder Cell", HEAVY, 1, 500, 6.0 Number, "The plasma rifle makes a round of its own for every {} it fires.";
     "PerkControlledBurn" "Through Fire", HEAVY, 2, 800, 0.0 Number, "The flamethrower's fire goes on through the first person it hits and burns those behind.";
     "PerkHERocket" "Heavy Warheads", HEAVY, 2, 1000, 0.0 Number, "Your rockets blast over a wider area.";
     "PerkBlastEnergy" "Overpressure", HEAVY, 3, 900, 0.0 Number, "Plasma rifle bolts spread out: people near the burst are hurt more, the one at its center a little less.";
     "PerkSonicTransducerSensor" "Mine Sense", DEMOLITION, 1, 300, 0.0 Number, "Mines that aren't yours hum, so you hear them before you reach them.";
     "PerkShortFuse" "Cut Fuse", DEMOLITION, 1, 350, 0.0 Number, "Grenades you throw go off after two seconds. With one in hand, Reload switches between the short fuse and the long one.";
     "PerkRemoteDetonation" "Dead Hand", DEMOLITION, 2, 900, 0.0 Number, "With nothing in your hands, Change Ammo sets off every mine you have placed.";
-    "PerkSensorBurnout" "Long Reboot", DEMOLITION, 2, 700, 10.0 Number, "A robot you scrambled shuts down for {} seconds when the scrambling wears off.";
-    "PerkBreakdown" "Door Charge", DEMOLITION, 2, 900, 160.0 Number, "Locked doors that can be picked but not broken give way to a strong enough explosion.";
+    "PerkSensorBurnout" "Long Reboot", DEMOLITION, 2, 700, 8.0 Number, "A robot you scrambled shuts down for {} seconds when the scrambling wears off.";
+    "PerkBreakdown" "Door Charge", DEMOLITION, 2, 900, 150.0 Number, "Locked doors that can be picked but not broken give way to a strong enough explosion.";
     "PerkKnockoutGas" "Sleeping Gas", DEMOLITION, 3, 1200, 0.0 Number, "Gas grenades you throw also knock out whoever is caught in the burst.";
-    "PerkDoorsman" "Hinge Side", LOCKS, 1, 350, 5.0 Number, "Doors give way to weaker blows: the damage they shrug off drops by {}.";
+    "PerkDoorsman" "Hinge Side", LOCKS, 1, 350, 4.0 Number, "Doors give way to weaker blows: the damage they shrug off drops by {}.";
     "PerkSleightOfHand" "Light Fingers", LOCKS, 2, 700, 0.0 Number, "Taking things that aren't yours, picking locks and hacking draw no attention.";
     "PerkLocksport" "Skeleton Touch", LOCKS, 3, 1500, 0.0 Number, "Any lock opens with a single pick.";
-    "PerkCracked" "Easy Marks", TECH, 1, 400, 0.1 Percent, "Devices with a bypass strength of {}% or less don't use up a multitool.";
+    "PerkCracked" "Easy Marks", TECH, 1, 400, 0.15 Percent, "Devices with a bypass strength of {}% or less don't use up a multitool.";
     "PerkSabotage" "Live Buttons", TECH, 1, 400, 0.0 Number, "An alarm you have bypassed shocks the guard who tries to set it off.";
-    "PerkWirelessStrength" "Long Reach", TECH, 2, 900, 768.0 Number, "Multitools work on devices up to 14 meters away.";
+    "PerkWirelessStrength" "Long Reach", TECH, 2, 900, 640.0 Number, "Multitools work on devices up to 12 meters away.";
     "PerkToxicologist" "Antidote", MEDICINE, 1, 300, 0.0 Number, "Medkits also cure poison.";
-    "PerkBiogenic" "Full Charge", MEDICINE, 1, 400, 10.0 Number, "Bioelectric cells give {} more points of energy.";
-    "PerkCombatMedicsBag" "Deep Pockets", MEDICINE, 2, 600, 5.0 Number, "You can carry {} more medkits and {} more bioelectric cells.";
+    "PerkBiogenic" "Full Charge", MEDICINE, 1, 400, 12.0 Number, "Bioelectric cells give {} more points of energy.";
+    "PerkCombatMedicsBag" "Deep Pockets", MEDICINE, 2, 600, 4.0 Number, "You can carry {} more medkits and {} more bioelectric cells.";
     "PerkHardened" "Strong Stomach", ENVIRO, 1, 350, 0.0 Number, "Poison runs out sooner and no longer blurs your sight.";
-    "PerkBlastPadding" "Blast Plates", ENVIRO, 2, 700, 0.25 Percent, "With ballistic armor on, your own explosions do you only {}% of their damage, and wear the armor down instead.";
-    "PerkThermalImaging" "Warm Bodies", ENVIRO, 2, 800, 0.0 Number, "Tech goggles show the heat of people behind walls, up to 10 meters away.";
+    "PerkBlastPadding" "Blast Plates", ENVIRO, 2, 700, 0.3 Percent, "With ballistic armor on, your own explosions do you only {}% of their damage, and wear the armor down instead.";
+    "PerkThermalImaging" "Warm Bodies", ENVIRO, 2, 800, 0.0 Number, "Tech goggles show the heat of people behind walls, up to 11 meters away.";
     "PerkPerserverance" "Walk It Off", SWIMMING, 1, 350, 0.0 Number, "Wounds don't slow you down, unless you lose both legs.";
-    "PerkSprinter" "Light Feet", SWIMMING, 2, 600, 1.15 Gain, "You move {}% faster with nothing in your hands.";
+    "PerkSprinter" "Light Feet", SWIMMING, 2, 600, 1.12 Gain, "You move {}% faster with nothing in your hands.";
     "PerkDataRecovery" "Copy to Vault", COMPUTER, 1, 200, 0.0 Number, "A button on e-mail screens saves the message to your notes.";
-    "PerkMisfeatureExploit" "Service Mode", COMPUTER, 2, 700, 1.5 Gain, "Medical bots heal and repair bots charge {}% more.";
+    "PerkMisfeatureExploit" "Service Mode", COMPUTER, 2, 700, 1.4 Gain, "Medical bots heal and repair bots charge {}% more.";
     "PerkFirefighter" "Fire Drill", None, 0, 250, 0.0 Number, "Fire extinguishers last longer and reach further.";
-    "PerkGlutton" "Big Eater", None, 0, 300, 1.5 Gain, "Food and drink do you {}% more good.";
+    "PerkGlutton" "Big Eater", None, 0, 300, 1.4 Gain, "Food and drink do you {}% more good.";
 }
 
 static OWNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
@@ -224,9 +223,9 @@ pub fn piercing_mult(target_class: &str, robot: bool) -> f32 {
     }
 }
 
-/// Piercing's flinch: with a hand-to-hand weapon in hand the pawn's pain cooldown (TakeHitTimer) is 1.3 s.
+/// Piercing's flinch: with a hand-to-hand weapon in hand people can flinch again after 1.4 s instead of 2.
 pub fn flinch_time() -> Option<f32> {
-    (has("PerkPiercing") && in_hand().is_some_and(|(_, h2h)| h2h)).then_some(1.3)
+    (has("PerkPiercing") && in_hand().is_some_and(|(_, h2h)| h2h)).then_some(1.4)
 }
 
 /// Hollow Points (DeusExWeapon.ProcessTraceHit): 10mm rounds do PerkValue x damage to animals.
@@ -237,13 +236,9 @@ pub fn hollow_points_mult(ammo: Option<&str>, target_class: &str) -> f32 {
     }
 }
 
-/// Glutton (RSDEdible.GetHealAmount): food and drink heal 1.5 x as much, rounded up.
+/// Big Eater: food and drink heal more, rounded up.
 pub fn food(amount: f32) -> f32 {
-    if has("PerkGlutton") {
-        (amount * 1.5 + 0.9).floor()
-    } else {
-        amount
-    }
+    value_if("PerkGlutton").map_or(amount, |v| (amount * v).ceil())
 }
 
 /// Hemorrhage: shuriken hits from the player waiting to start a bleed, (blocker, damage).
@@ -294,9 +289,9 @@ mod tests {
     fn texts_have_their_numbers() {
         let text = |c| find(c).unwrap().text();
         assert_eq!(text("PerkSteady"), "Standing still steadies rifles and shotguns 50% faster.");
-        assert_eq!(text("PerkGlutton"), "Food and drink do you 50% more good.");
-        assert_eq!(text("PerkCracked"), "Devices with a bypass strength of 10% or less don't use up a multitool.");
-        assert_eq!(text("PerkBiogenic"), "Bioelectric cells give 10 more points of energy.");
+        assert_eq!(text("PerkGlutton"), "Food and drink do you 40% more good.");
+        assert_eq!(text("PerkCracked"), "Devices with a bypass strength of 15% or less don't use up a multitool.");
+        assert_eq!(text("PerkBiogenic"), "Bioelectric cells give 12 more points of energy.");
     }
 
     #[test]

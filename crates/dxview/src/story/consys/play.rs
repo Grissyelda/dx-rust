@@ -1672,7 +1672,7 @@ impl ConState {
             LinkPhase::End(t) => {
                 let t = t + dt;
                 l.name_visible = ((t / 0.5) as i32) % 2 == 1;
-                // GMDX HUD: Faster Infolink Playback (setting FasterInfolinks): a queued infolink follows at once.
+                // Setting FasterInfolinks: a queued infolink follows at once.
                 let fast = setting!("FasterInfolinks") > 0.5 && !self.link_queue.is_empty();
                 if t > if fast { 0.0 } else { 1.0 + 0.5 } {
                     // DestroyInfoLinkWindow; FireNextDataLink.

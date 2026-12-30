@@ -69,13 +69,13 @@ pub(super) fn halon_spray(cx: &mut WeaponCx, weapons: &mut Weapons) {
                 dir,
                 from: None,
                 mult: 1.0,
-                // perk Firefighter: the halon lives 1.8 s and leaves faster (380 for 320: x1.19).
-                life: Some(if crate::perks::has("PerkFirefighter") { 1.8 } else { 1.5 }),
+                // perk Firefighter: the halon hangs longer and leaves a tenth faster.
+                life: Some(if crate::perks::has("PerkFirefighter") { 2.0 } else { 1.5 }),
                 scale: None,
                 still: false,
                 track: None,
                 track_at: None,
-                speed: crate::perks::has("PerkFirefighter").then_some(300.0 * 380.0 / 320.0),
+                speed: crate::perks::has("PerkFirefighter").then_some(330.0),
                 ownerless: false, legendary: 0 });
         }
     }
@@ -263,10 +263,6 @@ pub(super) fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
         && h.clip.t * h.clip.rate >= h.clip.frames as f32 * 0.5
     {
         h.melee_pending = false;
-        // Enhancement: each Dragon's Tooth swing costs bioenergy (GMDX WeaponNanoSword.DrainPower, 5 a use).
-        if h.stats.kind == "WeaponNanoSword" && dts_energy() {
-            cx.ph.energy = (cx.ph.energy - DTS_DRAIN).max(0.0);
-        }
         let eye = bevy_to_ue(cx.cam.translation.to_array());
         let eye = DVec3::new(eye[0] as f64, eye[1] as f64, eye[2] as f64);
         let f = cx.cam.forward().as_vec3();
@@ -281,7 +277,13 @@ pub(super) fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
             deco_hits: &mut cx.deco_hits.0,
             blood: &mut cx.blood.0,
         };
+        let before = shot.pawn_hits.len() + shot.deco_hits.len();
         melee_blow(&h.stats, &mut shot, eye, fw, None);
+        // Enhancement: the Dragon's Tooth runs on bioenergy, and cutting takes more than swinging.
+        if h.stats.kind == "WeaponNanoSword" && dts_energy() {
+            let cut = shot.pawn_hits.len() + shot.deco_hits.len() > before;
+            cx.ph.energy = (cx.ph.energy - DTS_SWING - if cut { DTS_CUT } else { 0.0 }).max(0.0);
+        }
         // The Nameless Mod's Moonlight Blade with its bolts on: each swing throws one and uses up a bio cell.
         // uc: WeaponMoonlightBlade.HandToHandAttack
         if h.stats.class.eq_ignore_ascii_case("WeaponMoonlightBlade") && crate::tnmweapon::moonlight_alt() {
@@ -814,7 +816,7 @@ pub(super) fn reload_or_fire(
         }
         begin_reload_clip(h);
     } else if h.state == WState::Idle && locked && pulled && h.stats.kind == "WeaponNanoSword" && dts_energy() && cx.ph.energy < 1.0 {
-        // Enhancement (Dragon's Tooth energy, after GMDX's ChargeManager): no bioenergy, no blade.
+        // Enhancement (Dragon's Tooth energy): no bioenergy, no blade.
         cx.hud.text = "Not enough bioelectric energy".into();
         cx.hud.time_left = 1.5;
     } else if h.state == WState::Idle

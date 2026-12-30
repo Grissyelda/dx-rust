@@ -65,12 +65,10 @@ its files: it reads them from the folder the player chooses.
 ## Other supported mods
 HDTP, New Vision, Visible Attachments, Augmentique and GMDX: Augmented Edition belong to their authors. DX RUST
 includes none of their files: it reads them from the folders the player chooses. Where a mod's behaviour is
-supported, it was rewritten in Rust from the mod's source:
-- the *Perks* enhancement follows GMDX AE's perks (what they do); the names, texts, prices and numbers are ours and
-  nothing is read from the mod;
-- GMDX AE's viewmodel inertia, the Dragon's Tooth energy cost, and
-  the bugfixes and quality-of-life options listed in Settings > Enhancements;
-- Augmentique's outfit, NPC outfit and weapon skin rules.
+supported (Augmentique's outfit, NPC outfit and weapon skin rules), it was rewritten in Rust from the mod's source.
+
+The idea for the *Perks* enhancement and for several of the small options in Settings > Enhancements came from GMDX.
+Their code, texts, prices and numbers are DX RUST's own, and nothing is read from the mod for them.
 
 The only exception is Augmentique's outfit lists, which exist only as script code in the mod's own package. A small
 interpreter reads them from the player's copy when the game starts, as data.

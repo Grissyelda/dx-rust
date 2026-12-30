@@ -58,7 +58,7 @@ pub(super) fn geo(t: &Term, d: &CompData, hud: &mut ClassicHud, assets: &mut Run
             };
             g.status = Some((383, 12, 21));
             g.buttons = vec![(Btn::Logout, true, true)];
-            // GMDX Data Recovery (ComputerScreenEmail): save the email being read as a DataVault note.
+            // perk Copy to Vault: save the email being read as a DataVault note.
             if email && crate::perks::has("PerkDataRecovery") && m.sel.is_some() && !m.body.trim().is_empty() {
                 if crate::consys::has_vault_note(&m.body) {
                     g.buttons.push((Btn::SavedEmail, true, false));

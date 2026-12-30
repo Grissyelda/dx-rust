@@ -725,7 +725,7 @@ pub(super) fn draw_items(
                 _ => {}
             }
         } else if let ItemKind::Pickup { max_copies } = it.def.kind {
-            // GMDX HUD: Show Max Stacks (setting ShowMaxStacks): "Count: 3/15".
+            // Setting ShowMaxStacks: "Count: 3/15".
             if setting!("ShowMaxStacks") > 0.5 && max_copies > 1 && max_copies < u32::MAX {
                 s = format!("Count: {}/{}", it.count, max_copies);
             } else if it.count > 1 {

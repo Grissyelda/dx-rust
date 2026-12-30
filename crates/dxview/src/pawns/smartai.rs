@@ -1,50 +1,27 @@
-//! Enhancement #38, Smarter AI (setting SmarterAI, off by default).
+//! Enhancement #38, Smarter AI (setting SmarterAI, off by default): people who fight as a group, and a dark that hides.
 //!
-//! Two halves. The first is GMDX's AI work (Sarge, CyberP and RSD's changes to ScriptedPawn, HumanMilitary,
-//! HumanThug, DeusExPlayer and SecurityCamera in GMDX), ported here by hand as numbers and rules:
-//! - Perception by difficulty (DifficultyMod for HumanMilitary / HumanThug): VisibilityThreshold, HearingThreshold,
-//!   SurprisePeriod and EnemyTimeout tightened per combat difficulty (Easy 0.010 / 0.150 / 2 s / 8 s, Medium 0.007 /
-//!   0.145 / 1.5 s / 9 s, Hard and Realistic 0.006 / 0.145 / 1.0-1.4 s / 10 s), and the player 1.3x as visible
-//!   (CalculatePlayerVisibility's 1.3 base).
-//! - Quick reflexes (bQuickReflexes): a pawn that sights you, or hears you within 500 units, may skip searching and
-//!   open fire at once (fHighAlertChance: 0.2 most, 0.4 MJ12 troops, 0.6 commandos, 0 NSF terrorists; never robots).
-//! - Fire react time (fireReactTime / GetFireReactTime): after it loses sight of you a pawn has to see you again for
-//!   a moment before it can shoot (0.1 commandos .. 0.6 terrorists, +0.2 on Easy, pistols quicker, rifles and heavy
-//!   weapons slower, at most 0.75 s) - no more instant headshots the frame you peek out.
-//! - Suppressive fire (sFire): a pawn that loses sight of you has a 1 in 3 chance to keep shooting where it last
-//!   saw you for 0.4-4.4 s (humans and military bots, not with the mini-crossbow).
-//! - Moving targets are harder to hit (PawnAccuracyModifier): +0.075 inaccuracy against a target faster than 100,
-//!   +0.15 over 400, +0.4 while it falls; pistols and the mini-crossbow get 0.2 back.
-//! - Cameras (SecurityCamera, bHardcoreAI1 / bCameraSensors): they see twice as far (2048), raise the alarm sooner
-//!   (2.75 s), and while one beeps at you every guard within 1024 of you hears where you are.
+//! Everything hangs on a few ideas, and no list of classes:
 //!
-//! The second half is ours, because GMDX makes guards sharper rather than making darkness matter more:
-//! - Proper darkness: in deep shadow a guard can only make you out up close (closer still if you keep still or
-//!   crouch); a light on you - your flashlight included - gives you away from as far as they can see.
-//! - Alert levels: a guard that searched and found nothing stays on edge for a minute (it spots and hears you
-//!   faster, keeps its gun out); one that sees you calls out to the others nearby.
-//! - Disturbances: guards that see a light go out, or a door opened by someone, go and look.
-//!
-//! Combat movement, grenades and alarms (ROADMAP 38, GMDX again):
-//! - Firing positions (ScriptedPawn.ComputeBestFiringPosition - classic runs it too, once per shot): a pawn in
-//!   range keeps re-picking where to stand - holding its weapon's range, side-stepping out of the enemy's aim
-//!   (bAvoidAim / AvoidAccuracy, CloseCombatMult within 512), sprinting sideways (bSprint / SprintRate), backing
-//!   off from someone with a melee weapon - and strafes there facing the enemy and firing (ShouldStrafe: GMDX's
-//!   HumanMilitary / HumanThug only strafe to spots that can see the enemy, 90% of the time with a shot).
-//! - Smart strafing (bSmartStrafe / smartStrafeRate): chasing an enemy just lost round a corner, a military pawn
-//!   often (0.45, thugs and commandos 0.35, x0.75 below Hard) runs facing where it was, gun up, within 1536.
-//! - Defensive style (bDefensiveStyle): 40% of military pawns and thugs (not MIBs, commandos, Anna, Walton) with a
-//!   long-range gun hold their ground for the first part of a close fight instead of rushing you.
-//! - Grenades (bGrenadier: NSF, UNATCO, MJ12 troops, soldiers, riot cops, HK military): on a shot or a strafe a
-//!   2% chance (3.5% with shotguns / flamethrower / crossbow) to check for a throw - you seen this fight, 640-1792
-//!   away, not much above or below, not on a ladder, a trace that ends within 192 of you, no friend of theirs within
-//!   224 of you, floor around you - then an Attack-swing throw: gas from NSF / UNATCO / riot cops / HK, a mix of gas,
-//!   EMP, scramble and LAMs from MJ12 and soldiers, blast radius 352 (512 on Realistic).
-//! - Alarms (AlarmUnit / HandleAlarm): heard out to 24 x 129 = 3096 (was 1625), pawns look 3200 for a box to push
-//!   (was 2400); military pawns, thugs and robots answer any alarm (not only one set off by their enemy), get a
-//!   one-time edge (reflexes, sight, aim), and search where the alarm said the intruder was (40% a post-combat
-//!   search there).
-//! - Ours: a pawn starting a reload close to its enemy ducks round the nearest corner to do it.
+//! - **Drill** (`drill_of`). How good a soldier somebody is, 0 to 1, read from what the original already says about him:
+//!   how readily he crouches and sprints sideways in a fight, how well he shoots, how he takes a close fight. A street
+//!   thug comes to about 0.2, an NSF terrorist 0.4, a trooper 0.75, a commando 1. A mod's own people get theirs the same
+//!   way. The better the drill (and the harder the game), the sharper the eyes and the shorter the surprise.
+//! - **Darkness** (`player_vis`). In deep shadow a guard makes you out only up close, closer still when you crouch or keep
+//!   still; a light on you gives you away from as far as he can see. Cameras go by the same light.
+//! - **On edge** (`put_on_edge`). A search that finds nothing, or an alarm on his own side, leaves a guard on edge for a
+//!   while: gun out, quicker to notice.
+//! - **Roles** (`role`). Of the people fighting the same enemy the nearer half press, the others hold. When the enemy drops
+//!   out of sight the pressers go after him with their guns up while the holders stay and keep his corner under fire.
+//! - **Posts** (`post_score`). Between shots a soldier weighs the spots within a second's run: a clear shot, his weapon's
+//!   range, low cover, not in the enemy's sights, not on top of a comrade - and moves when one is clearly better.
+//! - **Aim takes time** (`aim_time`). Whoever loses his target has to bring the gun back on it: longer for a heavy weapon and
+//!   a poor soldier, half as long when the enemy comes out where he went in. Crossing his view fast spoils his aim.
+//! - **Grenades flush** (`wants_grenade`). A soldier may carry one. He throws it when the enemy has dug in - gone to ground
+//!   where he was last seen, or camping one spot - never as a lucky shot, and one at a time between them all. The arc is
+//!   worked out to land there (`lob`), and he picks it for the job: gas to drive someone out near friends, EMP against
+//!   running augmentations, a LAM for the best when nobody of theirs is close.
+//! - **Word gets round.** A guard who sees you calls the others; one camera look tells the guards near you; alarms carry
+//!   further and send people where whoever raised it last saw you; lights going out and doors moving are looked into.
 
 use crate::ai::Npc;
 use crate::stealth::{Noise, NoiseKind};
@@ -61,56 +38,48 @@ pub fn indicators() -> bool {
     setting!("AlertIndicators") > 0.5
 }
 
-/// Per-pawn state for the enhancement.
+/// Somebody with at least this much drill fights as a soldier: takes posts, answers alarms, may carry a grenade.
+pub const SOLDIER: f32 = 0.3;
+
+/// Per-pawn state for the enhancement (the original's Attacking uses `props`, `repos` and `shot_since_move` too).
 #[derive(Debug, Clone, Default)]
 pub struct SmartState {
     /// The pawn's own VisibilityThreshold, HearingThreshold, SurprisePeriod and EnemyTimeout.
     pub base: Option<[f32; 4]>,
-    /// Suppressive fire: seconds left shooting at where the enemy was last seen.
-    pub sfire: f32,
-    /// bSpottedPlayer: saw the player during this fight.
-    pub spotted: bool,
-    /// Fire react time still to wait while the enemy is in sight.
-    pub react_left: f32,
-    /// fHighAlertState: seconds of high alert (fires without the react time).
-    pub high_alert: f32,
-    /// Ours: seconds left on edge after a search came up empty.
-    pub alert: f32,
-    /// Whether the enemy was in sight last frame (to catch losing sight).
-    pub was_seen: bool,
-    /// Ours: seconds the enemy has been out of sight (a glimpse lost for a moment doesn't restart the react time).
-    pub unseen: f32,
-    /// Ours: the state last frame (to call out on starting an attack).
-    pub was_attacking: bool,
-    /// HumanMilitary / HumanThug (class ancestry looked up once).
-    military: Option<bool>,
     /// The pawn's own combat properties (read when it is made).
     pub props: CombatProps,
-    /// Class rules looked up once (smartStrafeRate, bGrenadier, bDefensiveStyle).
-    class_done: bool,
-    pub strafe_rate: f32,
-    pub grenadier: bool,
-    pub defensive: bool,
-    /// A move picked by `best_firing_position` (or a dash for cover) under way.
+    /// How good a soldier, 0..1 (worked out on the first frame; robots and animals 0).
+    pub drill: f32,
+    looked: bool,
+    /// Seconds left on edge.
+    pub edge: f32,
+    /// Seconds left of covering fire on the spot the enemy was last seen.
+    pub cover_fire: f32,
+    /// Seconds left holding a post while the others press.
+    pub hold: f32,
+    /// Going after an enemy out of sight with the gun up.
+    pub gun_up: bool,
+    /// Has seen the player during this fight.
+    pub spotted: bool,
+    /// Seconds until the gun is back on the target, counted while it is in sight.
+    pub aim_left: f32,
+    /// Whether the enemy was in sight last frame, and for how long it hasn't been.
+    pub was_seen: bool,
+    pub unseen: f32,
+    lost_at: Option<DVec3>,
+    /// Where the enemy has been staying in this fight, and for how long.
+    camp: Option<(DVec3, f32)>,
+    /// The state last frame (to call out on starting an attack).
+    pub was_attacking: bool,
+    /// A move picked by `best_firing_position` or `post_score` (or a dash for cover) under way.
     pub repos: Option<Repos>,
-    /// Seconds to the next PickDestination while standing in range.
-    pub pick_t: f32,
-    /// bSmartStrafe for the current chase, and whether the pawn was chasing last frame.
-    pub smart_strafe: bool,
-    pub chasing: bool,
-    /// EnemyTimer: seconds since this fight began.
-    pub engage_t: f32,
-    /// CombatSeeTimer: seconds the enemy has been in sight this time.
-    pub seen_t: f32,
-    /// A grenade check is due (after a shot or the start of a strafe).
-    pub nade_roll: bool,
+    /// Seconds to the next look round for a better post.
+    pub post_t: f32,
     /// A shot since the last picked move (each move ends at the Fire label, which shoots before the next pick).
     pub shot_since_move: bool,
-    /// HumanMilitary.PostBeginPlay (GMDX): bAvoidAim for strafers that don't defend home - only with the setting on.
-    pub gmdx_avoid_aim: bool,
-    pub nade: Option<NadeThrow>,
-    /// bAlarmStatIncrease: had the one-time edge from an alarm.
-    pub alarm_boost: bool,
+    /// Grenades carried, and a throw under way.
+    pub grenades: u8,
+    pub throw: Option<Throw>,
     /// Reloading last frame (to catch the start of a reload), and holding in cover until it's done.
     pub was_reloading: bool,
     pub in_cover: bool,
@@ -132,7 +101,6 @@ pub struct CombatProps {
     pub sprint_rate: f32,
     pub min_range: f64,
     pub max_range: f64,
-    pub has_cloak: bool,
 }
 
 impl CombatProps {
@@ -151,7 +119,6 @@ impl CombatProps {
             sprint_rate: f("SprintRate", 0.0),
             min_range: f("MinRange", 0.0) as f64,
             max_range: f("MaxRange", 4000.0) as f64,
-            has_cloak: b("bHasCloak"),
         }
     }
 }
@@ -164,96 +131,60 @@ pub struct Repos {
     pub t: f32,
     pub max_t: f32,
     pub strafe: bool,
-    /// Ours: running for cover to reload.
+    /// Running for cover to reload.
     pub cover: bool,
 }
 
-/// A grenade throw under way (GMDX's nadeThrow sequence): turning to `aim`, then the Attack swing; the grenade
-/// leaves the hand 0.3 s into it.
+/// A grenade throw under way: turning toward `aim`, then the swing; it leaves the hand half way through.
 #[derive(Debug, Clone)]
-pub struct NadeThrow {
+pub struct Throw {
     pub class: &'static str,
-    /// Chance of the wide (inaccurate) throw.
-    pub wide: f32,
     pub aim: DVec3,
     pub t: f32,
     pub swing: Option<f32>,
     pub thrown: bool,
 }
 
-struct ClassTune {
-    high_alert: f32,
-    fire_react: f32,
+/// How good a soldier somebody is, 0..1, from the original's own numbers for him: a quarter each for crouching
+/// (CrouchRate) and sprinting sideways (SprintRate) in a fight, for aim (BaseAccuracy, 0 best, 1.2 the worst) and for
+/// nerve close up (CloseCombatMult, 0.3 most people, 0.5 the elite).
+pub fn drill_of(crouch: f32, sprint: f32, accuracy: f32, close: f32) -> f32 {
+    let part = |v: f32| v.clamp(0.0, 1.0) * 0.25;
+    part(crouch) + part(sprint) + part(1.2 - accuracy) + part((close - 0.3) / 0.2)
 }
 
-/// GMDX's class defaults (fHighAlertChance, fireReactTime).
-fn class_tune(class: &str) -> ClassTune {
-    let isa = |b: &str| crate::classtree::is_a(class, b) || class.eq_ignore_ascii_case(b);
-    if isa("MJ12Commando") {
-        ClassTune { high_alert: 0.6, fire_react: 0.1 }
-    } else if isa("MJ12Troop") {
-        ClassTune { high_alert: 0.4, fire_react: 0.35 }
-    } else if isa("Terrorist") {
-        ClassTune { high_alert: 0.0, fire_react: 0.6 }
-    } else {
-        ClassTune { high_alert: 0.2, fire_react: 0.4 }
+/// How hard the game is, 0 (Easy) to 1 (Realistic).
+fn hardness() -> f32 {
+    ((crate::travel::combat_difficulty() - 1.0) / 3.0).clamp(0.0, 1.0)
+}
+
+/// Each frame, on or off: the senses from the pawn's own numbers, sharpened by drill, difficulty and being on edge.
+pub fn tune(npc: &mut Npc, dt: f32) {
+    if !npc.smart.looked {
+        npc.smart.looked = true;
+        if !npc.animal && !npc.hp_body.robot {
+            let p = &npc.smart.props;
+            npc.smart.drill = drill_of(npc.crouch_rate, p.sprint_rate, npc.base_accuracy, p.close_combat_mult);
+            // The boss fighters have weapons enough of their own.
+            let ordinary = npc.hp_body.defaults.iter().copied().fold(0.0, f32::max) < 300.0;
+            if soldier(npc) && ordinary && (crate::sound::frand() < npc.smart.drill * 0.6 || env_on!("DXVIEW_NADETEST")) {
+                npc.smart.grenades = 1;
+            }
+        }
     }
-}
-
-fn military(class: &str) -> bool {
-    ["HumanMilitary", "HumanThug"].iter().any(|b| crate::classtree::is_a(class, b) || class.eq_ignore_ascii_case(b))
-}
-
-fn robot(class: &str) -> bool {
-    crate::classtree::is_a(class, "Robot")
-}
-
-/// DifficultyMod (HumanMilitary / HumanThug) while the enhancement is on, the pawn's own values when off; and our
-/// heightened alert on top. Called every frame (cheap).
-pub fn tune(npc: &mut Npc, class: &str, dt: f32) {
     let base = *npc.smart.base.get_or_insert([npc.vis_threshold, npc.hear_threshold, npc.surprise, npc.enemy_timeout]);
     let [mut vis, mut hear, mut surprise, mut timeout] = base;
-    npc.smart.high_alert = (npc.smart.high_alert - dt).max(0.0);
-    npc.smart.alert = (npc.smart.alert - dt).max(0.0);
-    if !npc.smart.class_done {
-        npc.smart.class_done = true;
-        class_rules(npc, class);
-    }
+    npc.smart.edge = (npc.smart.edge - dt).max(0.0);
     if on() {
-        let mil = *npc.smart.military.get_or_insert_with(|| military(class));
         // (An overhaul fits its people to the difficulty itself.)
-        if mil && !crate::overhaul::active() {
-            let d = crate::travel::combat_difficulty();
-            if d <= 1.0 {
-                vis = vis.max(0.010);
-                hear = hear.max(0.150);
-                timeout = 8.0;
-                surprise = surprise.max(2.0);
-            } else if d <= 2.0 {
-                hear = hear.max(0.145);
-                surprise = surprise.max(1.5);
-                timeout = 9.0;
-                vis = 0.007;
-            } else {
-                hear = hear.max(0.145);
-                if surprise < 1.0 {
-                    surprise = 1.2;
-                }
-                timeout = 10.0;
-                vis = 0.006;
-            }
+        if !crate::overhaul::active() {
+            let (d, h) = (npc.smart.drill, hardness());
+            vis *= 1.0 - (0.15 + 0.35 * h) * d;
+            hear *= 1.0 - 0.2 * h * d;
+            surprise *= 1.0 - (0.2 + 0.4 * h) * d;
+            timeout *= 1.0 + d;
         }
-        if npc.smart.alarm_boost {
-            // HandleAlarm's bAlarmStatIncrease: quicker to react and sharper-eyed for the rest of the level.
-            if surprise > 0.5 {
-                surprise -= 0.1;
-            }
-            if vis > 0.002 {
-                vis -= 0.0005;
-            }
-        }
-        if npc.smart.alert > 0.0 {
-            // On edge: hears a quarter quieter sounds, gets over the surprise quicker.
+        if npc.smart.edge > 0.0 {
             hear *= 0.75;
             surprise *= 0.6;
             npc.weapon_drawn = npc.weapon_drawn || npc.weapon.is_some();
@@ -265,51 +196,24 @@ pub fn tune(npc: &mut Npc, class: &str, dt: f32) {
     npc.enemy_timeout = timeout;
 }
 
-/// GMDX's per-class combat defaults, looked up once: smartStrafeRate (HumanMilitary 0.45, HumanThug and MJ12Commando
-/// 0.35; DifficultyMod x0.75 below Hard), bGrenadier, bDefensiveStyle (PostBeginPlay: FRand() < 0.4, not MIBs,
-/// commandos, Anna or Walton) and HumanMilitary.PostBeginPlay's bAvoidAim for strafers that don't defend home.
-fn class_rules(npc: &mut Npc, class: &str) {
-    let isa = |b: &str| crate::classtree::is_a(class, b) || class.eq_ignore_ascii_case(b);
-    let mil = isa("HumanMilitary");
-    let thug = isa("HumanThug");
-    let mut rate = if isa("MJ12Commando") || (thug && !mil) {
-        0.35
-    } else if mil {
-        0.45
-    } else {
-        0.0
-    };
-    if crate::travel::combat_difficulty() <= 2.0 {
-        rate *= 0.75;
-    }
-    npc.smart.strafe_rate = rate;
-    npc.smart.grenadier = ["Terrorist", "UNATCOTroop", "MJ12Troop", "Soldier", "RiotCop", "HKMilitary"]
-        .iter()
-        .any(|c| isa(c));
-    let no_defence = ["MIB", "MJ12Commando", "AnnaNavarre", "WaltonSimons"].iter().any(|c| isa(c));
-    npc.smart.defensive = (mil || thug) && !no_defence && crate::sound::frand() < 0.4;
-    npc.smart.gmdx_avoid_aim = mil && npc.can_strafe && !npc.defend_home;
+/// Fights as a soldier.
+pub fn soldier(npc: &Npc) -> bool {
+    npc.smart.drill >= SOLDIER
 }
 
-/// HandleAlarm (GMDX): military pawns, thugs and robots answer an alarm whoever set it off.
-pub fn answers_any_alarm(class: &str) -> bool {
-    on() && (military(class) || robot(class))
+/// Smarter AI: a soldier answers an alarm of his own side (or of nobody's), whoever set it off.
+pub fn answers_alarm(npc: &Npc, alarm_side: &str) -> bool {
+    on() && soldier(npc) && npc.weapon.is_some() && (alarm_side.is_empty() || alarm_side.eq_ignore_ascii_case(&npc.alliance))
 }
 
-/// HandleAlarm's bAlarmStatIncrease (HumanMilitary / HumanThug, once): SurprisePeriod -0.1 and VisibilityThreshold
-/// -0.0005 (applied in `tune`), BaseAccuracy -0.01, and a 1 in 10 chance to walk 15% faster.
-pub fn alarm_boost(npc: &mut Npc, class: &str) {
-    if npc.smart.alarm_boost || !military(class) {
-        return;
-    }
-    npc.smart.alarm_boost = true;
-    if npc.base_accuracy > 0.01 {
-        npc.base_accuracy -= 0.01;
-    }
-    if crate::sound::frand() < 0.1 {
-        npc.walk_frac *= 1.15;
-        npc.walk_anim_mult *= 1.15;
-    }
+/// On edge for so many seconds.
+pub fn put_on_edge(npc: &mut Npc, secs: f32) {
+    npc.smart.edge = npc.smart.edge.max(secs);
+}
+
+/// A search ended without finding anyone.
+pub fn search_failed(npc: &mut Npc) {
+    put_on_edge(npc, 60.0);
 }
 
 /// What ComputeBestFiringPosition needs to know about the fight.
@@ -331,8 +235,6 @@ pub struct FirePosIn {
     pub self_max: f64,
     pub can_strafe: bool,
     pub reloading: bool,
-    /// Smarter AI: GMDX's version (CloseCombatMult within 512 rather than 180).
-    pub gmdx: bool,
 }
 
 pub enum FirePos {
@@ -348,7 +250,7 @@ fn yaw_dir(yaw: f64) -> DVec3 {
     DVec3::new(yaw.cos(), yaw.sin(), 0.0)
 }
 
-/// ScriptedPawn.ComputeBestFiringPosition (with `gmdx`, GMDX's: CloseCombatMult applies within 512, not 180). `try_loc(pos, min)`
+/// ScriptedPawn.ComputeBestFiringPosition, the original's own rule. `try_loc(pos, min)`
 /// is TryLocation (AIDirectionReachable that way, bDefendHome), returning where the pawn can actually get to;
 /// `random_dest(yaw, max)` is the AIPickRandomDestination fallback (biased toward `yaw`).
 /// uc: ScriptedPawn.ComputeBestFiringPosition
@@ -425,8 +327,7 @@ pub fn best_firing_position(
     away = away.clamp(dist - max_dist, dist + max_dist);
     // Used to determine whether NPCs should sprint / avoid aim.
     let mut move_mult = 1.0f32;
-    let close = if i.gmdx { 512.0 } else { 180.0 };
-    if dist <= close && i.enemy_is_player && i.enemy_armed && enemy_max < 180.0 {
+    if dist <= 180.0 && i.enemy_is_player && i.enemy_armed && enemy_max < 180.0 {
         move_mult = p.close_combat_mult;
     }
     if p.avoid_aim && rand() <= p.avoid_accuracy * move_mult && away < enemy_max + max_dist + 50.0 && away < 800.0 && i.enemy_armed {
@@ -484,122 +385,211 @@ pub fn best_firing_position(
     }
 }
 
-/// ShouldStrafe (GMDX): HumanMilitary / HumanThug only strafe to a spot that can see the enemy when it was seen
-/// again within the last second, strafe 90% of the time they have a shot, and otherwise strafe within 1536 of
-/// it only on a smart strafe; everyone else strafes when it has a shot (AICanShoot).
-pub fn strafe_ok(npc: &Npc, class: &str, dest_sees_enemy: bool, can_shoot: bool, dist: f64) -> bool {
-    if !military(class) {
-        return can_shoot;
+// ---- Posts and roles ----
+
+/// What a pawn does in a fight shared with others.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Role {
+    /// Goes at the enemy.
+    Press,
+    /// Keeps its distance and covers.
+    Hold,
+}
+
+/// Of `all` people fighting the same enemy, `nearer` of them closer to it than this one: the nearer half (rounded up)
+/// press. Someone alone presses.
+pub fn role(nearer: usize, all: usize) -> Role {
+    if nearer < all.div_ceil(2) {
+        Role::Press
+    } else {
+        Role::Hold
     }
-    if npc.smart.seen_t > 0.0 && npc.smart.seen_t < 1.0 && can_shoot && !dest_sees_enemy {
+}
+
+/// What makes one spot better than another.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Spot {
+    /// To the enemy, and how far to run there.
+    pub dist: f64,
+    pub run: f64,
+    /// The enemy (armed) faces that way: the angle off its aim, in radians.
+    pub off_aim: f64,
+    /// Something hides the lower body from the enemy, the gun still clears it.
+    pub low_cover: bool,
+    /// To the nearest comrade.
+    pub friend: f64,
+}
+
+/// How good a spot is for fighting from, for a weapon best used at `ideal`. (Only spots with a clear shot are asked about.)
+pub fn post_score(s: &Spot, ideal: f64) -> f64 {
+    let mut v = -((s.dist - ideal).abs() / ideal.max(1.0)).min(1.5);
+    // In the enemy's sights: worst dead ahead, nothing from 20 degrees off.
+    v -= 0.6 * (1.0 - s.off_aim / 20f64.to_radians()).max(0.0);
+    if s.low_cover {
+        v += 0.5;
+    }
+    if s.friend < 160.0 {
+        v -= 0.5 * (1.0 - s.friend / 160.0);
+    }
+    v - 0.15 * s.run / 240.0
+}
+
+/// Seconds between looks round for a better post.
+pub fn post_wait(npc: &Npc) -> f32 {
+    2.4 - 1.4 * npc.smart.drill
+}
+
+// ---- Losing and finding the target ----
+
+/// How long it takes to bring a gun of this Mass back on a target.
+pub fn aim_time(drill: f32, mass: f32, where_expected: bool) -> f32 {
+    let t = 0.6 - 0.35 * drill + (mass / 200.0).min(0.25);
+    if where_expected {
+        t * 0.5
+    } else {
+        t
+    }
+}
+
+/// Each frame of a fight. `seen` = the enemy is in sight now, at `at`; `role` = this pawn's part in it. Returns whether the
+/// gun is on the target.
+pub fn combat_tick(npc: &mut Npc, seen: bool, at: DVec3, target_is_player: bool, others: bool, role: Role, dt: f32) -> bool {
+    // Sight of the enemy flickers (a doorway, cover, the 0.1 s sight checks): only losing it for half a second counts.
+    const LOST: f32 = 0.5;
+    if !on() {
+        npc.smart.cover_fire = 0.0;
+        npc.smart.hold = 0.0;
+        npc.smart.gun_up = false;
+        return true;
+    }
+    if seen {
+        if target_is_player {
+            npc.smart.spotted = true;
+        }
+        // Out where it went in: the gun was waiting there.
+        if npc.smart.lost_at.take().is_some_and(|l| l.distance(at) < 200.0) {
+            npc.smart.aim_left *= 0.5;
+        }
+        npc.smart.camp = match npc.smart.camp {
+            Some((c, t)) if c.distance(at) < 120.0 => Some((c, t + dt)),
+            _ => Some((at, 0.0)),
+        };
+        npc.smart.cover_fire = 0.0;
+        npc.smart.hold = 0.0;
+        npc.smart.gun_up = false;
+        npc.smart.unseen = 0.0;
+        npc.smart.aim_left -= dt;
+        npc.smart.was_seen = true;
+    } else {
+        npc.smart.unseen += dt;
+        if npc.smart.was_seen && npc.smart.unseen >= LOST {
+            npc.smart.was_seen = false;
+            npc.smart.lost_at = Some(npc.last_pos);
+            npc.smart.aim_left = aim_time(npc.smart.drill, npc.weapon.as_ref().map_or(10.0, |w| w.mass), false);
+            if soldier(npc) && npc.smart.spotted {
+                if role == Role::Hold && others {
+                    // Covers the ones going in.
+                    npc.smart.hold = 4.0;
+                    npc.smart.cover_fire = 1.0 + 1.5 * npc.smart.drill;
+                } else {
+                    npc.smart.gun_up = npc.can_strafe && npc.smart.drill >= 0.5;
+                }
+            }
+        }
+        npc.smart.hold = (npc.smart.hold - dt).max(0.0);
+        npc.smart.cover_fire = (npc.smart.cover_fire - dt).max(0.0);
+        if npc.smart.unseen > 3.0 {
+            npc.smart.gun_up = false;
+        }
+    }
+    npc.smart.aim_left <= 0.0
+}
+
+/// A fresh attack.
+pub fn attack_started(npc: &mut Npc) {
+    let s = &mut npc.smart;
+    s.aim_left = aim_time(s.drill, npc.weapon.as_ref().map_or(10.0, |w| w.mass), false);
+    s.spotted = false;
+    s.lost_at = None;
+    s.camp = None;
+    s.cover_fire = 0.0;
+    s.hold = 0.0;
+    s.gun_up = false;
+    s.repos = None;
+    s.throw = None;
+    s.post_t = 0.0;
+}
+
+/// Extra inaccuracy against a target that crosses the shooter's view: by how fast it sweeps by (radians a second), less
+/// for the well drilled. `to` = from the shooter to the target.
+pub fn crossing_error(vel: DVec3, to: DVec3, drill: f32) -> f64 {
+    if !on() {
+        return 0.0;
+    }
+    let dir = to.normalize_or_zero();
+    let across = (vel - dir * vel.dot(dir)).length();
+    (across / to.length().max(64.0) * 0.3 * (1.2 - drill as f64)).min(0.3)
+}
+
+// ---- Grenades ----
+
+/// Between two throws, whoever makes them.
+const THROW_GAP: f32 = 15.0;
+static LAST_THROW: Mutex<Option<f32>> = Mutex::new(None);
+
+/// The enemy has dug in: out of sight for two seconds since this pawn last saw it, or camping one spot for six.
+pub fn wants_grenade(npc: &Npc, now: f32) -> bool {
+    let s = &npc.smart;
+    if !on() || s.grenades == 0 || !s.spotted || s.throw.is_some() {
         return false;
     }
-    if can_shoot {
-        crate::sound::frand() < 0.9
+    let gone = !s.was_seen && (2.0..6.0).contains(&s.unseen);
+    let camping = s.was_seen && s.camp.is_some_and(|(_, t)| t > 6.0);
+    (gone || camping) && LAST_THROW.lock().is_ok_and(|l| l.is_none_or(|t| now - t > THROW_GAP || now < t))
+}
+
+/// A throw begins: nobody else's for a while.
+pub fn throw_begins(npc: &mut Npc, now: f32) {
+    npc.smart.camp = None;
+    if let Ok(mut l) = LAST_THROW.lock() {
+        *l = Some(now);
+    }
+}
+
+/// The right one for the job. `friend` = how far the nearest comrade is from where it will land.
+pub fn grenade_for(drill: f32, friend: f64, enemy_augs_on: bool) -> &'static str {
+    if enemy_augs_on {
+        "EMPGrenade"
+    } else if drill >= 0.7 && friend > 640.0 {
+        "LAM"
     } else {
-        dist < 1536.0 && npc.smart.smart_strafe
+        "GasGrenade"
     }
 }
 
-/// RunToRange's bSmartStrafe roll, on starting a chase: bCanStrafe, FRand() < smartStrafeRate, and the enemy seen
-/// within EnemyTimeout - 1.5 s.
-pub fn roll_smart_strafe(npc: &mut Npc, since_seen: f32) {
-    npc.smart.smart_strafe =
-        on() && npc.can_strafe && crate::sound::frand() < npc.smart.strafe_rate && since_seen < npc.enemy_timeout - 1.5;
+/// The velocity that takes a grenade from `from` to `to` in `t` seconds under gravity `g`.
+pub fn lob(from: DVec3, to: DVec3, t: f64, g: f64) -> DVec3 {
+    (to - from) / t + DVec3::Z * (0.5 * g * t)
 }
 
-/// GMDX's grenade kinds by class (nadeThrow): gas from NSF / UNATCO / riot cops / HK military (thrown wider 1 in
-/// 10); MJ12 troops and soldiers 30% gas, then 30% of the rest EMP, 30% of what's left scramble, else a LAM.
-/// Returns (class, chance of the wide throw).
-pub fn grenade_kind(class: &str) -> (&'static str, f32) {
-    let isa = |b: &str| crate::classtree::is_a(class, b) || class.eq_ignore_ascii_case(b);
-    if isa("MJ12Troop") || isa("Soldier") {
-        let r = crate::sound::frand;
-        let c = if r() < 0.3 {
-            "GasGrenade"
-        } else if r() < 0.3 {
-            "EMPGrenade"
-        } else if r() < 0.3 {
-            "NanoVirusGrenade"
-        } else {
-            "LAM"
-        };
-        (c, 0.0)
-    } else {
-        ("GasGrenade", 0.1)
+// ---- Eyes ----
+
+/// How much faster a guard's suspicion grows: up to twice within 600 units, and half again on edge.
+pub fn rise_mult(npc: &Npc, dist: f64) -> f32 {
+    if !on() {
+        return 1.0;
     }
+    let near = 1.0 + (1.0 - dist / 600.0).clamp(0.0, 1.0) as f32;
+    near * if npc.smart.edge > 0.0 { 1.5 } else { 1.0 }
 }
 
-/// nadeMult (Attacking.BeginState): +0.015 with a flamethrower, crossbow or shotgun in hand, +0.01 with a cloak.
-pub fn nade_chance(npc: &Npc) -> f32 {
-    let mut m = 0.0;
-    if npc.weapon.as_ref().is_some_and(|w| {
-        matches!(w.kind.as_str(), "WeaponFlamethrower" | "WeaponMiniCrossbow" | "WeaponSawedOffShotgun" | "WeaponAssaultShotgun")
-    }) {
-        m = 0.015;
-    }
-    if npc.smart.props.has_cloak {
-        m += 0.01;
-    }
-    0.02 + m
-}
-
-/// nadeThrow's velocity: by range 1000 / 1150 / 1300 forward with 300 / 350 / 420 up, a random 60 (140 for a wide
-/// throw), less up the higher the thrower stands (1.1 x the height difference), x0.6 from more than 160 above, and
-/// the lift x0.6 under a low ceiling.
-pub fn nade_velocity(yaw: f64, dist: f64, dz_above: f64, wide: bool, low_ceiling: bool) -> DVec3 {
-    let (speed, up) = if dist < 900.0 {
-        (1000.0, 300.0)
-    } else if dist < 1300.0 {
-        (1150.0, 350.0)
-    } else {
-        (1300.0, 420.0)
-    };
-    let spread = if wide { 140.0 } else { 60.0 };
-    let vrand = loop {
-        let r = || crate::sound::frand() as f64 * 2.0 - 1.0;
-        let v = DVec3::new(r(), r(), r());
-        if v.length_squared() <= 1.0 && v.length_squared() > 1e-6 {
-            break v.normalize();
-        }
-    };
-    let mut v = yaw_dir(yaw) * speed + vrand * spread;
-    v.z += up;
-    v.z -= dz_above * 1.1;
-    if dz_above > 160.0 {
-        v *= 0.6;
-    }
-    if low_ceiling {
-        v.z *= 0.6;
-    }
-    v
-}
-
-/// The grenade's blast radius: 352, 512 on Realistic (CombatDifficulty > 2).
-pub fn nade_blast() -> f64 {
-    if crate::travel::combat_difficulty() > 2.0 {
-        512.0
-    } else {
-        352.0
-    }
-}
-
-/// How fast readiness to attack builds (x1.5 on edge).
-pub fn rise_mult(npc: &Npc) -> f32 {
-    if on() && npc.smart.alert > 0.0 {
-        1.5
-    } else {
-        1.0
-    }
-}
-
-/// The player's visibility to a pawn `dist` away: GMDX's 1.3 base, then our darkness rule - in deep shadow a pawn
-/// only makes you out within a short range (shorter still crouched or keeping still).
+/// The player's visibility to a pawn `dist` away: in deep shadow it only makes you out within a short range (shorter
+/// still crouched or keeping still).
 pub fn player_vis(vis: f32, light: f32, dist: f64, crouched: bool, speed: f64) -> f32 {
     if !on() {
         return vis;
     }
-    let mut v = (vis * 1.3).min(1.0);
+    let mut v = vis;
     // Light on you below about 0.12 is shadow; the deeper the shadow, the closer they have to be.
     let shadow = (1.0 - light / 0.12).clamp(0.0, 1.0);
     if shadow > 0.0 {
@@ -617,146 +607,28 @@ pub fn player_vis(vis: f32, light: f32, dist: f64, crouched: bool, speed: f64) -
     v
 }
 
-/// Quick reflexes on sighting or hearing an enemy player: true = skip the search and attack now (high alert).
-pub fn quick_reflex(npc: &mut Npc, class: &str, dist: f64, heard: bool) -> bool {
-    if !on() || robot(class) {
-        return false;
-    }
-    let chance = class_tune(class).high_alert;
-    let r = crate::sound::frand();
-    if (heard && dist < 500.0) || r < chance {
-        npc.smart.high_alert = 4.0;
-        npc.reaction = 1.0;
-        true
-    } else {
-        false
-    }
-}
-
-/// GetFireReactTime: how long the enemy has to be in sight before this pawn fires again.
-pub fn fire_react_time(class: &str, weapon_class: &str, weapon_skill: &str) -> f32 {
-    let mut add = 0.0;
-    if crate::travel::combat_difficulty() < 2.0 {
-        add += 0.2;
-    }
-    if weapon_skill.contains("Pistol") {
-        add -= 0.1;
-    } else if weapon_skill.contains("Rifle") {
-        add += 0.1;
-    } else if weapon_skill.contains("Heavy") {
-        add += 0.3;
-    }
-    if weapon_class.eq_ignore_ascii_case("WeaponRifle") {
-        add += 0.2;
-    }
-    add += crate::sound::frand() * 0.1;
-    (class_tune(class).fire_react + add).min(0.75)
-}
-
-/// Per-frame combat bookkeeping (UpdateActorVisibility's sFire / CombatSeeTimer part). `seen` = the enemy is in
-/// sight now. Returns whether the pawn may fire this frame as far as the react time goes.
-pub fn combat_tick(npc: &mut Npc, class: &str, seen: bool, target_is_player: bool, dt: f32) -> bool {
-    // EnemyTimer and CombatSeeTimer.
-    npc.smart.engage_t += dt;
-    if seen {
-        npc.smart.seen_t += dt;
-    } else if npc.smart.unseen >= 0.5 {
-        npc.smart.seen_t = 0.0;
-    }
-    if !on() {
-        npc.smart.sfire = 0.0;
-        return true;
-    }
-    let weapon = npc.weapon.clone();
-    let (wclass, skill, crossbow) = weapon
-        .as_ref()
-        .map(|w| (w.kind.as_str(), w.governing_skill.as_deref().unwrap_or_default(), w.kind == "WeaponMiniCrossbow"))
-        .unwrap_or_default();
-    // Sight of the enemy flickers (a doorway, cover, the 0.1 s sight checks): only losing it for half a second
-    // counts as losing it. Restarting the react time on every flicker left a pawn staring without ever firing.
-    const LOST: f32 = 0.5;
-    if seen {
-        if target_is_player {
-            npc.smart.spotted = true;
-        }
-        npc.smart.sfire = 0.0;
-        npc.smart.unseen = 0.0;
-        npc.smart.react_left -= dt;
-    } else {
-        let was = npc.smart.unseen;
-        npc.smart.unseen += dt;
-        if npc.smart.was_seen && was < LOST && npc.smart.unseen >= LOST {
-            npc.smart.react_left = fire_react_time(class, wclass, skill);
-            let human = !robot(class) && !crate::classtree::is_a(class, "Animal");
-            let mil_bot = crate::classtree::is_a(class, "MilitaryBot");
-            if npc.smart.spotted && !crossbow && (human || mil_bot) && crate::sound::frand() < 0.33 {
-                npc.smart.sfire = 0.4 + crate::sound::frand() * 4.0;
-            }
-        }
-        npc.smart.sfire = (npc.smart.sfire - dt).max(0.0);
-    }
-    if seen || npc.smart.unseen >= LOST {
-        npc.smart.was_seen = seen;
-    }
-    npc.smart.react_left <= 0.0 || npc.smart.high_alert > 0.0
-}
-
-/// A fresh attack: the react time starts (unless on high alert).
-pub fn attack_started(npc: &mut Npc, class: &str) {
-    if !on() {
-        return;
-    }
-    let (wclass, skill) = npc.weapon.as_ref().map(|w| (w.kind.clone(), w.governing_skill.clone().unwrap_or_default())).unwrap_or_default();
-    npc.smart.react_left = fire_react_time(class, &wclass, &skill);
-    npc.smart.spotted = false;
-    npc.smart.sfire = 0.0;
-    npc.smart.engage_t = 0.0;
-    npc.smart.seen_t = 0.0;
-    npc.smart.repos = None;
-    npc.smart.smart_strafe = false;
-    npc.smart.nade = None;
-}
-
-/// PawnAccuracyModifier: extra inaccuracy against a moving or falling target.
-pub fn accuracy_mod(target_vel: DVec3, falling: bool, weapon_class: &str) -> f64 {
-    if !on() {
-        return 0.0;
-    }
-    let v = target_vel.length();
-    let mut m = if v > 400.0 {
-        if falling {
-            0.4
-        } else {
-            0.15
-        }
-    } else if v > 100.0 {
-        0.075
-    } else {
-        0.0
-    };
-    if weapon_class == "WeaponMiniCrossbow" || weapon_class == "WeaponPistol" {
-        m -= 0.2;
-    }
-    m
-}
-
-/// A search ended without finding anyone: on edge for a minute.
-pub fn search_failed(npc: &mut Npc) {
-    npc.smart.alert = 60.0;
-}
-
-/// Cameras: range and trigger delay.
-pub fn camera_range(range: f64) -> f64 {
+/// How far a camera makes you out: 0.6 of its range in the dark to 1.4 in bright light (at `light` on you).
+pub fn camera_range(range: f64, light: f32) -> f64 {
     if on() {
-        range.max(2048.0)
+        range * (0.6 + 0.8 * (light as f64 / 0.4).clamp(0.0, 1.0))
     } else {
         range
     }
 }
 
-pub fn camera_delay(delay: f32) -> f32 {
+/// The longest it can be.
+pub fn camera_reach(range: f64) -> f64 {
     if on() {
-        delay.min(2.75)
+        range * 1.4
+    } else {
+        range
+    }
+}
+
+/// How long a camera has to look before it raises the alarm: down to about half close under it.
+pub fn camera_delay(delay: f32, dist: f64, range: f64) -> f32 {
+    if on() {
+        delay * (0.45 + 0.55 * (dist / range.max(1.0)).clamp(0.0, 1.0) as f32)
     } else {
         delay
     }
@@ -773,24 +645,21 @@ pub fn push_noise(n: Noise) {
     }
 }
 
-/// A camera beeping at the player: guards within 1024 of the player hear where they are (bHardcoreAI1).
-pub fn camera_spotted(player_pos: DVec3) {
-    if !on() {
-        return;
-    }
-    if let Ok(mut q) = NOISES.lock() {
-        q.push(Noise {
+/// A camera has had the player in view for a second: the guards near him are told, once a look.
+pub fn camera_tells(player_pos: DVec3) {
+    if on() {
+        push_noise(Noise {
             pos: player_pos,
             volume: 1.0,
-            radius: 1024.0,
+            radius: 900.0,
             maker: None,
             instigator: Some(crate::ai::Target::Player),
-            kind: NoiseKind::Loud,
+            kind: NoiseKind::Alert,
         });
     }
 }
 
-/// Ours: a guard that sees the player calls out (an Alert others nearby come to look at).
+/// A guard that sees the player calls out (an Alert others nearby come to look at).
 pub fn call_out(at: DVec3, who: usize) -> Option<Noise> {
     on().then_some(Noise {
         pos: at,
@@ -806,7 +675,7 @@ pub fn take_noises() -> Vec<Noise> {
     NOISES.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default()
 }
 
-/// What a guard can notice happening in the world (ours).
+/// What a guard can notice happening in the world.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Disturb {
     /// A light went out.
@@ -841,6 +710,9 @@ pub fn disturb_range(kind: Disturb) -> f64 {
 }
 
 pub fn reset_level() {
+    if let Ok(mut l) = LAST_THROW.lock() {
+        *l = None;
+    }
     if let Ok(mut q) = NOISES.lock() {
         q.clear();
     }
@@ -881,7 +753,6 @@ mod tests {
             self_max: 1000.0,
             can_strafe: true,
             reloading: false,
-            gmdx: true,
         }
     }
 
@@ -920,5 +791,41 @@ mod tests {
             super::best_firing_position(&p, &input, &mut rand, &mut try_loc, &mut random_dest),
             super::FirePos::Same
         ));
+    }
+
+    #[test]
+    fn drill_from_the_originals_numbers() {
+        // CrouchRate, SprintRate, BaseAccuracy, CloseCombatMult as the game's classes have them.
+        let thug = super::drill_of(0.2, 0.5, 1.2, 0.3);
+        let rebel = super::drill_of(0.25, 0.25, 0.2, 0.3);
+        let trooper = super::drill_of(1.0, 1.0, 0.2, 0.3);
+        let commando = super::drill_of(1.0, 1.0, 0.2, 0.5);
+        assert!(thug < super::SOLDIER && super::SOLDIER < rebel && rebel < trooper && trooper < commando, "{thug} {rebel} {trooper} {commando}");
+        assert!(super::aim_time(commando, 10.0, false) < super::aim_time(thug, 10.0, false));
+    }
+
+    #[test]
+    fn half_press_half_hold() {
+        use super::Role::*;
+        assert_eq!(super::role(0, 1), Press);
+        assert_eq!([super::role(0, 3), super::role(1, 3), super::role(2, 3)], [Press, Press, Hold]);
+    }
+
+    #[test]
+    fn better_posts() {
+        let s = super::Spot { dist: 600.0, run: 0.0, off_aim: 1.0, low_cover: false, friend: 1000.0 };
+        let v = super::post_score(&s, 600.0);
+        assert!(super::post_score(&super::Spot { low_cover: true, run: 200.0, ..s }, 600.0) > v);
+        for worse in [super::Spot { off_aim: 0.0, ..s }, super::Spot { friend: 40.0, ..s }, super::Spot { dist: 200.0, ..s }] {
+            assert!(super::post_score(&worse, 600.0) < v);
+        }
+    }
+
+    #[test]
+    fn a_lob_lands_where_it_was_meant() {
+        let (from, to, g) = (DVec3::new(10.0, 20.0, 50.0), DVec3::new(900.0, -300.0, -40.0), 950.0);
+        let v = super::lob(from, to, 1.2, g);
+        let at = from + v * 1.2 - DVec3::Z * (0.5 * g * 1.2 * 1.2);
+        assert!(at.distance(to) < 1e-6);
     }
 }

@@ -96,30 +96,30 @@ pub struct Projectile {
     pub ambient_snd: Option<(String, f32, f32, f32)>,
     /// A projectile that gives off light (Fireball, PlasmaBolt, DartFlare...): its LightHue/Saturation/Brightness/Radius.
     pub light: Option<crate::dynlight::Spec>,
-    /// GMDX Hemorrhage: a player's shuriken makes the pawn it hits bleed.
+    /// perk Open Wounds: a player's shuriken makes the pawn it hits bleed.
     pub bleed: bool,
-    /// GMDX Controlled Burn: a player's flame goes on through the first pawn it hits (and never hurts it twice).
+    /// perk Through Fire: a player's flame goes on through the first pawn it hits (and never hurts it twice).
     pub pierce: bool,
     pub already_hit: Option<usize>,
-    /// GMDX Sharp-Eyed: a particle trail rides this projectile (particles::add_tracked id).
+    /// perk Bright Trails: a particle trail rides this projectile (particles::add_tracked id).
     pub trail: Option<u64>,
-    /// GMDX Blast Energy: a plasma rifle bolt of the player's whose blast reaches further out.
+    /// perk Overpressure: a plasma rifle bolt of the player's whose blast reaches further out.
     pub blast_energy: bool,
     /// Legendary attributes of the weapon that fired it.
     pub legendary: u64,
 }
 
 impl Projectile {
-    /// DeusExProjectile Exploding: the staggered blast. GMDX Blast Energy (PlasmaBolt, approximated on the five
-    /// rings): each ring at 0.75 and one more flat ring of half Damage over the whole radius, so the middle stays
-    /// about the same and the edge takes much more.
+    /// DeusExProjectile Exploding: the staggered blast. With the perk Overpressure each ring is
+    /// at 0.7 and a push of 0.4 Damage reaches everyone in the radius alike: a little less in the middle, much more at the
+    /// edge.
     fn booms(&self, at: DVec3, r: f64) -> Vec<crate::explosion::Boom> {
         // Legendary: Intense projectiles blast twice as far, Penetrative ones twice as hard.
         let r = if crate::legendary::has(self.legendary, crate::legendary::att::INTENSE) { r * 2.0 } else { r };
         let pen = if crate::legendary::has(self.legendary, crate::legendary::att::PENETRATIVE) { 2.0 } else { 1.0 };
         let mut v = vec![crate::explosion::Boom { world: false,
             pos: at,
-            damage: pen * if self.blast_energy { self.damage * 0.75 } else { self.damage },
+            damage: pen * if self.blast_energy { self.damage * 0.7 } else { self.damage },
             radius: r,
             damage_type: self.damage_type,
             from: self.from,
@@ -130,7 +130,7 @@ impl Projectile {
         if self.blast_energy {
             v.push(crate::explosion::Boom { world: false,
                 pos: at,
-                damage: self.damage * 0.5,
+                damage: self.damage * 0.4,
                 radius: r,
                 damage_type: self.damage_type,
                 from: self.from,
@@ -482,7 +482,7 @@ pub fn launch_system(
         let bleed = by_player && short == "Shuriken" && crate::perks::has("PerkHemmorhage");
         let pierce = by_player && short == "Fireball" && crate::perks::has("PerkControlledBurn");
         // Sharp-Eyed (Dart.Timer / Shuriken.Timer): a trail of FlatFXTex46 on every dart and throwing knife while
-        // the player has the perk (whoever threw it, as in GMDX).
+        // the player has the perk (whoever threw it).
         let trail = (!tracer
             && crate::perks::has("PerkSharpEyed")
             && (short.starts_with("Dart") || short == "Shuriken"))
@@ -543,7 +543,7 @@ pub fn launch_system(
                 crate::shake::jolt_view(mag);
             }
         }
-        // Rocket Rigger (Rocket.PostBeginPlay): the player's GEP and WP rockets blast out to 576.
+        // perk Heavy Warheads: the player's GEP and WP rockets blast half as far again.
         let rigged = by_player && matches!(short.as_str(), "Rocket" | "RocketWP") && crate::perks::has("PerkHERocket");
         let blast_energy = by_player
             && short == "PlasmaBolt"
@@ -587,7 +587,7 @@ pub fn launch_system(
                 && !matches!(find(&d, "bExplodes"), Some(Value::Bool(true))),
             sprite: sprite_fx,
             explodes: if matches!(find(&d, "bExplodes"), Some(Value::Bool(true))) {
-                Some(if rigged { 576.0 } else { f("blastRadius", 128.0) as f64 })
+                Some(f("blastRadius", 128.0) as f64 * if rigged { 1.5 } else { 1.0 })
             } else {
                 None
             },

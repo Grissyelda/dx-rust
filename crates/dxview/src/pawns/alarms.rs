@@ -1,8 +1,8 @@
 //! Alarm units (AlarmUnit): a pawn in the Alerting state runs to one and pushes it; while active (alarmTimeout
 //! seconds) it sounds the klaxon, blinks its light, raises its Event and sends the 'Alarm' AI event (heard out
 //! to 25 x (SoundRadius + 1) = 1625 units), which sends pawns that hate the alarm's instigator to search where
-//! the alarm went off. Smarter AI (GMDX's AlarmUnit.UpdateAIEvents): SoundRadius 128 while it sounds, so the event
-//! carries 24 x 129 = 3096 units, and pawns look 3200 for a box to push (FindTarget, was 2400).
+//! the alarm went off. With Smarter AI it carries half as far again, and pawns run up to 12 seconds for a
+//! box to push.
 
 use bevy::prelude::*;
 use glam::DVec3;
@@ -45,15 +45,12 @@ pub struct AlarmRt {
 impl AlarmRt {
     /// AI 'Alarm' event radius: 25 x (SoundRadius 64 + 1).
     pub const HEAR_RADIUS: f64 = 25.0 * 65.0;
-    /// Smarter AI (GMDX): 24 x (SoundRadius 128 + 1).
-    pub const HEAR_RADIUS_SMART: f64 = 24.0 * 129.0;
 
-    /// How far this alarm's 'Alarm' event carries (GMDX widens the alarm boxes' only; cameras, lasers and computers
-    /// keep theirs).
+    /// How far this alarm's 'Alarm' event carries (Smarter AI: the boxes' klaxons half as far again).
     /// uc: ScriptedPawn.HandleAlarm
     pub fn hear_radius(&self) -> f64 {
         if !self.external && crate::smartai::on() {
-            Self::HEAR_RADIUS_SMART
+            Self::HEAR_RADIUS * 1.5
         } else {
             Self::HEAR_RADIUS
         }
@@ -127,8 +124,7 @@ impl Alarms {
     }
 
     /// AlarmUnit.Trigger: switch on (and every unit sharing its Tag), raise Event. alarmLocation is the unit
-    /// itself; GMDX puts back the commented-out line that makes it where the instigator stands (`at`, Smarter AI):
-    /// pawns that hear it search there.
+    /// itself, or `at` (Smarter AI: where the enemy was last seen): pawns that hear it search there.
     /// uc: ScriptedPawn.Alerting.TriggerAlarm, AlarmUnit.Trigger
     pub fn trigger(&mut self, i: usize, instigator: Option<Target>, at: Option<DVec3>) {
         let Some(u) = self.units.get(i) else { return };
@@ -214,11 +210,11 @@ impl Alarms {
             .any(|u| u.active && u.pos.distance(at) < u.hear_radius())
     }
 
-    /// The nearest alarm a pawn could run to (Alerting.FindTarget): within 2400 (3200 with Smarter AI; a squashed
-    /// sphere), not belonging to an alliance it hates, not already going off or claimed by someone else.
+    /// The nearest alarm a pawn could run to (Alerting.FindTarget): within 2400 (Smarter AI: 12 s at a trooper's run; a
+    /// squashed sphere), not belonging to an alliance it hates, not already going off or claimed by someone else.
     /// uc: ScriptedPawn.Alerting.FindTarget
     pub fn find_target(&self, me: usize, at: DVec3, hates: impl Fn(&str) -> bool) -> Option<usize> {
-        let reach = if crate::smartai::on() { 3200.0 } else { 2400.0 };
+        let reach = if crate::smartai::on() { 12.0 * 240.0 } else { 2400.0 };
         let mut best: Option<(usize, f64)> = None;
         for (i, u) in self.units.iter().enumerate() {
             if u.external || hates(&u.alliance) {

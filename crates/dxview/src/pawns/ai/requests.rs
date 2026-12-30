@@ -332,7 +332,6 @@ pub fn world_system(
                     "groundspeed" => npc.params.ground_speed = v.max(0.0) as f64,
                     "sightradius" => npc.sight_radius = v.max(0.0) as f64,
                     "emphitpoints" => npc.emp_hp = v.max(0.0),
-                    "smartstraferate" => npc.smart.strafe_rate = *v,
                     "baseaccuracy" => npc.base_accuracy = *v,
                     // (smartai.rs works these out each frame from what the pawn started with.)
                     s => {

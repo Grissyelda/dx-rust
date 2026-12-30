@@ -177,6 +177,18 @@ pub const HARDCORE: &str = "DXR_Hardcore";
 static PICKED: std::sync::Mutex<bool> = std::sync::Mutex::new(false);
 static BEGUN: std::sync::Mutex<Option<bool>> = std::sync::Mutex::new(None);
 
+/// The game being played is a Hardcore one (told each frame).
+static HARD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_hardcore(on: bool) {
+    HARD.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Hardcore: only at its save points, and on coming to a map.
+pub fn hardcore() -> bool {
+    active() && HARD.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// A new game starts with what was picked.
 pub fn new_game() {
     if let (true, Ok(p), Ok(mut b)) = (active(), PICKED.lock(), BEGUN.lock()) {

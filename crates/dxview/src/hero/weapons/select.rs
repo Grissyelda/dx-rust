@@ -207,7 +207,7 @@ pub fn select_system(
             }
         }
     }
-    // GMDX Interaction: Smart Binocular Selection (setting SmartBinoculars): the scope key with empty hands takes
+    // Setting SmartBinoculars: the scope key with empty hands takes
     // out the binoculars.
     if weapons.held.is_none()
         && weapons.pending.is_none()

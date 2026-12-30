@@ -3,7 +3,7 @@
 use super::*;
 
 /// The nav bar's entries (label, screen): the original eight, Augmentique's Outfits
-/// (PersonaNavBarWindow.CreateOutfitsButton, GMDX) and our Achievements. When they don't all fit the bar shows a run
+/// (PersonaNavBarWindow.CreateOutfitsButton) and our Achievements. When they don't all fit the bar shows a run
 /// of them between two scroll arrows (Left / Right switch screens, the arrows scroll).
 pub(crate) fn nav_entries() -> Vec<(&'static str, usize)> {
     let mut v: Vec<(&'static str, usize)> = NAV_LABELS.iter().enumerate().map(|(i, l)| (*l, i)).collect();

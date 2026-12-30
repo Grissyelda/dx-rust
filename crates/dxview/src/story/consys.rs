@@ -479,7 +479,10 @@ impl ConState {
                 crate::sound::play_player("DeusExSounds.UserInterface.LogGoalCompleted", 1.0, 0.0);
                 println!("GOAL completed {name}");
                 // Ours: an autosave once the scene is over.
-                crate::save::autosave("Autosave: goal complete");
+                // (An overhaul's Hardcore saves by itself only on coming to a map.)
+                if !crate::overhaul::hardcore() {
+                    crate::save::autosave("Autosave: goal complete");
+                }
             }
         }
     }

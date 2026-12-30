@@ -252,22 +252,15 @@ pub(super) fn alerting_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -
                 };
                 if left <= 0.0 {
                     npc.alarm_timer = 120.0;
-                    // TriggerAlarm: only if it hasn't been hacked; GMDX Sabotage shocks whoever
-                    // pushes a bypassed one (200 'Stunned').
+                    // TriggerAlarm: only if it hasn't been hacked (perk Live Buttons: then it shocks whoever pushes it).
                     if !alarms.units[i].bypassed {
-                        // Smarter AI (GMDX AlarmUnit.Trigger): alarmLocation = the instigator's feet.
-                        let at = npc.target.filter(|_| crate::smartai::on()).map(|t| {
-                            let (c, h) = match t {
-                                Target::Player => (cx.player_center, cx.player.params.height),
-                                Target::Pawn(b) => (cx.blockers.list[b].center, cx.blockers.list[b].height),
-                            };
-                            c - DVec3::new(0.0, 0.0, h - 1.0)
-                        });
+                        // Smarter AI: people are sent where whoever raised it last saw the enemy.
+                        let at = npc.target.filter(|_| crate::smartai::on()).map(|_| npc.last_pos);
                         alarms.trigger(i, npc.target, at);
                     } else if crate::perks::has("PerkSabotage") {
                         new_hits.push(crate::damage::PawnHit { world: false,
                             blocker: npc.blocker,
-                            damage: 200.0,
+                            damage: 150.0,
                             damage_type: "Stunned",
                             hit_loc: me_c,
                             attacker: Some(npc.blocker),

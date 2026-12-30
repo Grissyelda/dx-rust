@@ -2,8 +2,7 @@
 
 use super::*;
 
-/// Enhancement Melee Bash (setting MeleeBash, ours; GMDX has no bash - its "quick melee" draws a melee weapon from
-/// the belt): the Melee Bash key (F) with a firearm in hand strikes with it - a rifle's butt, a pistol's grip - a
+/// Enhancement Melee Bash (setting MeleeBash): the Melee Bash key (F) with a firearm in hand strikes with it - a rifle's butt, a pistol's grip - a
 /// short blunt blow handled like a hand-to-hand weapon's (melee_blow: pawns, decorations, breakable movers, birds),
 /// the view model swung through a quick arc (no new art). Blunt like the baton: 'KnockedOut' damage, so a bash
 /// can knock a guard out (the body's own multipliers apply: head, from behind). No weapon skill, the Combat

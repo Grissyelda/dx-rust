@@ -258,19 +258,18 @@ pub(super) fn trace_fire(stats: &WeaponStats, cx: &mut ShotCx, aim: Aim3, acc: f
         if stats.penetrating && !robot {
             cx.blood.push((at - dir, dir));
         }
-        // ProcessTraceHit: damage scaled by skill (1 - 2 * skill value); GMDX Hollow Points on animals.
+        // ProcessTraceHit: damage scaled by skill (1 - 2 * skill value); perk Game Loads on animals.
         let dmg = base_dmg * crate::perks::hollow_points_mult(stats.ammo_class.as_deref(), &a.class);
         legendary_hit(stats, cx, b, dmg, dmg_type, at, robot);
     }
     // perk Stopping Power (TraceFire bDoExtraSlugDamage): every slug of a shotgun blast into one pawn, and the last does
-    // extra. GMDX's 8 slugs get two slugs' worth (+25%); with the original's 5 the last slug does 1 + 0.25 x slugs so
-    // the blast stays +25%.
+    // extra: the perk's share of the whole blast.
     let n = stats.shots_per_fire();
-    if n > 1 && crate::perks::has("PerkStoppingPower") {
+    if let Some(v) = crate::perks::value_if("PerkStoppingPower").filter(|_| n > 1) {
         let hits = &mut cx.pawn_hits[slugs_from..];
         if hits.len() == n && hits.iter().all(|x| x.blocker == hits[0].blocker) {
             if let Some(last) = hits.last_mut() {
-                last.damage *= 1.0 + 0.25 * n as f32;
+                last.damage *= 1.0 + (v - 1.0) * n as f32;
             }
         }
     }
@@ -551,8 +550,8 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
                 legendary: h.stats.legendary,
             });
         }
-        // perk Plasma Breeder (WeaponPlasmaRifle.OnProjectileFired): a free plasma round every PerkValue
-        // (5) bolts fired (never checked against the maximum, as in GMDX).
+        // perk Plasma Breeder (WeaponPlasmaRifle.OnProjectileFired): a free plasma round every so many
+        // bolts fired.
         if h.stats.kind == "WeaponPlasmaRifle" {
             if let Some(v) = crate::perks::value_if("PerkPlasmaBreeder") {
                 let n = PLASMA_BRED.fetch_add(h.stats.shots_per_fire() as u32, std::sync::atomic::Ordering::Relaxed)

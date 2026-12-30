@@ -49,7 +49,7 @@ pub struct HackJob {
     pub per: f64,
 }
 
-/// GMDX Wireless Strength (DeusExPlayer.HighlightCenterObject): with a multitool in hand and nothing in frob reach,
+/// perk Long Reach: with a multitool in hand and nothing in frob reach,
 /// the first hackable device (bHackable, strength left) within PerkValue (768) units along the view, in sight.
 pub fn wireless_target(
     lvl: &dx_level::Level,

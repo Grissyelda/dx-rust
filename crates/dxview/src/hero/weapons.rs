@@ -65,8 +65,12 @@ pub struct ViewModelCam;
 #[derive(Component)]
 pub struct ViewModelRoot;
 
-/// GMDX's inertiaSpeed (Flare's default; the lerp rate per second for Viewmodel Inertia).
-const INERTIA_SPEED: f32 = 30.0;
+/// Weapon Inertia: the weapon hangs on a spring. How stiff (1/s^2) and damped (1/s, just under critical), how far the
+/// turn drags it (seconds of turning) and the most it swings (radians).
+const SWAY_K: f32 = 170.0;
+const SWAY_DAMP: f32 = 22.0;
+const SWAY_LAG: f32 = 0.03;
+const SWAY_MAX: f32 = 0.09;
 
 /// The key `Held::vis` compares.
 fn vis_key(f: crate::visattach::Fitted, stats: &WeaponStats, loaded: bool) -> String {
@@ -373,10 +377,10 @@ fn weapons_loaded_ammo_set(slot: &mut Option<(String, String)>, class: &str, amm
 /// perk Plasma Breeder: bolts fired since the last free round (breedCount).
 static PLASMA_BRED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-/// FireExtinguisher Activated: 3 s of spray (perk Firefighter: a second longer).
+/// FireExtinguisher Activated: 3 s of spray (perk Fire Drill: half as long again).
 fn firefighter_spray() -> f32 {
     if crate::perks::has("PerkFirefighter") {
-        4.0
+        4.5
     } else {
         3.0
     }

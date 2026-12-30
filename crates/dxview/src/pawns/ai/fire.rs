@@ -51,9 +51,7 @@ pub(super) fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::
     if !strike_now && !begin_shot(npc, an, w, cx, f.moving) {
         return;
     }
-    // Smarter AI (GMDX): every shot is a chance to check for a grenade throw.
     if !f.melee {
-        npc.smart.nade_roll = true;
         npc.smart.shot_since_move = true;
     }
     // Gunfire is heard by enemies (WeaponFire, LoudNoise) and friends (Distress).
@@ -81,7 +79,7 @@ pub(super) fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::
         fwd = throw_dir(cx, w, cx.my_eye, floor);
     }
     let player_mod = match npc.target {
-        Some(Target::Player) => crate::smartai::accuracy_mod(cx.player.body.velocity, cx.player.body.physics == Physics::Falling, &w.kind),
+        Some(Target::Player) => crate::smartai::crossing_error(cx.player.body.velocity, aim_at - cx.my_eye, npc.smart.drill),
         _ => 0.0,
     };
     let nightmare = if npc.nightmare { 0.125 } else { 0.0 };

@@ -180,7 +180,7 @@ pub(super) fn light_view_model(h: &mut Held, meshes: &mut Assets<Mesh>, level: &
 }
 
 /// The weapon skill (GetWeaponSkill) and the view model's place: Weapon.SetHand / Inventory.CalcDrawOffset, Modern
-/// Aiming's sights, the Diegetic Scope's eyepiece, GMDX viewmodel inertia. Returns the scope eyepiece when the eye
+/// Aiming's sights, the Diegetic Scope's eyepiece, weapon inertia. Returns the scope eyepiece when the eye
 /// is in it (for the lens, placed after the pose).
 // The weapon in the player's hand sits at its PlayerViewOffset from the eye, turned with the view (pawns hold
 // theirs at the hand: npc_weapon_models).
@@ -244,33 +244,39 @@ pub(super) fn place_view_model(h: &mut Held, cx: &WeaponCx, root: &mut Transform
     });
     root.translation = Vec3::from(view_to_cam(off));
     root.rotation = bash_turn.unwrap_or(Quat::IDENTITY);
-    // GMDX (Sarge) CalcDrawOffset "Viewmodel Inertia" (setting WeaponInertia): the weapon trails the view when you
-    // turn. Ours lags the view's rotation (eased by time, so it's smooth at any frame rate) and turns the weapon
-    // about the eye by the difference, at most 6 degrees; not while zoomed or reloading, and a new weapon starts
-    // straight.
+    // Setting WeaponInertia: the weapon hangs on a spring, so a turn drags it behind and stopping lets it swing past a
+    // little and settle. Not while zoomed or reloading; a new weapon starts still.
     {
-        static LAG: std::sync::Mutex<Option<(u64, Quat)>> = std::sync::Mutex::new(None);
-        if let Ok(mut c) = LAG.lock() {
+        struct Sway {
+            class: u64,
+            view: Quat,
+            /// Turned by (radians about the view's axes), and how fast.
+            x: Vec3,
+            v: Vec3,
+        }
+        static SWAY: std::sync::Mutex<Option<Sway>> = std::sync::Mutex::new(None);
+        if let Ok(mut c) = SWAY.lock() {
+            let class = crate::util::fnv1a(&h.stats.class);
             let on = setting!("WeaponInertia") > 0.5 && zoom.0.is_none() && h.state != WState::Reloading;
-            let mut lag = cam.rotation;
-            let cls_key = crate::util::fnv1a(&h.stats.class);
-            if on {
-                if let Some((cls, q)) = c.as_ref() {
-                    if *cls == cls_key {
-                        lag = q.slerp(cam.rotation, 1.0 - (-dt * INERTIA_SPEED * 0.5).exp());
-                        // At most 6 degrees behind.
-                        let ang = lag.angle_between(cam.rotation);
-                        let max = 6f32.to_radians();
-                        if ang > max {
-                            lag = cam.rotation.slerp(lag, max / ang);
-                        }
-                    }
+            let mut s = c.take().filter(|s| on && s.class == class).unwrap_or(Sway { class, view: cam.rotation, x: Vec3::ZERO, v: Vec3::ZERO });
+            if on && dt > 0.0 {
+                // How fast the view turns, in its own axes; the weapon is dragged the other way.
+                let turn = (s.view.inverse() * cam.rotation).to_scaled_axis() / dt;
+                let want = (-turn * SWAY_LAG).clamp_length_max(SWAY_MAX);
+                // (Small steps: the spring behaves the same at any frame rate.)
+                let steps = (dt / 0.004).ceil().clamp(1.0, 25.0);
+                let step = (dt / steps).min(0.004);
+                for _ in 0..steps as u32 {
+                    s.v += ((want - s.x) * SWAY_K - s.v * SWAY_DAMP) * step;
+                    s.x += s.v * step;
                 }
-                let rel = cam.rotation.inverse() * lag;
+                s.x = s.x.clamp_length_max(SWAY_MAX);
+                let rel = Quat::from_scaled_axis(s.x);
                 root.translation = rel * root.translation;
                 root.rotation = rel * root.rotation;
             }
-            *c = Some((cls_key, lag));
+            s.view = cam.rotation;
+            *c = Some(s);
         }
     }
     // Modern Aiming: the weapon points where the shot will go.

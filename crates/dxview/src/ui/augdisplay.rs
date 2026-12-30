@@ -622,7 +622,7 @@ pub fn vision_system(
         tagged.clear();
     }
     let level = crate::abilities::aug_level("AugVision");
-    // perk Thermal Imaging (TechGoggles.UpdateHUDDisplay): the goggles see heat through walls within 512.
+    // perk Thermal Imaging (TechGoggles.UpdateHUDDisplay): the goggles see heat through walls within 580.
     let goggles_ir = active.has("TechGoggles") && crate::perks::has("PerkThermalImaging");
     let on = (level.is_some_and(|l| l >= 1) || goggles_ir)
         && !ph.dead
@@ -630,7 +630,7 @@ pub fn vision_system(
         && !crate::consys::third_person();
     let mut range = if level.is_some_and(|l| l >= 1) { crate::abilities::aug("AugVision").unwrap_or(0.0) as f64 } else { 0.0 };
     if goggles_ir {
-        range = range.max(512.0);
+        range = range.max(580.0);
     }
     if heat.is_empty() {
         commands.spawn((
@@ -675,7 +675,7 @@ pub fn vision_system(
     if on && range > 0.0 {
         for (_, n, kids) in npcs.iter() {
             // Pawns not in the world (bInWorld False, mission scripts' hidden ones) and carried bodies don't glow
-            // (GMDX's fix: vanilla's vision showed them as ghosts).
+            // (the original's vision showed them as ghosts).
             if n.carried || crate::scriptworld::is_hidden(n.actor) {
                 continue;
             }

@@ -78,7 +78,7 @@ pub(super) fn animate_pawn(
         return;
     }
     // Smarter AI: a grenade throw's Attack swing plays out.
-    if npc.anim == "NadeThrow" && npc.state == NpcState::Attacking {
+    if npc.anim == "Throw" && npc.state == NpcState::Attacking {
         return;
     }
     if matches!(npc.state, NpcState::Stunned(_)) {

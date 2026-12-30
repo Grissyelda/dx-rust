@@ -166,6 +166,24 @@ static RESTORE: Mutex<Option<ScriptSave>> = Mutex::new(None);
 /// The mission script's turn: its first frame, its timer.
 static MISSION: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
+/// Something a mod's script lets the player use that isn't in the way of anything.
+#[derive(Clone, Debug)]
+pub struct Usable {
+    pub actor: usize,
+    pub at: DVec3,
+    pub radius: f64,
+    pub height: f64,
+    pub name: String,
+}
+
+static USABLE: RwLock<Vec<Usable>> = RwLock::new(Vec::new());
+
+/// The first of them on the line from `eye` to `end`, and where along it.
+pub fn usable_on(eye: DVec3, end: DVec3) -> Option<(Usable, f64)> {
+    let u = USABLE.read().ok()?;
+    u.iter().filter_map(|u| Some((u, crate::pickups::ray_cylinder(eye, end, u.at, u.radius, u.height)?))).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(u, t)| (u.clone(), t))
+}
+
 pub fn takes(actor: usize, ev: Ev) -> bool {
     TAKES.read().is_ok_and(|t| t.as_ref().is_some_and(|t| t.contains(&(actor, ev))))
 }
@@ -192,6 +210,9 @@ pub fn dispatch(name: &str, on: bool) {
 
 /// A decoration's use that its script passes on to the original's rules: whose.
 static FROBS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+static SAVE_POINT: LazyLock<Nm> = LazyLock::new(|| Nm::new("SavePoint"));
+/// An overhaul's rule for being used (DoRightFrob).
+static RIGHT_FROB: LazyLock<Nm> = LazyLock::new(|| Nm::new("DoRightFrob"));
 static PASSED: Mutex<Option<usize>> = Mutex::new(None);
 
 pub fn take_frob() -> Option<usize> {
@@ -296,6 +317,9 @@ pub fn mission_turn(what: &'static str) {
 }
 
 pub fn reset_level() {
+    if let Ok(mut u) = USABLE.write() {
+        u.clear();
+    }
     if let Ok(mut k) = KEEP.lock() {
         *k = None;
     }
@@ -405,6 +429,8 @@ struct Keep {
     movers: HashMap<usize, usize>,
     /// Actors drawn with a mesh.
     mesh: HashSet<usize>,
+    /// Decorations there have been here (one not there any more is gone).
+    seen: HashSet<usize>,
     meshes: usize,
     made: HashMap<Obj, Made>,
     next: u32,
@@ -733,6 +759,10 @@ impl World<'_> {
 const PARTS: [&str; 6] = ["HealthHead", "HealthTorso", "HealthArmLeft", "HealthArmRight", "HealthLegLeft", "HealthLegRight"];
 
 impl uvm::Host for World<'_> {
+    fn ours(&self, o: Obj, func: Nm) -> bool {
+        o == PLAYER && matches!(func.lower(), "cansave" | "dosavegame")
+    }
+
     fn class_of(&self, o: Obj) -> Option<Nm> {
         static N: LazyLock<[Nm; 5]> = LazyLock::new(|| ["JCDentonMale", "LevelInfo", "FlagBase", "DeusExGameInfo", "DeusExRootWindow"].map(Nm::new));
         match o {
@@ -758,7 +788,8 @@ impl uvm::Host for World<'_> {
         }
         match self.pawns.get(&a) {
             Some(p) => p.dead,
-            None => !self.decos.contains_key(&a) && self.prog.is_a(self.k.classes[a], *DECO),
+            None if self.k.seen.contains(&a) => !self.decos.contains_key(&a),
+            None => crate::scriptworld::is_hidden(a) && self.prog.is_a(self.k.classes[a], *DECO),
         }
     }
 
@@ -787,6 +818,7 @@ impl uvm::Host for World<'_> {
                     "bindname" => Val::str("JCDenton"),
                     "class" => return uvm::Host::class_of(self, o).map(Val::Class),
                     "bhardcoremode" => Val::Bool(self.fl.get_bool(crate::overhaul::HARDCORE)),
+                    "trueplayername" => Val::str(&crate::travel::player_name()),
                     "bhardcoreunlocked" => Val::Bool(true),
                     "combatdifficulty" => Val::Float(crate::travel::combat_difficulty()),
                     _ => return None,
@@ -928,7 +960,6 @@ impl uvm::Host for World<'_> {
                 "surpriseperiod" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "surpriseperiod", v.float())),
                 "enemytimeout" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "enemytimeout", v.float())),
                 "emphitpoints" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "emphitpoints", v.float())),
-                "smartstraferate" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "smartstraferate", v.float())),
                 "multiskins" | "skin" => {
                     self.k.dress.insert(a);
                 }
@@ -1195,6 +1226,7 @@ impl uvm::Host for World<'_> {
 }
 
 static DECO: LazyLock<Nm> = LazyLock::new(|| Nm::new("Decoration"));
+static DX_DECO: LazyLock<Nm> = LazyLock::new(|| Nm::new("DeusExDecoration"));
 
 /// One placed actor, for the script world's requests.
 fn one(a: usize) -> ActorSel {
@@ -1324,6 +1356,12 @@ impl World<'_> {
                 let before = self.ph.energy;
                 self.ph.energy = (before + arg(0).float()).clamp(0.0, 100.0);
                 Some(Val::Int((self.ph.energy - before) as i32))
+            }
+            // (allow it in hardcore: a save point asks)
+            "cansave" => Some(Val::Bool(crate::save::can_save_at_all(self.ph.dead) && (arg(0).truthy() || !crate::overhaul::hardcore()))),
+            "dosavegame" => {
+                crate::save::request(crate::save::new_slot(), &arg(1).text());
+                Some(Val::Int(1))
             }
             "stoppoison" => {
                 self.ph.cure_poison();
@@ -1653,6 +1691,11 @@ fn state_name(n: &Npc) -> &'static str {
 }
 
 /// Actor kinds of the mod's whose scripts run, by the original they are built on.
+/// The object's own class has a rule for being used, beyond the one every decoration has.
+fn own_use(prog: &Program, vm: &Vm, o: Obj) -> bool {
+    vm.handles(o, *RIGHT_FROB) && vm.class_of_added(o).and_then(|c| prog.find(c, vm.state(o), *RIGHT_FROB)).is_some_and(|f| f.class != *DX_DECO)
+}
+
 fn runs(prog: &Program, class: Nm) -> bool {
     use unreal_pkg::anymod::{RUNNING_KINDS, STILL_KINDS};
     static KINDS: LazyLock<Vec<Nm>> = LazyLock::new(|| RUNNING_KINDS.iter().map(|k| Nm::new(k)).collect());
@@ -1744,8 +1787,10 @@ pub fn script_system(
             (n.actor, p)
         })
         .collect();
+    let solid: HashSet<usize> = decos.iter().filter(|d| d.blocker.is_some()).filter_map(|d| lvl.mesh_actors.get(d.mesh_actor).map(|m| m.actor)).collect();
     let decos: HashMap<usize, (DVec3, [i32; 3])> =
         decos.iter().filter_map(|d| lvl.mesh_actors.get(d.mesh_actor).map(|m| (m.actor, (d.body.location, d.rotation)))).collect();
+    s.keep.seen.extend(decos.keys());
     let view = cam.iter().next().map_or([0; 2], |c| {
         // (The view turns the other way round from Unreal yaw, a quarter turn off.)
         let y = -(c.yaw as f64) - std::f64::consts::FRAC_PI_2;
@@ -1772,6 +1817,7 @@ pub fn script_system(
         wounds: HashMap::new(),
         k: keep,
     };
+    crate::overhaul::set_hardcore(w.fl.get_bool(crate::overhaul::HARDCORE));
     if !*started {
         *started = true;
         let placed: Vec<Obj> = (0..lvl.actors.len()).filter(|i| runs(prog, w.k.classes[*i])).map(World::obj).collect();
@@ -1803,6 +1849,13 @@ pub fn script_system(
         }
         if let Some(h) = crate::overhaul::take_begun() {
             w.fl.set(crate::overhaul::HARDCORE, FlagValue::Bool(h), 0);
+        }
+        crate::overhaul::set_hardcore(w.fl.get_bool(crate::overhaul::HARDCORE));
+        if !crate::overhaul::hardcore() {
+            // (The overhaul's player takes its save points away on arriving when saving is free.)
+            for i in (0..lvl.actors.len()).filter(|i| w.k.classes[*i] == *SAVE_POINT) {
+                crate::scriptworld::push(ActorReq::Destroy(one(i)));
+            }
         }
         // What the overhaul's player does on coming to a map (every time, a loaded game too).
         vm.add(PLAYER, w.class_of_player(), []);
@@ -1882,6 +1935,19 @@ pub fn script_system(
         let who = Val::Obj(who.map_or(PLAYER, World::obj));
         if env_on!("DXVIEW_SCRIPTLOG") {
             println!("SCRIPT {} {ev:?} by {who:?}", lvl.actors[a].name);
+        }
+        // An overhaul asks the thing itself first (DoRightFrob); whether the use goes on is its answer.
+        if ev == Ev::Frob && own_use(prog, vm, World::obj(a)) {
+            let on = vm.event(&mut w, World::obj(a), *RIGHT_FROB, &[who.clone(), Val::Bool(false)]);
+            if on.is_some_and(|v| !v.truthy()) {
+                continue;
+            }
+            if !vm.handles(World::obj(a), ev.name()) {
+                if let Ok(mut q) = FROBS.lock() {
+                    q.push(a);
+                }
+                continue;
+            }
         }
         let args = [who.clone(), if ev == Ev::Frob { Val::None } else { who }];
         vm.event(&mut w, World::obj(a), ev.name(), &args[..if matches!(ev, Ev::Touch | Ev::UnTouch) { 1 } else { 2 }]);
@@ -2019,8 +2085,27 @@ pub fn script_system(
                 // Talking to people and running into them is the rules' business.
                 continue;
             }
+            if own_use(prog, vm, *o) {
+                takes.insert((a, Ev::Frob));
+            }
             takes.extend(Ev::ALL.into_iter().filter(|e| vm.handles(*o, e.name())).map(|e| (a, e)));
         }
+    }
+    // What can be used but is walked through (nothing else puts it on the frob line).
+    let loose: Vec<usize> = takes.iter().filter(|t| t.1 == Ev::Frob && w.k.mesh.contains(&t.0) && !solid.contains(&t.0)).map(|t| t.0).collect();
+    let usable = loose
+        .into_iter()
+        .filter_map(|a| {
+            let o = World::obj(a);
+            let mut num = |n: &str| vm.get(&mut w, o, Nm::new(n)).float() as f64;
+            let (radius, height) = (num("CollisionRadius"), num("CollisionHeight"));
+            let at = w.where_is(o)?;
+            let on = vm.get(&mut w, o, Nm::new("bHighlight")).truthy() && !vm.get(&mut w, o, Nm::new("bHidden")).truthy();
+            on.then(|| Usable { actor: a, at, radius, height, name: vm.get(&mut w, o, Nm::new("ItemName")).text() })
+        })
+        .collect();
+    if let Ok(mut u) = USABLE.write() {
+        *u = usable;
     }
     if let Ok(mut t) = TAKES.write() {
         *t = Some(takes);

@@ -420,8 +420,7 @@ pub fn npc_system(
         }
         let world = World { level: lvl, blockers: &blockers.list, ignore: Some(npc.blocker), pushable: None, movers: Some(&mv.rt) };
         pawn_timers(npc, &mut ph, &world, &me, player_center, dt);
-        let npc_class: &str = &lvl.actors[npc.actor].class;
-        smart_tick(npc, npc_class, &me, &mut new_noises, dt);
+        smart_tick(npc, &me, &mut new_noises, dt);
         drop(_a2); let _a3 = crate::prof::scope("ai/3 senses+think");
         let stunned_now = matches!(
             npc.state,
@@ -455,7 +454,7 @@ pub fn npc_system(
             npc,
             &SightCx {
                 senses: &senses, blockers: &blockers, ph: &ph, player: &player, plight: &plight,
-                me, my_eye, now, npc_class, player_center, check_other, check_player, stunned_now,
+                my_eye, now, player_center, check_other, check_player, stunned_now,
             },
         );
 
@@ -466,7 +465,7 @@ pub fn npc_system(
         npc.futz_timer = (npc.futz_timer - dt).max(0.0);
         let lf = npc.looking_for(con_look.is_some(), !crate::consys::third_person());
         let rcx = ReactCx {
-            senses: &senses, lvl, pawns, blockers: &blockers, player: &player, lf: &lf, ins: &react_in, npc_class,
+            senses: &senses, lvl, pawns, blockers: &blockers, player: &player, lf: &lf, ins: &react_in,
             me, my_eye, now, dt, player_center, stunned_now, player_dead: ph.dead,
         };
         reaction_steps(npc, &rcx, &mut alarms, &mut new_noises, &mut drips, &mut hp, &mut new_hits);
@@ -490,7 +489,7 @@ pub fn npc_system(
         let (mut wish, mut running, mut firing) = {
             let mut act_cx = ActCx {
                 lvl, senses: &senses, blockers: &blockers, world: &world, hp: &hp, player: &player,
-                player_cyl: &player_cyl, carrying: &carrying, walk_test: walk_test.as_deref(), npc_class,
+                player_cyl: &player_cyl, carrying: &carrying, walk_test: walk_test.as_deref(),
                 player_center, player_yaw, now, dt, me, my_eye,
                 ph: &mut ph, alarms: &mut alarms, weapon_drops: &mut weapon_drops, deco_hits: &mut deco_hits,
                 launches: &mut launches, blood: &mut blood, new_hits: &mut new_hits, new_noises: &mut new_noises,
@@ -997,7 +996,6 @@ struct ActCx<'a> {
     player_cyl: &'a Cylinder,
     carrying: &'a crate::carry::Carrying,
     walk_test: Option<&'a crate::WalkTest>,
-    npc_class: &'a str,
     player_center: DVec3,
     player_yaw: f64,
     now: f32,

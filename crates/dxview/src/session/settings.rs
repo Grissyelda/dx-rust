@@ -169,7 +169,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("BulletPenetration", 0.0),
     ("SmoothLean", 0.0),
     ("MeleeArc", 0.0),
-    // GMDX bugfixes: the ones that change nothing but the bug are on, the ones that change the balance off.
+    // Bug fixes: the ones that change nothing but the bug are on, the ones that change the balance off.
     ("FixSkillAwardOnce", 1.0),
     ("FixTurretAnimals", 1.0),
     ("FixBlastDoors", 0.0),
@@ -184,7 +184,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("NpcLimp", 0.0),
     ("BossResist", 0.0),
     ("LongFlares", 0.0),
-    // GMDX quality of life (all off).
+    // Quality of life (all off).
     ("ToolCounts", 0.0),
     ("ItemCounts", 0.0),
     ("DuplicateKeys", 0.0),

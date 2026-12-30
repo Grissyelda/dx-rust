@@ -205,13 +205,13 @@ pub(super) fn pawn_timers(npc: &mut Npc, ph: &mut PlayerHealth, world: &World, m
     }
 }
 
-/// Smarter AI: GMDX's perception by difficulty and our alert level; a fresh attack on the player starts the
-/// fire react time and calls the others over.
-pub(super) fn smart_tick(npc: &mut Npc, npc_class: &str, me: &Cylinder, new_noises: &mut Vec<Noise>, dt: f32) {
-    crate::smartai::tune(npc, npc_class, dt);
+/// Smarter AI: the senses by drill, difficulty and being on edge; a fresh attack on the player takes a moment to aim and
+/// calls the others over.
+pub(super) fn smart_tick(npc: &mut Npc, me: &Cylinder, new_noises: &mut Vec<Noise>, dt: f32) {
+    crate::smartai::tune(npc, dt);
     let atk = matches!(npc.state, NpcState::Attacking | NpcState::Surprised(_)) && npc.target == Some(Target::Player);
     if atk && !npc.smart.was_attacking {
-        crate::smartai::attack_started(npc, npc_class);
+        crate::smartai::attack_started(npc);
         if let Some(n) = crate::smartai::call_out(me.center, npc.blocker) {
             new_noises.push(n);
         }
@@ -220,11 +220,10 @@ pub(super) fn smart_tick(npc: &mut Npc, npc_class: &str, me: &Cylinder, new_nois
     if npc.state != NpcState::Attacking {
         // Out of Attacking: whatever move or throw it was on is over.
         npc.smart.repos = None;
-        npc.smart.nade = None;
-        npc.smart.nade_roll = false;
-        npc.smart.chasing = false;
+        npc.smart.throw = None;
+        npc.smart.gun_up = false;
         npc.smart.in_cover = false;
-        if npc.anim == "NadeThrow" {
+        if npc.anim == "Throw" {
             npc.anim = "";
         }
     }

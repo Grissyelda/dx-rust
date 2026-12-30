@@ -64,8 +64,8 @@ underneath.
 - **Modern bodies**: skeletal characters (the Machine God team's rebuilt people) with lip sync and blinks,
   ragdolls, fluid blood, wounds and hurt poses, and JC's own body in mirrors, third person and first person.
 - **Modern play**: swaying aim with aim-down-sights, a live-lens rifle scope, third person with cover, mantling,
-  sprinting, perks bought with skill points, Smarter AI (tougher guards, after GMDX), terminals and keypads used in the world, healing by body part,
-  better audio (occlusion, reverb).
+  sprinting, perks bought with skill points, Smarter AI (guards who fight as a group, and a dark that hides you),
+  terminals and keypads used in the world, healing by body part, better audio (occlusion, reverb).
 - **Controllers**: full gamepad play with remapping, an aug wheel and button glyphs; DualSense light bar, adaptive
   triggers and HD haptics.
 - **Accessibility** (*Settings > Accessibility*): menus and the world read aloud by your system's voice; one-handed

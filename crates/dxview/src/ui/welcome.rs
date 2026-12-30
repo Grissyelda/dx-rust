@@ -38,8 +38,8 @@ cover.
 - Fifty achievements, kept per character, with their own screen on this menu.
 - Full controller support with button prompts, an aug wheel, and DualSense light bar, triggers and haptics.
 - A Field of View slider and a frame rate cap (Settings > Enhancements > Display).
-- Mods: Lay D Denton, HDTP, New Vision, Helios, GMDX's perks and fixes, Augmentique outfits and Visible \
-Attachments, installed from their downloads in Settings > Mods or on the launcher's Mods page.
+- Mods: Lay D Denton, HDTP, New Vision, Helios, Augmentique outfits, Visible Attachments \
+and any other Deus Ex mod, installed from their downloads in Settings > Mods or on the launcher's Mods page.
 
 MULTIPLAYER
 Multiplayer on this menu: host a room and share its code, or join one. In co-op the host plays the story and \

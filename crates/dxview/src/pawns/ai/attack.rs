@@ -115,7 +115,7 @@ pub(super) struct Engage {
 /// Karkian's ram and ContinueFire. Returns (wish, running, firing).
 /// uc: ScriptedPawn.Attacking:RunToRange, ScriptedPawn.Attacking:Fire
 pub(super) fn attack_engage(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -> (DVec3, bool, bool) {
-    let ActCx { lvl, blockers, npc_class, .. } = *cx;
+    let ActCx { lvl, blockers, .. } = *cx;
     let (player_center, now, dt, me) = (cx.player_center, cx.now, cx.dt, cx.me);
     let target_pos = match npc.target {
         Some(Target::Player) => player_center,
@@ -123,16 +123,16 @@ pub(super) fn attack_engage(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) ->
         None => npc.last_pos,
     };
     let seen_recently = now - npc.last_seen < 0.6;
-    // Smarter AI: the fire react time (must see the enemy for a moment before shooting) and
-    // suppressive fire (keep shooting where it was last seen for a while after losing it).
-    // Another player's body counts as the player (bSpottedPlayer, the grenade rules).
+    // Smarter AI: the gun has to come back on a target lost and found again, and those who hold keep firing at the spot
+    // where it went out of sight. Another player's body counts as the player.
     let target_is_player = match npc.target {
         Some(Target::Player) => true,
         Some(Target::Pawn(b)) => cx.senses.snap_of(b).is_some_and(|p| p.net_player.is_some()),
         None => false,
     };
-    let react_ok = crate::smartai::combat_tick(npc, npc_class, now - npc.last_seen < 0.25, target_is_player, dt);
-    let suppress = !seen_recently && npc.smart.sfire > 0.0;
+    let (role, others) = fight_role(npc, cx, target_pos);
+    let react_ok = crate::smartai::combat_tick(npc, now - npc.last_seen < 0.25, target_pos, target_is_player, others > 1, role, dt);
+    let suppress = !seen_recently && npc.smart.cover_fire > 0.0;
     let target_pos = if suppress { npc.last_pos } else { target_pos };
     let chase_to = if seen_recently {
         target_pos
@@ -155,33 +155,33 @@ pub(super) fn attack_engage(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) ->
     let clear = if classic { ai_can_shoot(npc, cx, true, false) } else { None };
     let e = Engage { target_pos, chase_to, to, dist, seen_recently, react_ok, suppress, melee, accurate, classic, clear };
     // Smarter AI: a grenade throw under way (or starting) holds everything else.
-    if let Some(r) = grenade_step(npc, an, cx, &e, target_is_player) {
+    if let Some(r) = grenade_step(npc, an, cx, target_is_player) {
         return r;
     }
     attack_crouch(npc, lvl, &me, dt, &e);
-    // Classic pawns move by Attacking's state code (attack_classic); Smarter AI keeps its GMDX moves on top of the
-    // old per-frame chase. Animals keep the chase (their tiny steps and bites don't fit ComputeBestFiringPosition's
+    // Classic pawns move by Attacking's state code (attack_classic); Smarter AI has its own posts and roles on top of a
+    // per-frame chase. Animals keep the chase (their tiny steps and bites don't fit ComputeBestFiringPosition's
     // ranges well).
     let shoot_playing = npc.anim == "ShootOnce" && an.clip.as_ref().is_some_and(|c| !c.done());
     let (wish, running) = if e.classic {
         attack_classic(npc, cx, &e, shoot_playing)
     } else {
-        let smart = smart_combat_move(npc, cx, &e);
-        let Some((wish, running)) = smart.or_else(|| attack_close_in(npc, lvl, &me, dt, &e)) else {
+        let Some(m) = smart_combat_move(npc, cx, &e, role).or_else(|| attack_close_in(npc, lvl, &me, dt, &e)) else {
             return (DVec3::ZERO, false, false);
         };
-        // RunToRange's bSmartStrafe roll on each new chase.
-        let chasing = smart.is_none() && npc.route.is_some();
-        if chasing && !npc.smart.chasing {
-            crate::smartai::roll_smart_strafe(npc, now - npc.last_seen);
-        }
-        npc.smart.chasing = chasing;
-        (wish, running)
+        m
     };
     let moving = wish.length_squared() > 1e-6;
     let (wish, running, fire_ok) = attack_phase_step(npc, &me, dt, &e, moving, wish, running);
     karkian_bump(npc, cx);
     let firing = npc.weapon.is_some();
+    // Smarter AI: never through a comrade - find another spot, soon.
+    let mut fire_ok = fire_ok;
+    if crate::smartai::on() && fire_ok && !e.melee && comrades(npc, cx).any(|p| in_the_way(p.pos, me.center, e.target_pos)) {
+        fire_ok = false;
+        npc.smart.shot_since_move = true;
+        npc.smart.post_t = npc.smart.post_t.min(0.3);
+    }
     continue_fire(npc, an, cx, &e, fire_ok, moving);
     (wish, running, firing)
 }
@@ -318,14 +318,31 @@ pub(super) fn attack_close_in(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinde
     Some((wish, running))
 }
 
-/// Attacking's PickDestination while the enemy is in range and in sight: ScriptedPawn.ComputeBestFiringPosition
-/// after each shot (the Fire label shoots, then picks) - holding the weapon's range (MaxRange, at most 1200: a
-/// pawn farther off steps in after its shots, GitHub issue #48), stepping out of the enemy's aim (bAvoidAim /
-/// AvoidAccuracy), sprinting sideways (bSprint / SprintRate) - and a picked move under way. Smarter AI adds GMDX's
-/// rules on top: a dash for cover to reload (ours), holding ground (bDefensiveStyle), picks ten times a second
-/// after a shot, GMDX's strafing rule. None = the usual RunToRange (attack_close_in).
-/// uc: ScriptedPawn.ComputeBestFiringPosition
-pub(super) fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Option<(DVec3, bool)> {
+/// This pawn's part among those fighting the same enemy within 1500 units of it, and how many they are (itself too).
+fn fight_role(npc: &Npc, cx: &ActCx, enemy: DVec3) -> (crate::smartai::Role, usize) {
+    if !crate::smartai::on() {
+        return (crate::smartai::Role::Press, 1);
+    }
+    let mine = enemy.distance(cx.me.center);
+    let (mut nearer, mut all) = (0, 1);
+    for p in comrades(npc, cx).filter(|p| p.combat == 2 && p.target == npc.target && p.pos.distance(enemy) < 1500.0) {
+        all += 1;
+        nearer += (p.pos.distance(enemy) < mine) as usize;
+    }
+    (crate::smartai::role(nearer, all), all)
+}
+
+/// The living people and robots on this pawn's side.
+fn comrades<'a>(npc: &'a Npc, cx: &ActCx<'a>) -> impl Iterator<Item = &'a super::Snap> + 'a {
+    let senses = cx.senses;
+    senses.pawns.iter().filter(move |p| !p.dead && !p.any_body && p.blocker != npc.blocker && p.alliance.eq_ignore_ascii_case(&npc.alliance))
+}
+
+/// Where to be in a fight when it isn't simply closer (Smarter AI; crate::smartai says what for): a dash for cover to
+/// reload, holding while the others go in, a better post between shots - and a move under way. People who can't strafe and
+/// robots pick as the original does, once a shot (ScriptedPawn.ComputeBestFiringPosition). None = go at the enemy
+/// (attack_close_in).
+fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage, role: crate::smartai::Role) -> Option<(DVec3, bool)> {
     let (lvl, me, dt) = (cx.lvl, cx.me, cx.dt);
     let reloading = npc.reload_timer > 0.0;
     let started_reload = reloading && !npc.smart.was_reloading;
@@ -333,18 +350,28 @@ pub(super) fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Option
     if !reloading {
         npc.smart.in_cover = false;
     }
-    let smart = crate::smartai::on();
-    if e.melee || e.suppress || npc.animal {
+    if e.melee || npc.animal {
         npc.smart.repos = None;
         return None;
     }
+    let log = env_val!("DXVIEW_PAWNLOG").is_some_and(|n| lvl.actors[npc.actor].name.eq_ignore_ascii_case(n));
     let flat = |v: DVec3| DVec3::new(v.x, v.y, 0.0);
-    // Ours: a reload started close to the enemy in sight - duck round the nearest corner to do it.
-    if smart && started_reload && e.seen_recently && e.dist < 1500.0 && npc.can_strafe {
+    // The enemy went out of sight and others are going in after it: stay, and keep that corner covered.
+    if !e.seen_recently && npc.smart.hold > 0.0 {
+        npc.smart.repos = None;
+        npc.route = None;
+        return Some((DVec3::ZERO, false));
+    }
+    if e.suppress {
+        npc.smart.repos = None;
+        return None;
+    }
+    // A reload started close to the enemy in sight: duck round the nearest corner to do it.
+    if started_reload && e.seen_recently && e.dist < 1500.0 && npc.can_strafe {
         let eye = e.target_pos + DVec3::new(0.0, 0.0, 30.0);
         if let Some(at) = find_cover(lvl, npc, &me, eye) {
             let d = flat(at - me.center).length();
-            if env_val!("DXVIEW_PAWNLOG").is_some_and(|n| lvl.actors[npc.actor].name.eq_ignore_ascii_case(n)) {
+            if log {
                 println!("PAWNMOVE {} takes cover to reload at ({:.0},{:.0})", lvl.actors[npc.actor].name, at.x, at.y);
             }
             npc.smart.repos = Some(crate::smartai::Repos {
@@ -360,7 +387,7 @@ pub(super) fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Option
         npc.route = None;
         return Some((DVec3::ZERO, false));
     }
-    // A move under way: straight there (TryLocation found the way clear), done within 12 or out of time.
+    // A move under way: straight there (the way was found clear), done within 12 or out of time.
     if let Some(r) = npc.smart.repos.as_mut() {
         r.t += dt;
         let to = flat(r.dest - me.center);
@@ -375,68 +402,37 @@ pub(super) fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Option
             return Some((to.normalize(), true));
         }
     }
-    let class = cx.npc_class;
+    if (npc.crouching && npc.crouch_timer > 0.0) || !e.seen_recently || e.dist > e.accurate || !npc.smart.shot_since_move {
+        return None;
+    }
     let w = npc.weapon.clone()?;
-    // bDefensiveStyle: early in a close fight a long gun holds its ground (EnemyTimer < EnemyTimeout x 0.3).
-    if smart
-        && npc.smart.defensive
-        && e.dist < 768.0
-        && npc.smart.engage_t > 0.0
-        && npc.smart.engage_t < npc.enemy_timeout * 0.3
-        && w.accurate_range > 768.0
-    {
-        npc.route = None;
-        return Some((DVec3::ZERO, false));
-    }
-    if npc.crouching && npc.crouch_timer > 0.0 {
-        return None;
-    }
-    if !e.seen_recently || e.dist > e.accurate {
-        return None;
-    }
-    // PickDestination is asked again and again between shots (ContinueFire's loop, every tick until the weapon is
-    // ready): here ten times a second, once the pawn has fired since its last move (the Fire label shoots first).
-    if !npc.smart.shot_since_move {
-        return None;
-    }
-    if smart {
-        npc.smart.pick_t -= dt;
-        if npc.smart.pick_t > 0.0 {
+    let dest = if crate::smartai::soldier(npc) && npc.can_strafe {
+        npc.smart.post_t -= dt;
+        if npc.smart.post_t > 0.0 {
             return None;
         }
-        npc.smart.pick_t = 0.1;
+        npc.smart.post_t = crate::smartai::post_wait(npc);
+        better_post(npc, cx, e, role)?
     } else {
-        // Classic: one pick per shot (the Fire label's PickDestination after FinishAnim).
         npc.smart.shot_since_move = false;
-    }
-    let pick = firing_position(npc, cx, e, &w, smart)?;
-    let log = env_val!("DXVIEW_PAWNLOG").is_some_and(|n| lvl.actors[npc.actor].name.eq_ignore_ascii_case(n));
-    if log && matches!(pick, crate::smartai::FirePos::Fail) {
-        println!("PAWNPICK t={:.2} {}: nowhere to go", cx.now, lvl.actors[npc.actor].name);
-    }
-    let crate::smartai::FirePos::New(dest) = pick else { return None };
+        match firing_position(npc, cx, e, &w)? {
+            crate::smartai::FirePos::New(d) => d,
+            _ => return None,
+        }
+    };
     npc.smart.shot_since_move = false;
-    // RunToRange: EndCrouch.
-    npc.crouching = false;
-    npc.crouch_timer = 0.0;
     let d = flat(dest - me.center).length();
     if d < 16.0 {
         return None;
     }
-    // ShouldStrafe: the spot must see the enemy (GMDX), and there's a shot from here.
-    let sees_enemy = lvl.collision.trace(e.target_pos, dest + DVec3::new(0.0, 0.0, 16.0), DVec3::ZERO).fraction >= 0.98;
-    let strafe = if smart {
-        npc.can_strafe && crate::smartai::strafe_ok(npc, class, sees_enemy, e.seen_recently, e.dist)
-    } else {
-        // ShouldStrafe: AICanShoot(enemy) from where it stands.
-        npc.can_strafe && e.seen_recently
-    };
-    if strafe && smart {
-        npc.smart.nade_roll = true;
-    }
+    // RunToRange: EndCrouch.
+    npc.crouching = false;
+    npc.crouch_timer = 0.0;
+    // A step or two is taken facing the enemy, shooting; a longer run is a run.
+    let strafe = npc.can_strafe && d < 180.0;
     if log {
         println!(
-            "PAWNMOVE t={:.2} {} from ({:.0},{:.0}) to ({:.0},{:.0}) strafe={strafe} enemy dist {:.0}",
+            "PAWNMOVE t={:.2} {} {role:?} from ({:.0},{:.0}) to ({:.0},{:.0}) strafe={strafe} enemy dist {:.0}",
             cx.now, lvl.actors[npc.actor].name, me.center.x, me.center.y, dest.x, dest.y, e.dist
         );
     }
@@ -449,6 +445,66 @@ pub(super) fn smart_combat_move(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Option
     });
     npc.route = None;
     Some((flat(dest - me.center).normalize(), true))
+}
+
+/// Somebody at `p` stands on the line of fire from `a` to `b`.
+fn in_the_way(p: DVec3, a: DVec3, b: DVec3) -> bool {
+    let d = b - a;
+    let k = (p - a).dot(d) / d.length_squared().max(1.0);
+    let off = p - (a + d * k);
+    (0.0..1.0).contains(&k) && off.truncate().length() < 32.0 && off.z.abs() < 56.0
+}
+
+/// The best spot within a second's run or so (smartai::post_score), if it beats where the pawn stands.
+fn better_post(npc: &Npc, cx: &ActCx, e: &Engage, role: crate::smartai::Role) -> Option<DVec3> {
+    use crate::smartai::{post_score, Role, Spot};
+    let (lvl, me) = (cx.lvl, cx.me);
+    let enemy = e.target_pos;
+    let (facing, armed) = match npc.target? {
+        Target::Player => (cx.player_yaw, crate::perks::in_hand().is_some()),
+        Target::Pawn(b) => (cx.senses.snap_of(b).map_or(0.0, |p| p.yaw), true),
+    };
+    let ideal = e.accurate.min(1200.0) * if role == Role::Press { 0.45 } else { 0.8 };
+    let friends: Vec<DVec3> = comrades(npc, cx).map(|p| p.pos).filter(|p| p.distance(me.center) < e.dist + 100.0).collect();
+    let eye = enemy + DVec3::Z * 30.0;
+    let h = npc.params.height;
+    let score = |at: DVec3| -> Option<f64> {
+        let clear = |z: f64| lvl.collision.trace(eye, at + DVec3::Z * z, DVec3::ZERO).fraction >= 0.98;
+        if !clear(h * 0.7) || friends.iter().any(|p| in_the_way(*p, at, enemy)) {
+            return None;
+        }
+        let from = at - enemy;
+        let off = from.y.atan2(from.x) - facing;
+        Some(post_score(
+            &Spot {
+                dist: from.length(),
+                run: at.distance(me.center),
+                off_aim: if armed { off.sin().atan2(off.cos()).abs() } else { std::f64::consts::PI },
+                low_cover: !clear(-h * 0.5),
+                friend: friends.iter().map(|p| p.distance(at)).fold(f64::MAX, f64::min),
+            },
+            ideal,
+        ))
+    };
+    // Where it stands has a head start: only a clearly better spot is worth the run.
+    let mut best = score(me.center).map_or(f64::MIN, |s| s + 0.15);
+    let mut to = None;
+    let turn = npc.yaw;
+    for k in 0..10 {
+        let yaw = turn + k as f64 / 10.0 * std::f64::consts::TAU;
+        let v = DVec3::new(yaw.cos(), yaw.sin(), 0.0);
+        let Some(end) = direction_reachable_v(lvl, me.center, &npc.params, v, 48.0, npc.params.ground_speed * 1.2) else { continue };
+        for at in [me.center.lerp(end, 0.5), end] {
+            if npc.defend_home && !is_near_home(lvl, npc, at) {
+                continue;
+            }
+            if let Some(s) = score(at).filter(|s| *s > best) {
+                best = s;
+                to = Some(at);
+            }
+        }
+    }
+    to
 }
 
 /// What Attacking's PickDestination chose (DEST_*).
@@ -487,7 +543,7 @@ pub(super) fn pick_destination(npc: &mut Npc, cx: &ActCx, e: &Engage) -> Dest {
     let mut dest = Dest::Failure;
     if can_shoot {
         if let Some(w) = npc.weapon.clone() {
-            dest = match firing_position(npc, cx, e, &w, false) {
+            dest = match firing_position(npc, cx, e, &w) {
                 Some(crate::smartai::FirePos::New(p)) => Dest::Spot(p),
                 Some(crate::smartai::FirePos::Same) => Dest::Same,
                 _ => Dest::Failure,
@@ -685,8 +741,8 @@ pub(super) fn attack_classic(npc: &mut Npc, cx: &ActCx, e: &Engage, shoot_playin
 }
 
 /// ScriptedPawn.ComputeBestFiringPosition for the pawn's enemy and weapon (uc: ScriptedPawn.ComputeBestFiringPosition;
-/// the numbers are in smartai::best_firing_position). `smart` = Smarter AI's GMDX additions. None = no enemy.
-pub(super) fn firing_position(npc: &Npc, cx: &ActCx, e: &Engage, w: &crate::weapons::WeaponStats, smart: bool) -> Option<crate::smartai::FirePos> {
+/// the numbers are in smartai::best_firing_position). None = no enemy.
+pub(super) fn firing_position(npc: &Npc, cx: &ActCx, e: &Engage, w: &crate::weapons::WeaponStats) -> Option<crate::smartai::FirePos> {
     let (lvl, me) = (cx.lvl, cx.me);
     let reloading = npc.reload_timer > 0.0;
     let flat = |v: DVec3| DVec3::new(v.x, v.y, 0.0);
@@ -722,13 +778,8 @@ pub(super) fn firing_position(npc: &Npc, cx: &ActCx, e: &Engage, w: &crate::weap
         self_max: accurate.min(w.max_range as f64),
         can_strafe: npc.can_strafe,
         reloading,
-        gmdx: smart,
     };
     let params = npc.params.clone();
-    let mut props = npc.smart.props.clone();
-    if smart && npc.smart.gmdx_avoid_aim {
-        props.avoid_aim = true;
-    }
     // FRand (the shared generator: the pawn's own seed, stepped a fixed number of times between picks, came out
     // nearly the same every time).
     let mut rand = crate::sound::frand;
@@ -752,10 +803,10 @@ pub(super) fn firing_position(npc: &Npc, cx: &ActCx, e: &Engage, w: &crate::weap
         }
         None
     };
-    Some(crate::smartai::best_firing_position(&props, &input, &mut rand, &mut try_loc, &mut random_dest))
+    Some(crate::smartai::best_firing_position(&npc.smart.props, &input, &mut rand, &mut try_loc, &mut random_dest))
 }
 
-/// Ours (Smarter AI): the nearest spot within a second and a half's run that the enemy can't see (its eyes to our
+/// Smarter AI: the nearest spot within a second and a half's run that the enemy can't see (its eyes to our
 /// head), for reloading.
 pub(super) fn find_cover(lvl: &dx_level::Level, npc: &Npc, me: &Cylinder, enemy_eye: DVec3) -> Option<DVec3> {
     let max = npc.params.ground_speed * 1.5;
@@ -783,129 +834,100 @@ pub(super) fn find_cover(lvl: &dx_level::Level, npc: &Npc, me: &Cylinder, enemy_
     best.map(|b| b.0)
 }
 
-/// Smarter AI (GMDX bGrenadier: checkNadeThrow / nadeThrow). After a shot or the start of a strafe a grenadier has
-/// a small chance to check for a throw; a throw turns to the target, swings (Attack at 1.1x) and lets go 0.3 s in.
-/// Returns the frame's (wish, running, firing) while a throw is under way.
-pub(super) fn grenade_step(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, e: &Engage, target_is_player: bool) -> Option<(DVec3, bool, bool)> {
+/// Smarter AI: a grenade to flush out an enemy that has dug in (smartai::wants_grenade): turn to it, swing, let go half way
+/// through. Returns the frame's (wish, running, firing) while a throw is under way.
+fn grenade_step(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, target_is_player: bool) -> Option<(DVec3, bool, bool)> {
     let (lvl, me, dt) = (cx.lvl, cx.me, cx.dt);
-    if npc.smart.nade.is_none() {
-        if !std::mem::take(&mut npc.smart.nade_roll) || !crate::smartai::on() || !npc.smart.grenadier || !target_is_player {
+    if npc.smart.throw.is_none() {
+        // (Test aid: everyone who can throw does, as soon as he sees the player.)
+        let test = env_on!("DXVIEW_NADETEST") && npc.smart.grenades > 0 && npc.smart.spotted && npc.smart.unseen < 0.5;
+        if !target_is_player || !(crate::smartai::wants_grenade(npc, cx.now) || test) {
             return None;
         }
-        if npc.rand() >= crate::smartai::nade_chance(npc) && !env_on!("DXVIEW_NADETEST") {
-            return None;
-        }
-        let aim = check_nade_throw(npc, cx, e)?;
-        let (class, wide) = crate::smartai::grenade_kind(cx.npc_class);
-        npc.smart.nade = Some(crate::smartai::NadeThrow { class, wide, aim, t: 0.0, swing: None, thrown: false });
+        // Only what it knows: where it last saw the enemy.
+        let aim = npc.last_pos;
+        let friend = comrades(npc, cx).map(|p| p.pos.distance(aim)).fold(f64::MAX, f64::min);
+        plan_lob(npc, cx, aim).filter(|_| friend > 260.0)?;
+        let augs = ["AugCloak", "AugShield", "AugRadarTrans", "AugBallistic", "AugDefense"].iter().any(|a| crate::abilities::aug_active(a));
+        let class = crate::smartai::grenade_for(npc.smart.drill, friend, augs && npc.target == Some(Target::Player));
+        println!("PAWN {} throws a {class} at ({:.0},{:.0}), {:.0} away", lvl.actors[npc.actor].name, aim.x, aim.y, aim.distance(me.center));
+        npc.smart.throw = Some(crate::smartai::Throw { class, aim, t: 0.0, swing: None, thrown: false });
+        crate::smartai::throw_begins(npc, cx.now);
         npc.smart.repos = None;
         npc.route = None;
-        if env_val!("DXVIEW_PAWNLOG").is_some_and(|n| lvl.actors[npc.actor].name.eq_ignore_ascii_case(n)) || env_on!("DXVIEW_NADETEST") {
-            println!(
-                "PAWN {} throws a {class} (dist {:.0}) from ({:.0},{:.0}) at ({:.0},{:.0})",
-                lvl.actors[npc.actor].name, e.dist, me.center.x, me.center.y, aim.x, aim.y
-            );
-        }
     }
-    let n = npc.smart.nade.as_mut()?;
-    n.t += dt;
-    let to = n.aim - me.center;
+    let mut th = npc.smart.throw.take()?;
+    th.t += dt;
+    let to = th.aim - me.center;
     let want = to.y.atan2(to.x);
     npc.yaw = turn_toward(npc.yaw, want, npc.yaw_rate * dt as f64);
-    let facing = (want - npc.yaw).cos() > 0.98;
-    let mut done = n.t > 4.0;
-    match n.swing {
+    let mut done = th.t > 4.0;
+    match th.swing {
         None => {
-            // TurnTo(target); FinishAnim; PlayAnimPivot('Attack', 1.1, 0.1).
-            if facing || n.t > 1.0 {
-                n.swing = Some(0.0);
-                let clip = lvl.mesh_actors[an.mesh_actor].anim.as_ref().and_then(|a| Clip::named(&a.mesh, "Attack", false));
-                if let Some(mut c) = clip {
-                    c.rate *= 1.1;
+            if (want - npc.yaw).cos() > 0.98 {
+                th.swing = Some(0.0);
+                if let Some(c) = lvl.mesh_actors[an.mesh_actor].anim.as_ref().and_then(|a| Clip::named(&a.mesh, "Attack", false)) {
                     an.clip = Some(c);
-                    npc.anim = "NadeThrow";
+                    npc.anim = "Throw";
                 }
             }
         }
         Some(t) => {
             let t = t + dt;
-            n.swing = Some(t);
-            // Sleep(0.3); if still in the Attack swing, nadeThrow.
-            if !n.thrown && t >= 0.3 {
-                n.thrown = true;
-                if npc.anim == "NadeThrow" {
-                    let (class, wide) = (n.class, n.wide);
-                    let tgt = match npc.target {
-                        Some(Target::Pawn(b)) => cx.blockers.list[b].center,
-                        _ => cx.player_center,
-                    };
-                    let dist = (tgt - me.center).length();
-                    let dz = me.center.z - tgt.z;
-                    // bSafe: a ceiling within 160 overhead flattens the lob.
-                    let low = lvl.collision.trace(me.center + DVec3::new(0.0, 0.0, me.height), me.center + DVec3::new(0.0, 0.0, 160.0), DVec3::ZERO).fraction < 1.0;
-                    let wide = crate::sound::frand() < wide;
-                    let vel = crate::smartai::nade_velocity(npc.yaw, dist, dz, wide, low);
-                    crate::grenades::npc_throw(class, me.center + DVec3::new(0.0, 0.0, 50.0), vel, npc.blocker, crate::smartai::nade_blast());
+            th.swing = Some(t);
+            // (Something else took over the body, a hit say: the grenade stays in the pocket.)
+            let swinging = npc.anim == "Throw";
+            let secs = an.clip.as_ref().map_or(0.8, |c| c.frames as f32 / c.rate.max(1.0));
+            if swinging && !th.thrown && t >= secs * 0.5 {
+                th.thrown = true;
+                if let Some((from, vel)) = plan_lob(npc, cx, th.aim) {
+                    npc.smart.grenades = npc.smart.grenades.saturating_sub(1);
+                    crate::grenades::npc_throw(th.class, from, vel, npc.blocker);
                 }
             }
-            let clip_done = an.clip.as_ref().is_none_or(|c| c.done()) || npc.anim != "NadeThrow";
-            if n.thrown && t >= 0.5 && clip_done {
-                done = true;
-            }
+            done |= !swinging || an.clip.as_ref().is_none_or(|c| c.done());
         }
     }
     if done {
-        npc.smart.nade = None;
-        if npc.anim == "NadeThrow" {
+        if npc.anim == "Throw" {
             npc.anim = "";
         }
         npc.atk_phase = AtkPhase::Settle(0.15);
+    } else {
+        npc.smart.throw = Some(th);
     }
     Some((DVec3::ZERO, false, true))
 }
 
-/// checkNadeThrow: the player seen this fight, 640-1792 away, within 640 up or down, not on a ladder; a trace toward
-/// him (where he was last seen under suppressive fire) that ends within 192 of him; none of our friends within 224
-/// of him; and floor in front of or behind him. Returns where to throw.
-pub(super) fn check_nade_throw(npc: &Npc, cx: &ActCx, e: &Engage) -> Option<DVec3> {
-    let (lvl, me) = (cx.lvl, cx.me);
-    let t = npc.target?;
-    let (tgt, radius, on_ladder, body) = match t {
-        Target::Player => {
-            if cx.ph.dead {
-                return None;
-            }
-            (cx.player_center, cx.player.params.radius, cx.player.body.physics == Physics::Climbing, None)
-        }
-        Target::Pawn(b) => (cx.blockers.list[b].center, cx.blockers.list[b].radius, false, Some(b)),
-    };
-    if !npc.smart.spotted {
+/// The throw that lands a grenade by `aim` (off by more the worse the thrower): (from, velocity), or None when it is too near
+/// or far, something is in the way, or there is no floor there. A high arc first, a flat one under a low ceiling.
+fn plan_lob(npc: &Npc, cx: &ActCx, aim: DVec3) -> Option<(DVec3, DVec3)> {
+    const G: f64 = 950.0;
+    let col = &cx.lvl.collision;
+    let from = cx.me.center + DVec3::Z * 50.0;
+    let dist = aim.distance(cx.me.center);
+    if !(500.0..1600.0).contains(&dist) {
         return None;
     }
-    let dist = (tgt - me.center).length();
-    if !(dist > 640.0 && dist < 1792.0 && (me.center.z - tgt.z).abs() < 640.0) || on_ladder {
+    let off = (1.2 - npc.smart.drill as f64) * 120.0;
+    let r = || (crate::sound::frand() as f64 * 2.0 - 1.0) * off;
+    let want = aim + DVec3::new(r(), r(), 0.0);
+    let down = col.trace(want, want - DVec3::Z * 220.0, DVec3::ZERO);
+    if down.fraction >= 1.0 {
         return None;
     }
-    let start = me.center + DVec3::new(0.0, 0.0, 10.0);
-    let end = if npc.smart.sfire > 0.0 { npc.last_pos } else { tgt };
-    let _ = e;
-    let h = cx.world.trace(start, end, DVec3::splat(4.0));
-    let hit_at = start + (end - start) * h.fraction;
-    if hit_at.distance(tgt) >= 192.0 {
-        return None;
-    }
-    let friend_near = cx.senses.pawns.iter().any(|p| {
-        !p.dead && p.blocker != npc.blocker && Some(p.blocker) != body && p.pos.distance(tgt) < 224.0 && !npc.hates(&p.alliance)
-    });
-    if friend_near {
-        return None;
-    }
-    let fwd = DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0) * (radius + 64.0);
-    let clear = |p: DVec3| lvl.collision.trace(p, p - DVec3::new(0.0, 0.0, 196.0), DVec3::ZERO).fraction >= 1.0;
-    if clear(tgt + fwd) && clear(tgt - fwd) {
-        return None;
-    }
-    Some(end)
+    let to = want - DVec3::Z * (220.0 * down.fraction - 8.0);
+    [1.0, 0.65].into_iter().find_map(|k| {
+        let t = (dist / 750.0).clamp(0.8, 1.8) * k;
+        let v = crate::smartai::lob(from, to, t, G);
+        let at = |s: f64| from + v * s - DVec3::Z * (0.5 * G * s * s);
+        // Clear along the arc, up to the last stretch.
+        let clear = (0..8).all(|i| {
+            let (a, b) = (i as f64 / 8.0 * t * 0.92, (i + 1) as f64 / 8.0 * t * 0.92);
+            col.trace(at(a), at(b), DVec3::splat(3.0)).fraction >= 1.0
+        });
+        clear.then_some((from, v))
+    })
 }
 
 /// Attacking's labels (atk_phase) and facing: turn first, settle, fire. Returns (wish, running, fire_ok).
@@ -936,11 +958,11 @@ pub(super) fn attack_phase_step(
     }
     // native: Pawn.StrafeFacing
     // StrafeFacing (bCanStrafe and a shot to take) runs facing the enemy; MoveToward faces the way it
-    // goes; standing, turning and firing face the enemy. Smarter AI: a picked firing position says for itself, and
-    // a smart strafe keeps facing an enemy just lost round a corner (within 1536).
+    // goes; standing, turning and firing face the enemy. A picked spot says for itself; Smarter AI: those going
+    // after an enemy just out of sight keep the gun up toward where it went.
     let strafing = match npc.smart.repos {
         Some(r) => r.strafe,
-        None => npc.can_strafe && (seen_recently || (npc.smart.smart_strafe && e.dist < 1536.0)),
+        None => npc.can_strafe && (seen_recently || (npc.smart.gun_up && e.dist < 900.0)),
     };
     let face = if !moving || npc.atk_phase == AtkPhase::TurnFirst || strafing {
         to

@@ -37,7 +37,7 @@ pub(super) fn draw_ammo(
             HAlign::Center,
             VAlign::Top,
             crate::menuui::h_col(8),
-            // GMDX HUD: Accurate Ammo Display (setting AmmoTotal): the rounds left instead of the clips.
+            // Setting AmmoTotal: the rounds left instead of the clips.
             if setting!("AmmoTotal") > 0.5 { "TOTAL" } else { "CLIPS" },
         );
     }
@@ -75,7 +75,7 @@ pub(super) fn draw_ammo(
     };
     let reload = h.reload_count as i32;
     let reloading = h.reloading;
-    // GMDX HUD: Show Max Ammo (setting AmmoMaxCyan): cyan when you carry all you can of it.
+    // Setting AmmoMaxCyan: cyan when you carry all you can of it.
     let max_ammo = h
         .ammo_class
         .clone()

@@ -113,7 +113,10 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
         if c.check_t > 0.1 {
             c.check_t = 0.0;
             // CheckPlayerVisibility (multiplayer: every player's body on the host counts too).
-            let range = crate::smartai::camera_range(c.range);
+            // (Smarter AI: by the light on whoever it looks at.)
+            let near = me.distance(c.pos) <= crate::smartai::camera_reach(c.range);
+            let light = if near && crate::smartai::on() { crate::stealth::light_at(cx.lvl, me) } else { 0.0 };
+            let range = crate::smartai::camera_range(c.range, light);
             // (Classic multiplayer: AcquireMultiplayerTarget skips its owner and his team.)
             let me_id = crate::deathmatch::my_id();
             let friend = owned_mode() && c.mp_safe.is_some_and(|s| s == me_id || (crate::deathmatch::team_mode() && crate::deathmatch::allied(s, me_id)));
@@ -188,7 +191,7 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
                     c.seen = true;
                     c.track = true;
                     c.player_loc = me - DVec3::Z * (me_h - 5.0);
-                    if !c.triggered && c.trigger_t >= crate::smartai::camera_delay(c.trigger_delay) {
+                    if !c.triggered && c.trigger_t >= crate::smartai::camera_delay(c.trigger_delay, me.distance(c.pos), range) {
                         cam_event(c, true);
                         println!("SECURITY camera {} raises the alarm", cx.lvl.actors[c.actor].name);
                     }
@@ -199,9 +202,8 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
     if c.seen {
         if !c.triggered {
             c.trigger_t += dt;
-            // Smarter AI (GMDX bHardcoreAI1): every beep tells the guards near the player where they are.
-            if c.trigger_t % 0.5 > 0.4 && (c.trigger_t - dt) % 0.5 <= 0.4 {
-                crate::smartai::camera_spotted(c.player_loc + DVec3::Z * 40.0);
+            if c.trigger_t >= 1.0 && c.trigger_t - dt < 1.0 {
+                crate::smartai::camera_tells(c.player_loc + DVec3::Z * 40.0);
             }
             if c.trigger_t % 0.5 > 0.4 {
                 lens = RED;

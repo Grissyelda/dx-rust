@@ -6,7 +6,7 @@
 //!
 //! Going Classic remembers each enhancement's value ("Modern.<key>"), so going back to Modern restores the player's
 //! own mix rather than switching on everything; with nothing remembered yet, Modern is the full set (`PRESET`).
-//! The visual mods switch too (HDTP, New Vision, Helios, Visible Attachments - not Lay D Denton, GMDX's fixes or
+//! The visual mods switch too (HDTP, New Vision, Helios, Visible Attachments - not Lay D Denton, the fixes or
 //! Augmentique's outfits): they're chosen when a map loads, so in play a change of them reloads the map in place
 //! (a save and a load) under the frozen frame. Fixes, controller and DualSense options, the HUD layout,
 //! accessibility (strobe lights) and Discord are left alone: they aren't a look.
@@ -326,7 +326,7 @@ fn reload_system(time: Res<Time<Real>>, mut since: Local<f32>) {
             if crate::loader::busy() || crate::menus::open() {
                 return;
             }
-            if !crate::save::can_save(false) {
+            if !crate::save::can_save_at_all(false) {
                 RELOAD.store(0, Relaxed);
                 return;
             }
@@ -720,7 +720,7 @@ pub fn wipe_system(
                     let dead = ph.as_ref().is_some_and(|p| p.dead);
                     let reload = switch(*to_modern);
                     eprintln!("REMASTER {:.2} s: settings switched to {}", *since, if *to_modern { "Modern" } else { "Classic" });
-                    if reload && crate::save::can_save(dead) && !crate::loader::busy() {
+                    if reload && crate::save::can_save_at_all(dead) && !crate::loader::busy() {
                         // The visual mods take effect at map load: save and load in place, under the frozen frame.
                         let _ = std::fs::remove_file(swap_path());
                         crate::save::request(swap_path(), "Classic / Modern");

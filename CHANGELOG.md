@@ -13,7 +13,18 @@
   Edition, starts from its *Play It* button in *Settings > Mods* or the launcher's *Game* row, from your own copy, with
   its own saves. Its maps, items, people, numbers, looks, difficulty menu, mission scripts and new triggers and objects
   are used. The player, the weapons, how enemies fight and the screens still follow DX RUST's rules, with the
-  overhaul's numbers; those come next. Only what an overhaul changes from the original is run.
+  overhaul's numbers; those come next. Only what an overhaul changes from the original is run. GMDX's Hardcore keeps
+  its word: no saving but at its save points and on coming to a map.
+- **Things of a mod's you can walk through** can be used too, when their script has a use for them.
+- **Smarter AI, redesigned**: guards fight as a group. The nearer half press while the others hold back and keep the corner
+  you went round under fire. Between shots they look for a better spot: a clear shot, their weapon's range, low cover, out
+  of your sights, never through a friend. They need a moment to bring the gun back on you, less where they expect you,
+  and miss more when you cross their view. When you dig in, a soldier may flush you out with the one grenade he carries,
+  picked for the job. How good each is comes from the original's own numbers for him, so a thug, a terrorist, a trooper
+  and a commando fight differently, and so do a mod's people. Cameras go by the light on you and are quicker up close.
+- **Perks rebalanced**, and *Dragon's Tooth Uses Bioenergy* (2 for a swing, 4 more for a cut), *Weapon Inertia* (a spring that
+  swings to rest), *Explosions Break Strong Doors* (a door feels the whole blast) and *Muscle Aug Jumps While Carrying*
+  (half of what you can lift) work anew.
 - **Diegetic Healing, redone**: hold Alt with a medkit (controller: LT) and JC himself stands before you as a hologram, coat,
   shades and outfit included, breathing, each part of him colored by its health. He opens on the part that is worst
   off and turns a little toward the medkit; a tag shows its health and what the medkit will give. Treating it runs a

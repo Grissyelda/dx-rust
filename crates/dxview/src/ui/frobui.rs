@@ -148,7 +148,7 @@ pub fn frob_target_system(
     inv: Res<crate::pickups::PlayerInventory>,
 ) {
     let _prof = crate::prof::scope("frobui::frob_target_system");
-    // GMDX Tool Windows: Tool Display Style (setting ToolCounts): "owned/needed picks".
+    // Setting ToolCounts: "owned/needed picks".
     let owned = |class: &str| inv.0.items.iter().filter(|i| i.def.class == class).map(|i| i.count).sum::<u32>();
     let tool_text = |needed: i32, class: &str, one: &str, many: &str| {
         if setting!("ToolCounts") > 0.5 {
@@ -324,7 +324,7 @@ pub fn frob_target_system(
             }
         }
     }
-    // GMDX Wireless Strength: nothing in reach, a hackable device further along the view while holding a multitool.
+    // perk Long Reach: nothing in reach, a hackable device further along the view while holding a multitool.
     if hits.is_empty() {
         if let Some((b, t)) = crate::devices::wireless_target(lvl, &blockers, &hacking, eye, dir) {
             let c = blockers.list[b];
@@ -379,6 +379,11 @@ pub fn frob_target_system(
             }
         }
     }
+    // Things of a mod's one walks through (scripts.rs).
+    if let Some((u, t)) = crate::scripts::usable_on(eye, end).filter(|(_, t)| *t <= wall + 0.01) {
+        let ext = DVec3::new(u.radius, u.radius, u.height);
+        hits.push((t, u.radius, false, false, Highlight { center: u.at, ext, mover: false, text: u.name, mover_idx: None, bars: None, blocker: None }));
+    }
     // Inventory items lying about.
     for (it, deco, loose) in &items {
         let center = match (deco, loose, it.actor) {
@@ -397,7 +402,7 @@ pub fn frob_target_system(
         if let Some(t) = ray_cylinder(eye, end, center, r + 4.0, h + 4.0) {
             if t <= wall + 0.01 {
                 let mut name = str_prop(&it.props, "ItemName");
-                // GMDX Interaction: Show Item Count Labels (setting ItemCounts): "Medkit (3)" for a stack.
+                // Setting ItemCounts: "Medkit (3)" for a stack.
                 if setting!("ItemCounts") > 0.5 {
                     if let Some(Value::Int(n)) = find(&it.props, "NumCopies") {
                         if *n > 1 {
@@ -405,7 +410,7 @@ pub fn frob_target_system(
                         }
                     }
                 }
-                // GMDX Tool Windows: Show Duplicate Keys (setting DuplicateKeys): a key already on the ring.
+                // Setting DuplicateKeys: a key already on the ring.
                 if it.class == "NanoKey" && setting!("DuplicateKeys") > 0.5 {
                     let id = match find(&it.props, "KeyID") {
                         Some(Value::Name(n)) => n.clone(),
@@ -458,7 +463,7 @@ pub fn frob_target_system(
                 } else {
                     format!("Dead Body ({fam})")
                 };
-                // GMDX Tool Windows: Show Carcass Searched State (setting SearchedText): "[Searched]" in front.
+                // Setting SearchedText: "[Searched]" in front.
                 if n.searched && setting!("SearchedText") > 0.5 {
                     text = format!("[Searched] {text}");
                 }
