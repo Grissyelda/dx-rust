@@ -85,6 +85,10 @@ pub enum WorldReq {
     MinParts(Sel, [f32; 6]),
     /// A number of the pawn's own that a mod's script changed: GroundSpeed, SightRadius, HearingThreshold, BaseAccuracy.
     Number(Sel, &'static str, f32),
+    /// One body part's health (P_*) set by a mod's script.
+    Part(Sel, usize, f32),
+    /// ScriptedPawn.SetAlliance: whose side it is on.
+    Side(Sel, String),
     /// A scripted state that only loops one animation and ignores everything (The Nameless Mod's
     /// ScaraKing.ScaraBan: LoopAnim('Shocked')).
     LoopAnim(Sel, &'static str),
@@ -328,6 +332,15 @@ pub fn world_system(
                     "hearingthreshold" => npc.hear_threshold = *v,
                     _ => npc.base_accuracy = *v,
                 },
+                WorldReq::Part(sel, i, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
+                    npc.hp_body.parts[*i] = *v;
+                    npc.hp_body.total();
+                }
+                WorldReq::Side(sel, side) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => {
+                    npc.alliance = side.clone();
+                    npc.alliances.own = side.clone();
+                    npc.alliances.change_ally(side, 1.0, true, false);
+                }
                 WorldReq::HomeHere(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.home = deco.body.location;
                     npc.home_yaw = npc.yaw;

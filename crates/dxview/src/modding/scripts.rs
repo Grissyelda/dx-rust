@@ -208,6 +208,9 @@ static USES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Before the hits on pawns are dealt out: those whose scripts have a say are held for the next run of the scripts, and
 /// the last run's join in.
 pub fn screen_hits(hits: &mut Vec<PawnHit>, blockers: &crate::actors::Blockers) {
+    if let Some(v) = env_val!("DXVIEW_SCRIPTHIT") {
+        test_hits(v, hits, blockers);
+    }
     let through = THROUGH.lock().map(|mut t| std::mem::take(&mut *t)).unwrap_or_default();
     if let Ok(who) = SCREENED.read() {
         if !who.is_empty() && !hits.is_empty() {
@@ -223,6 +226,25 @@ pub fn screen_hits(hits: &mut Vec<PawnHit>, blockers: &crate::actors::Blockers) 
         }
     }
     hits.extend(through);
+}
+
+/// (Tests) DXVIEW_SCRIPTHIT="secs;damage;type": every scripted person is hurt so by the player, every that many seconds.
+fn test_hits(v: &str, hits: &mut Vec<PawnHit>, blockers: &crate::actors::Blockers) {
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    let mut p = v.split(';');
+    let secs: f32 = p.next().and_then(|x| x.parse().ok()).unwrap_or(5.0);
+    let damage: f32 = p.next().and_then(|x| x.parse().ok()).unwrap_or(5.0);
+    let kind = crate::util::intern(p.next().unwrap_or("Shot"));
+    let (Ok(mut last), Ok(who)) = (LAST.lock(), SCREENED.read()) else { return };
+    let start = last.get_or_insert_with(std::time::Instant::now);
+    if start.elapsed().as_secs_f32() < secs || who.is_empty() {
+        return;
+    }
+    *start = std::time::Instant::now();
+    for (blocker, b) in blockers.list.iter().enumerate().filter(|(_, b)| who.contains(&b.actor)) {
+        let at = b.center;
+        hits.push(PawnHit { blocker, damage, damage_type: kind, hit_loc: at, attacker: None, attacker_pos: at + DVec3::new(200.0, 0.0, 0.0), world: false });
+    }
 }
 
 /// Something with no rules of ours was used.
@@ -434,6 +456,8 @@ struct World<'a> {
     now: f32,
     pawns: &'a HashMap<usize, PawnView>,
     decos: &'a HashMap<usize, (DVec3, [i32; 3])>,
+    /// Body parts' health set by scripts this frame (actor, part).
+    wounds: HashMap<(usize, usize), f32>,
     k: &'a mut Keep,
 }
 
@@ -683,7 +707,8 @@ impl World<'_> {
     }
 }
 
-const PARTS: [&str; 6] = ["HealthHead", "HealthTorso", "HealthLegLeft", "HealthLegRight", "HealthArmLeft", "HealthArmRight"];
+/// (In our order: ai::P_*.)
+const PARTS: [&str; 6] = ["HealthHead", "HealthTorso", "HealthArmLeft", "HealthArmRight", "HealthLegLeft", "HealthLegRight"];
 
 impl uvm::Host for World<'_> {
     fn class_of(&self, o: Obj) -> Option<Nm> {
@@ -776,7 +801,7 @@ impl uvm::Host for World<'_> {
         }
         if let Some(p) = self.pawns.get(&a) {
             if let Some(i) = PARTS.iter().position(|x| x.eq_ignore_ascii_case(low)) {
-                return Some(Val::Int(p.parts[i] as i32));
+                return Some(Val::Int(self.wounds.get(&(a, i)).copied().unwrap_or(p.parts[i]) as i32));
             }
             return Some(match low {
                 "location" => v3(p.pos),
@@ -858,6 +883,13 @@ impl uvm::Host for World<'_> {
             return false;
         }
         if self.pawns.contains_key(&a) {
+            if let Some(i) = PARTS.iter().position(|p| p.eq_ignore_ascii_case(low)) {
+                let v = v.float().max(0.0);
+                if self.wounds.insert((a, i), v) != Some(v) {
+                    crate::ai::world_req(WorldReq::Part(Sel::Actor(a), i, v));
+                }
+                return true;
+            }
             match low {
                 "binvincible" => crate::ai::world_req(WorldReq::Invincible(Sel::Actor(a), v.truthy())),
                 "minhealth" => crate::ai::world_req(WorldReq::MinHealth(Sel::Actor(a), v.float())),
@@ -998,6 +1030,10 @@ impl uvm::Host for World<'_> {
         match o {
             FLAGS => return self.flag_call(name, args),
             GAME => {
+                if name == "reducedamage" {
+                    // (Damage, type, whom, by): nothing in a game for one lessens it.
+                    return Some(Val::Int(arg(0).int()));
+                }
                 if name == "sendplayer" {
                     let url = arg(1).text();
                     println!("SCRIPT SendPlayer {url}");
@@ -1033,6 +1069,16 @@ impl uvm::Host for World<'_> {
                 "enterworld" => crate::ai::world_req(WorldReq::Enter(sel)),
                 "leaveworld" => crate::ai::world_req(WorldReq::Leave(sel)),
                 "changeally" => crate::triggers::push_order(PawnOrder::Ally { sel, alliance: arg(0).name().to_string(), level: arg(1).float(), permanent: arg(2).truthy() }),
+                // Its own rules killed it (ours tell it when they do).
+                "died" => {
+                    if !self.pawns.get(&a).is_some_and(|p| p.dead) {
+                        crate::ai::world_req(WorldReq::Kill(sel));
+                    }
+                }
+                // Its own AI here sees to these.
+                "blockreactions" | "resetreactions" | "setdistress" | "enablecheckdestloc" | "updateactorvisibility" | "standup" | "setweapon" | "setupweapon" | "dropweapon"
+                | "endcrouch" | "resetbasedpawnsize" | "setskinstyle" | "resetskinstyle" => {}
+                "switchtobestweapon" | "shoulddropweapon" => return Some(Val::Bool(true)),
                 "sethomebase" => crate::ai::world_req(WorldReq::HomeAt(sel, d3(&arg(0)), arg(1).rot()[1])),
                 "catchfire" => crate::ai::world_req(WorldReq::Ignite(sel)),
                 "takedamage" | "takedamagebase" => {
@@ -1316,6 +1362,14 @@ impl World<'_> {
         let done = Some(Val::None);
         let actor = self.actor(o);
         match name {
+            "setalliance" => {
+                // (Also before it stands in the world.)
+                vm.set(self, o, Nm::new("Alliance"), arg(0));
+                if let Some(a) = actor {
+                    crate::ai::world_req(WorldReq::Side(Sel::Actor(a), arg(0).name().to_string()));
+                }
+                return done;
+            }
             "getplayerpawn" => return Some(Val::Obj(PLAYER)),
             "spawn" => return Some(self.spawn(vm, This::Obj(o), args)),
             "destroy" | "useonce" if self.k.made.get(&o).is_some_and(|m| m.kind == MadeKind::Held) => {
@@ -1657,6 +1711,7 @@ pub fn script_system(
         now: time.elapsed_secs(),
         pawns: &pawns,
         decos: &decos,
+        wounds: HashMap::new(),
         k: keep,
     };
     if !*started {

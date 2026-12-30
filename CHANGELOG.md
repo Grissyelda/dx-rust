@@ -7,8 +7,8 @@
   models and conversations are used; new kinds of items and people act like the original they are built on. A mod's
   own page lists its maps: *Play* starts a new game there. The scripts of its own missions, triggers and
   objects run, in a closed engine that can reach neither your files nor the network and stops a script that never ends.
-  Its people, weapons and items keep their own numbers, names and looks and have begun to run their scripts too (being
-  tested). Overhauls that change the game's code can't be played yet; they are on the [roadmap](ROADMAP.md).
+  Its people, weapons and items keep their own numbers, names and looks and run their scripts too (being tested):
+  what hurts them, what they do when hit or killed, whose side they are on. Overhauls that change the game's code can't be played yet; they are on the [roadmap](ROADMAP.md).
 - **Diegetic Healing, redone**: hold Alt with a medkit (controller: LT) and JC himself stands before you as a hologram, coat,
   shades and outfit included, breathing, each part of him colored by its health. He opens on the part that is worst
   off and turns a little toward the medkit; a tag shows its health and what the medkit will give. Treating it runs a
