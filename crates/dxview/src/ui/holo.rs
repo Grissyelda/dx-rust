@@ -287,7 +287,7 @@ impl Holo {
                 (fig.joint(&a).unwrap_or_default(), fig.joint(&b).unwrap_or_default())
             })
             .collect();
-        let root = commands.spawn((Transform::from_translation(spot), Visibility::Visible)).id();
+        let root = commands.spawn((Transform::from_translation(spot), Visibility::Visible, crate::loader::Persist)).id();
         let mut pieces = Vec::new();
         for (si, sec) in fig.body.sections.iter().enumerate() {
             let kind = match sec.style.to_ascii_uppercase().as_str() {
@@ -365,6 +365,8 @@ impl Holo {
                 Exposure { ev100: -0.263 },
                 Msaa::Off,
                 PictureCam,
+                // (Made when first needed, they stay through every map.)
+                crate::loader::Persist,
             ))
             .id();
         let mut h = Holo { fig, pieces, image, cam, body: root, who, yaw: 0.0, sway: Vec2::ZERO, spot };

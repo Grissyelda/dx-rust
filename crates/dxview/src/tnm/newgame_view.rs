@@ -98,6 +98,7 @@ pub fn newgame_view_system(
                 Msaa::Off,
                 PreviewCam,
                 crate::holo::PictureCam,
+                crate::loader::Persist,
             ))
             .id();
         let node = commands
@@ -106,6 +107,7 @@ pub fn newgame_view_system(
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
                 GlobalZIndex(69),
+                crate::loader::Persist,
             ))
             .id();
         st.img = Some(img);
@@ -129,7 +131,7 @@ pub fn newgame_view_system(
                 }
             }
             d.push(Property { name: "Mesh".into(), index: 0, value: Value::Path(mesh.clone()) });
-            let root = commands.spawn((Transform::from_translation(SPOT), Visibility::Visible, PreviewRoot, RenderLayers::layer(LAYER))).id();
+            let root = commands.spawn((Transform::from_translation(SPOT), Visibility::Visible, PreviewRoot, crate::loader::Persist, RenderLayers::layer(LAYER))).id();
             let map = |p: [f32; 3]| dx_level::ue_to_bevy(p);
             let built = crate::weapons::spawn_mesh_parts(
                 &mesh,

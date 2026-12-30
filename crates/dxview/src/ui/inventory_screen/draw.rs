@@ -50,8 +50,13 @@ pub(super) fn draw_page(
             hit,
             &frame,
         );
+        // 3D Screens: the items are models standing over the canvas (items_view.rs); what is written on them goes over those.
+        let three = crate::items_view::on();
+        let mut front = Canvas::new(if three { SCREEN_W } else { 1 }, if three { SCREEN_H } else { 1 }, s);
+        let mut slots = Vec::new();
         draw_items(
             &mut c,
+            three.then_some((&mut front, &mut slots)),
             hud,
             assets,
             fonts,
@@ -60,6 +65,9 @@ pub(super) fn draw_page(
             hit,
             mouse,
         );
+        if three {
+            crate::items_view::request(crate::items_view::Request { slots, front, ox, oy, d, sf });
+        }
         draw_info(
             &mut c,
             hud,
@@ -159,7 +167,10 @@ pub(super) fn drag_cursor(
             if let Some(t) = item_icon(hud, assets, &icon, picture, turned) {
                 let (w, h) = (size.0.max(1) as i32, size.1.max(1) as i32);
                 cc = Canvas::new(w, h, s);
-                cc.texture(
+                // (The model itself is carried: items_view.rs.)
+                let model = matches!(&dragging.as_ref().unwrap().src, DragSrc::Item(k) if crate::items_view::shown(class_of(k)));
+                if !model {
+                    cc.texture(
                     0,
                     0,
                     w,
@@ -170,6 +181,7 @@ pub(super) fn drag_cursor(
                     Style::Masked,
                     if valid { WHITE } else { [64, 64, 64] },
                 );
+                }
                 hot = (w / 2, h / 2);
             }
         } else {
@@ -568,6 +580,7 @@ pub(super) fn draw_frame(
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_items(
     c: &mut Canvas,
+    mut three: Option<(&mut Canvas, &mut Vec<crate::items_view::Slot>)>,
     hud: &mut ClassicHud,
     assets: &mut RuntimeAssets,
     f: &Fonts,
@@ -622,9 +635,39 @@ pub(super) fn draw_items(
         if let Some(col) = fill {
             c.fill(x + 1, y + 1, w - 2, h - 2, Style::Translucent, col);
         }
+        let turned = if is_drag { dragging.is_some_and(|d| d.rot) } else { it.rotated };
+        if let (Some((_, slots)), Some((icon, size))) =
+            (&mut three, it.def.large_icon.as_ref().map(|p| (p, it.def.large_size)).or(it.def.icon.as_ref().map(|p| (p, (40, 35)))))
+        {
+            use crate::items_view::Doing;
+            slots.push(crate::items_view::Slot {
+                key: key.clone(),
+                class: class.clone(),
+                icon: icon.clone(),
+                picture: (size.0 as i32, size.1 as i32),
+                at: if is_drag { (mouse.0 as f32, mouse.1 as f32) } else { (x as f32 + w as f32 * 0.5, y as f32 + h as f32 * 0.5) },
+                turned,
+                half: w as f32 * 0.5,
+                doing: if is_drag {
+                    Doing::Carried(dragging.is_some_and(|d| drag_valid(d, hit, mouse, view, assets)))
+                } else if matches!(hit, Hit::Item(k) if *k == key) && drag_class.is_none() {
+                    Doing::Hover
+                } else if st.sel == Some(Sel::Item(key.clone())) {
+                    Doing::Picked
+                } else {
+                    Doing::Rest
+                },
+            });
+        }
         if is_drag {
             continue;
         }
+        let model = crate::items_view::shown(class);
+        let page = &mut *c;
+        let c: &mut Canvas = match &mut three {
+            Some((front, _)) => front,
+            None => page,
+        };
         let (icon, (mut iw, mut ih)) = match &it.def.large_icon {
             Some(p) => (
                 Some(p.clone()),
@@ -636,7 +679,7 @@ pub(super) fn draw_items(
         if it.rotated {
             (iw, ih) = (ih, iw);
         }
-        if let Some(t) = icon.and_then(|p| item_icon(hud, assets, &p, picture, it.rotated)) {
+        if let Some(t) = icon.filter(|_| !model).and_then(|p| item_icon(hud, assets, &p, picture, it.rotated)) {
             c.texture(
                 x + w / 2 - iw / 2,
                 y + h / 2 - ih / 2,

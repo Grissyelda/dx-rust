@@ -390,6 +390,7 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_plugins(statue::StatuePlugin)
         .add_plugins(harbour::HarbourPlugin)
         .add_plugins(crate::holo::HoloPlugin)
+        .add_plugins(crate::items_view::ItemsPlugin)
         .add_plugins(crate::cables::CablesPlugin)
         .add_plugins(crate::interior::InteriorPlugin)
         .add_plugins(glass::GlassPlugin)

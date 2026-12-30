@@ -18,12 +18,15 @@
 - **3D Screens** (*Enhancements > Interface*, on in Modern): on the *Health* and *Augmentations* screens JC himself stands inside
   the original's frames, lines and labels instead of the flat figure. He breathes and turns toward the cursor, wears his
   health and his wounds, and his augmentations glow in his body where they sit, gold at rest and green at work. The
-  medical bot's screens too.
+  medical bot's screens too. In the *Inventory*, items are 3D models in their slots, each standing just as its original
+  picture shows it; they sway a little, turn round under the cursor and are carried along when you drag them. (Whatever has
+  no model keeps its picture.)
 - **The city's lights hold still**: the windows of the Modern City flickered and swam as you walked (every pixel of a wall
   took it for a different building). They are now the same windows wherever you stand, and much sharper.
 - **Crash fixed**: high-resolution textures (Helios and other .dds packs) whose size isn't a multiple of four could stop the
   game while a map loaded, often at the intro.
-- **Smaller fixes**: people killed before switching Classic / Modern no longer run in place afterwards; the GEP gun's scorch
+- **Smaller fixes**: the healing figure and the 3D screens no longer disappear after traveling to another map or loading a
+  game (nightlies only); people killed before switching Classic / Modern no longer run in place afterwards; the GEP gun's scorch
   mark lies on the ground instead of hanging in the air where someone stood; dialogue choices wait 0.8 seconds
   instead of 1.5 while you skip; terminals used in the world no longer flash the old full-screen picture first.
 - **Modern needs no mods**: *Perks* (small talents bought with skill points on the Skills screen) are built in, with their own

@@ -129,7 +129,7 @@ pub fn heal_ui_system(
         if let Some(h) = &st.holo {
             let l = layers.add(HudLayer::new(h.image.clone()));
             st.figure = Some(l.clone());
-            commands.spawn((HealFigure, MaterialNode(l), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(56)));
+            commands.spawn((HealFigure, crate::loader::Persist, MaterialNode(l), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(56)));
         }
     }
     if want && !st.shown && st.alpha <= 0.0 {
@@ -299,7 +299,7 @@ pub fn heal_ui_system(
                 }
                 let layer = layers.add(HudLayer::new(im));
                 st.layer = Some(layer.clone());
-                commands.spawn((HealBody, MaterialNode(layer), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(57)));
+                commands.spawn((HealBody, crate::loader::Persist, MaterialNode(layer), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(57)));
             }
         }
     }
@@ -326,7 +326,7 @@ pub fn heal_ui_system(
                 bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
                 bevy::asset::RenderAssetUsages::RENDER_WORLD,
             ));
-            commands.spawn((HealCursor, ImageNode::new(im), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(58)));
+            commands.spawn((HealCursor, crate::loader::Persist, ImageNode::new(im), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(58)));
         }
         return;
     }

@@ -33,6 +33,8 @@ pub struct BuiltPart {
     pub mesh: Handle<Mesh>,
     pub mat: Handle<StandardMaterial>,
     pub env: bool,
+    /// Its texture's name.
+    pub tex: Option<String>,
 }
 
 pub(super) fn spawn_built_part(commands: &mut Commands, root: Entity, b: &BuiltPart, layer: Option<&RenderLayers>) -> Entity {
@@ -105,7 +107,7 @@ pub fn spawn_mesh_parts_shared(
 /// The mesh sections of `mesh_path` as Bevy meshes (one per section, positions through `map`) with their
 /// materials; `view` = a first-person view model (Lay D Denton's hands, the sheen table, glass sections).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn build_mesh_parts(
+pub(crate) fn build_mesh_parts(
     mesh_path: &str,
     scale: f32,
     defaults: &[Property],
@@ -224,7 +226,7 @@ pub(super) fn build_mesh_parts(
                 }
             }
         }
-        built.push(BuiltPart { mesh: h, mat, env: part.env });
+        built.push(BuiltPart { mesh: h, mat, env: part.env, tex: tex_path });
     }
     Some((m, parts, built))
 }

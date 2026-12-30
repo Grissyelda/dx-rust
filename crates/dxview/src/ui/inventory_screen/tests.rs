@@ -105,6 +105,7 @@ fn preview_inventory() {
     );
     draw_items(
         &mut c,
+        None,
         &mut hud,
         &mut assets,
         &fonts,

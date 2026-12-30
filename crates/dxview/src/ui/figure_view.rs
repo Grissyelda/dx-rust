@@ -128,12 +128,12 @@ pub fn figure_view_system(
     let Some(h) = &mut st.holo else { return };
     if st.body.is_none() {
         let l = layers.add(HudLayer::new(h.image.clone()));
-        st.body = Some(commands.spawn((FigureNode, MaterialNode(l), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(41))).id());
+        st.body = Some(commands.spawn((FigureNode, crate::loader::Persist, MaterialNode(l), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(41))).id());
     }
     if st.front.is_none() {
         let im = images.add(blank(1, 1));
         let l = layers.add(HudLayer::new(im.clone()));
-        let e = commands.spawn((FigureNode, MaterialNode(l.clone()), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(42))).id();
+        let e = commands.spawn((FigureNode, crate::loader::Persist, MaterialNode(l.clone()), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, GlobalZIndex(42))).id();
         st.front = Some((im, e, Vec::new(), l));
     }
     st.up += dt;

@@ -97,6 +97,7 @@ pub fn outfit_view_system(
                 Exposure { ev100: -0.263 },
                 Msaa::Off,
                 OutfitCam,
+                crate::loader::Persist,
             ))
             .id();
         let world = commands
@@ -111,6 +112,7 @@ pub fn outfit_view_system(
                 Exposure { ev100: -0.263 },
                 Msaa::Off,
                 OutfitCam,
+                crate::loader::Persist,
             ))
             .id();
         let node = commands
@@ -119,6 +121,7 @@ pub fn outfit_view_system(
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
                 GlobalZIndex(41),
+                crate::loader::Persist,
             ))
             .id();
         let oimg = images.add(blank(1, 1));
@@ -129,6 +132,7 @@ pub fn outfit_view_system(
                 Node { position_type: PositionType::Absolute, ..default() },
                 Visibility::Hidden,
                 GlobalZIndex(42),
+                crate::loader::Persist,
             ))
             .id();
         st.img = Some(img);
