@@ -274,6 +274,7 @@ pub(crate) fn add_input_systems(app: &mut App) {
                 .after(keybinds::bind_menu_system)
                 .after(classic_hud::classic_hud_system),
         )
+        .add_systems(Update, figure_view::figure_view_system.after(inventory_screen::inventory_screen_system))
         .add_systems(Update, outfit_view::outfit_view_system.after(inventory_screen::inventory_screen_system))
         .add_systems(Update, inventory_screen::notes_light_z_system.after(inventory_screen::inventory_screen_system))
         .add_systems(Update, newgame_view::newgame_view_system.after(menus::menu_system))

@@ -25,6 +25,8 @@ pub(crate) mod menus;
 pub(crate) mod menuui;
 pub(crate) mod modscreen;
 pub(crate) mod outfit_view;
+pub(crate) mod marks;
+pub(crate) mod figure_view;
 pub(crate) mod paddiagram;
 pub(crate) mod persona;
 pub(crate) mod prompts;

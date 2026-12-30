@@ -44,8 +44,6 @@ const FX: i32 = 92;
 const FY: i32 = 8;
 const FW: i32 = 286;
 const FH: i32 = 400;
-/// How long the light runs through a treated part, seconds.
-const RUN: f32 = 0.9;
 
 #[derive(Component)]
 pub struct HealBody;
@@ -71,10 +69,7 @@ pub struct HealUi {
     hover: Option<usize>,
     /// How strongly the part is pointed at (eases in).
     hot: f32,
-    /// Each part's health as drawn (it catches up with the real one), and how far treatment has run through it.
-    drawn: [f32; 6],
-    was: [f32; 6],
-    run: [f32; 6],
+    vitals: crate::holo::Vitals,
     /// (Screenshots: what treatments added to the pretended health.)
     test_add: [f32; 6],
 }
@@ -118,14 +113,14 @@ pub fn heal_ui_system(
     let health: [f32; 6] =
         std::array::from_fn(|i| (test.get(i).filter(|_| test.len() == 6).copied().unwrap_or(ph.parts[crate::persona::PARTS[i]]) / 100.0).clamp(0.0, 1.0));
     // (The last medkit used, it stays until the part has mended.)
-    let mending = st.shown && (0..6).any(|i| st.run[i] < 1.2 || health[i] > st.was[i] + 0.005 || (st.was[i] - st.drawn[i]).abs() > 0.01);
+    let mending = st.shown && st.vitals.mending(&health);
     let want = crate::bodyfx::diegetic_heal() && (medkit || mending) && held && !blocked;
     ACTIVE.store(want, Ordering::Relaxed);
     if want && (st.holo.is_none() || !st.shown && st.holo.as_ref().is_some_and(|h| h.who != crate::holo::who())) {
         if let Some(h) = st.holo.take() {
             h.remove(&mut commands);
         }
-        st.holo = crate::holo::Holo::new(&mut commands, &mut images, &mut meshes, &mut holos, &mut assets);
+        st.holo = crate::holo::Holo::new(0, &mut commands, &mut images, &mut meshes, &mut holos, &mut assets);
         for (e, _, _, figure) in &body {
             if figure {
                 commands.entity(e).try_despawn();
@@ -139,9 +134,7 @@ pub fn heal_ui_system(
     }
     if want && !st.shown && st.alpha <= 0.0 {
         st.up = 0.0;
-        st.drawn = health;
-        st.was = health;
-        st.run = [2.0; 6];
+        st.vitals = crate::holo::Vitals::new(health);
         st.hover = None;
         // Opens on the part that needs it most (the chest when none does).
         let worst = (0..6).min_by(|&a, &b| health[a].total_cmp(&health[b])).filter(|&i| health[i] < 0.995).unwrap_or(1);
@@ -191,15 +184,9 @@ pub fn heal_ui_system(
     }
     let pos = Vec2::new((win.width() - W as f32 * k) * 0.5, (win.height() - H as f32 * k) * 0.42);
     // The figure: health catches up with what it is, and what was just mended lights up.
-    for i in 0..6 {
-        if health[i] > st.was[i] + 0.005 {
-            st.run[i] = 0.0;
-        }
-        st.was[i] = health[i];
-        st.run[i] = (st.run[i] + dt / RUN).min(2.0);
-        let d = health[i] - st.drawn[i];
-        st.drawn[i] += d.signum() * d.abs().min(dt * 0.55);
-    }
+    let ails = crate::holo::ails(&ph);
+    st.vitals.step(dt, &health, ails);
+    let marks = crate::marks::left(&ph);
     let mut spot = None;
     {
         let st = &mut *st;
@@ -208,15 +195,9 @@ pub fn heal_ui_system(
             let want_yaw = (st.cur.x / W as f32 - 0.5) * 0.9 + 0.10 * (st.up * 0.7).sin();
             h.yaw += (want_yaw - h.yaw) * (1.0 - (-dt * 5.0).exp());
             let mut p = crate::holo::HoloParams::default();
-            for i in 0..6 {
-                let c = crate::uicanvas::color_scaled(st.drawn[i]);
-                let c = Color::srgb_u8(c[0], c[1], c[2]).to_linear();
-                // (A part at nothing is black in the original's scale: a dull red here.)
-                let c = if st.drawn[i] <= 0.0 { Vec3::new(0.30, 0.02, 0.02) } else { Vec3::new(c.red, c.green, c.blue) };
-                p.part[i] = c.extend(st.run[i]);
-            }
+            st.vitals.fill(&mut p);
             p.now = Vec4::new(st.up, hover.map_or(-1.0, |i| i as f32), st.up / 0.32 * 2.1, st.hot);
-            h.draw(&mut commands, &mut meshes, &mut holos, p);
+            h.draw(&mut commands, &mut meshes, &mut holos, p, &marks, &[]);
             h.show(&mut cams, true);
             spot = hover.map(|i| off_figure(h.middle(i)));
         }
@@ -239,6 +220,7 @@ pub fn heal_ui_system(
             y as u64,
             open as u64,
             kits as u64,
+            (ails.x > 0.0) as u64 + 2 * (ails.y > 0.05) as u64 + 4 * (ails.z > 0.0) as u64,
         ]) {
             h ^= v;
             h = h.wrapping_mul(1099511628211);
@@ -250,6 +232,14 @@ pub fn heal_ui_system(
         let mut c = Canvas::new(W, H, s);
         let (frame, dim, bright) = (crate::menuui::h_col(0), crate::menuui::h_col(8), crate::menuui::h_col(7));
         let font = hud.font(&mut assets, "FontMenuSmall_DS");
+        // What ails him, under his feet.
+        let what: Vec<&str> = [("Poisoned", ails.x > 0.0), ("Intoxicated", ails.y > 0.05), ("On fire", ails.z > 0.0)].iter().filter(|w| w.1).map(|w| w.0).collect();
+        if let (Some(f), false) = (font.as_ref(), what.is_empty()) {
+            let text = what.join(", ");
+            let w = f.width(&text) + 14;
+            c.shade(FX + (FW - w) / 2, H - 16, w, 14, 0.62);
+            c.text(f, FX, H - 16, FW, 14, HAlign::Center, VAlign::Center, bright, &text);
+        }
         if let (Some(f), Some(i), Some((x, y))) = (font.as_ref(), hover, at) {
             // Its own left and right stand on ours, as it faces us: tags on the near side.
             let left = matches!(i, 2 | 4);

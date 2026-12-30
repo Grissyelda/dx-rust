@@ -12,7 +12,13 @@
 - **Diegetic Healing, redone**: hold Alt with a medkit (controller: LT) and JC himself stands before you as a hologram, coat,
   shades and outfit included, breathing, each part of him colored by its health. He opens on the part that is worst
   off and turns a little toward the medkit; a tag shows its health and what the medkit will give. Treating it runs a
-  band of light over the part and its color climbs back. The black box is gone.
+  band of light over the part and its color climbs back. The black box is gone. His wounds show where he was hit (bullet
+  holes, burns, bruises) and close as the part mends, his heart beats faster the worse he is, and poison, drink and
+  fire show on him.
+- **3D Screens** (*Enhancements > Interface*, on in Modern): on the *Health* and *Augmentations* screens JC himself stands inside
+  the original's frames, lines and labels instead of the flat figure. He breathes and turns toward the cursor, wears his
+  health and his wounds, and his augmentations glow in his body where they sit, gold at rest and green at work. The
+  medical bot's screens too.
 - **The city's lights hold still**: the windows of the Modern City flickered and swam as you walked (every pixel of a wall
   took it for a different building). They are now the same windows wherever you stand, and much sharper.
 - **Crash fixed**: high-resolution textures (Helios and other .dds packs) whose size isn't a multiple of four could stop the

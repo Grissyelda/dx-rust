@@ -42,9 +42,12 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Hong Kong and Paris skylines**: neon towers with signs; low rooftops and a landmark (done).
    - **Street detail**: gutters, swaying cables, pipes, ledges and curbs (done).
    - **Film-like finish**: deeper blacks, warm lamps against a cool night, contact shadows (done).
-8. **Living interface**: menus and HUD with depth and movement, built on the original's designs: screens that open,
-   breathe and answer the cursor, the health display and augmentations as holograms like the new healing. An option;
-   the original's flat screens stay.
+8. **Living interface** (started): depth and movement inside the original's own layouts, frames and colors. An option; the
+   original's flat screens stay.
+   - **Health and augmentations**: the player himself in the screens' frames, with his wounds and augmentations (in, being
+     tested).
+   - **Inventory**: items as turning 3D models in their slots.
+   - **HUD**: the health display, compass and augmentations with depth and movement.
 9. **Mod loader**: install any classic Deus Ex mod and play it. Modern itself needs no mods (done). Mods may run their own
    code; the base game stays Rust.
    - **Install and report** (in, being tested): any mod's folder or download, with a plain list of what works and what

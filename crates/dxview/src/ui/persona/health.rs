@@ -131,7 +131,12 @@ pub(super) fn draw_health(
     state: &dyn Fn(PB) -> usize,
 ) -> i32 {
     let f = ctx.fonts;
-    for (k, (y, h)) in [(0, 256), (256, 101)].iter().enumerate() {
+    // 3D Screens: he stands there himself (figure_view.rs), and all that surrounds him is drawn in front.
+    let three = crate::figure_view::on();
+    let page = c;
+    let mut front = Canvas::new(if three { SCREEN_W } else { 1 }, if three { SCREEN_H } else { 1 }, page.s);
+    let c: &mut Canvas = if three { &mut front } else { &mut *page };
+    for (k, (y, h)) in [(0, 256), (256, 101)].iter().enumerate().filter(|_| !three) {
         if let Some(t) = ctx.hud.ui(ctx.assets, &format!("HealthBody_{}", k + 1)) {
             c.texture(
                 cx + 24,
@@ -249,6 +254,11 @@ pub(super) fn draw_health(
             crate::menuui::h_btn(st),
             &label(&heal_label),
         );
+    }
+    let c = page;
+    if three {
+        let over = PART_RECTS.iter().position(|r| inside(ui.last_mouse, (cx + r.0, cy + r.1, r.2, r.3)));
+        ui.figure = Some(crate::figure_view::Wanted { at: (cx + 23, cy + 10), show: crate::figure_view::Show::Health(over.or(ui.health_sel)), front });
     }
     if med(ctx) {
         return draw_med_health(c, ctx, ui, cx, cy, state);

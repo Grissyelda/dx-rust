@@ -112,8 +112,12 @@ pub(super) fn draw_augs(
         Some(Value::Path(p)) => Some(p.clone()),
         _ => None,
     };
+    let three = crate::figure_view::on();
+    let page = c;
+    let mut front = Canvas::new(if three { SCREEN_W } else { 1 }, if three { SCREEN_H } else { 1 }, page.s);
+    let c: &mut Canvas = if three { &mut front } else { &mut *page };
     // Body (masked), then the overlays (translucent background colour), lowered beneath everything else.
-    for (k, (y, h)) in [(0, 256), (256, 103)].iter().enumerate() {
+    for (k, (y, h)) in [(0, 256), (256, 103)].iter().enumerate().filter(|_| !three) {
         if let Some(t) = ctx
             .hud
             .ui(ctx.assets, &format!("AugmentationsBody_{}", k + 1))
@@ -186,7 +190,7 @@ pub(super) fn draw_augs(
         (165, 222, 32, 94),
         (84, 160, 14, 36),
     ];
-    for (k, r) in rects.iter().enumerate() {
+    for (k, r) in rects.iter().enumerate().filter(|_| !three) {
         if buttons
             .iter()
             .any(|(i, _, _)| augs[*i].def.location as usize == k)
@@ -249,6 +253,14 @@ pub(super) fn draw_augs(
                 );
             }
         }
+    }
+    let c = page;
+    if three {
+        let list = buttons
+            .iter()
+            .map(|(i, _, _)| crate::figure_view::Aug { location: augs[*i].def.location, active: augs[*i].active, picked: ui.aug_sel == Some(*i) })
+            .collect();
+        ui.figure = Some(crate::figure_view::Wanted { at: (cx + 25, cy + 10), show: crate::figure_view::Show::Augs(list), front });
     }
     if med(ctx) {
         return draw_med_augs(c, ctx, ui, cx, cy, state, &augs);

@@ -771,6 +771,8 @@ fn persona_screen(
         crate::snap::set_page_map(None);
         r
     };
+    // 3D Screens: the figure behind the screen's frames.
+    crate::figure_view::request(cx.st.persona.figure.take().map(|want| crate::figure_view::Request { want, ox, oy, d, sf, mouse: input.mouse }));
     // Augmentique's outfits screen: its 3D view of JC and the widgets on it (outfit_view.rs).
     crate::outfit_view::request(cx.st.persona.view.map(|rect| crate::outfit_view::Request {
         rect,

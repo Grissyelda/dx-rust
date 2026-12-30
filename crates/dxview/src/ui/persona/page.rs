@@ -34,6 +34,7 @@ pub fn page(
     ui.clock += inp.dt;
     ui.view = None;
     ui.overlay = None;
+    ui.figure = None;
     if let Some(ed) = ui.edit.as_mut() {
         ed.blink += inp.dt;
     }

@@ -279,6 +279,9 @@ pub struct Global {
     /// The Nameless Mod: Trestkon's fists, credits earned and Radish Adventure lives (trestkon.rs, radish.rs).
     #[serde(default)]
     pub trestkon: crate::trestkon::TrestkonSave,
+    /// The player's open wounds (marks.rs).
+    #[serde(default)]
+    pub marks: Vec<crate::marks::Mark>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -921,6 +924,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
         g.perks = crate::perks::save();
         g.tnm_atm = crate::computers::tnm_accounts_save();
     g.trestkon = crate::trestkon::save();
+    g.marks = crate::marks::save();
     }
     if let Some(a) = crate::abilities::lock().as_ref() {
         g.skills = a.skills.list.iter().map(|s| (s.def.class.clone(), s.level)).collect();

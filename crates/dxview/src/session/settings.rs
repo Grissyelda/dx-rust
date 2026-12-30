@@ -237,6 +237,7 @@ pub const DEFAULTS: &[(&str, f32)] = &[
     ("AugGlows", 0.0),
     ("CoatCloth", 0.0),
     ("DiegeticHealing", 0.0),
+    ("Screens3D", 0.0),
     ("FirstPersonBody", 0.0),
     ("HurtPoses", 0.0),
     ("BodyWounds", 0.0),

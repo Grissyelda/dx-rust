@@ -16,7 +16,7 @@ const LAYER: usize = 28;
 /// The picture, and how many metres it is across and up.
 pub const PIXELS: UVec2 = UVec2::new(900, 1260);
 pub const SPAN: Vec2 = Vec2::new(1.40, 1.96);
-/// Where the figure stands: far from any level.
+/// Where the figures stand: far from any level (each in a place of its own).
 const SPOT: Vec3 = Vec3::new(0.0, -2000.0, 0.0);
 /// The middle of the picture over its feet.
 const MIDDLE: f32 = 0.90;
@@ -25,8 +25,125 @@ const MIDDLE: f32 = 0.90;
 pub struct HoloParams {
     pub part: [Vec4; 6],
     pub now: Vec4,
-    /// x: how the section is drawn (0 plain, 1 with holes, 2 frames of glasses, 3 their lenses).
+    /// x: how the section is drawn (0 plain, 1 with holes, 2 frames of glasses, 3 their lenses), y: scales under the
+    /// skin (subdermal augmentations: 0 none, 0.5 there, 1 at work).
     pub kind: Vec4,
+    /// Poisoned, drunk, on fire (0..1); w: the heartbeat now.
+    pub state: Vec4,
+    /// Where his heart is.
+    pub heart: Vec4,
+    /// Wounds: a point inside the limb and the wound's size; the way out from there and its kind + 8 x part.
+    pub mark: [Vec4; crate::marks::MOST],
+    pub mark_to: [Vec4; crate::marks::MOST],
+    /// Lights inside him: place and radius; colour (a unused).
+    pub glow: [Vec4; GLOWS],
+    pub glow_colour: [Vec4; GLOWS],
+}
+
+pub const GLOWS: usize = 8;
+
+/// A light at a bone of his: the bone, off it (his left, up, his front; metres), radius and colour.
+pub struct Glow {
+    pub bone: &'static str,
+    pub off: Vec3,
+    pub radius: f32,
+    pub colour: Vec3,
+}
+
+/// How he is, as a figure shows it: each part's health on its way to what it is now, treatment running through a part that
+/// gained, his heart, and what ails him.
+#[derive(Default)]
+pub struct Vitals {
+    pub drawn: [f32; 6],
+    was: [f32; 6],
+    run: [f32; 6],
+    beat: f32,
+    state: Vec3,
+}
+
+/// How long the light runs through a treated part, seconds.
+const RUN: f32 = 0.9;
+
+impl Vitals {
+    /// `health` in persona's order, 0..1.
+    pub fn new(health: [f32; 6]) -> Vitals {
+        Vitals { drawn: health, was: health, run: [2.0; 6], ..Default::default() }
+    }
+
+    /// Something is still changing.
+    pub fn mending(&self, health: &[f32; 6]) -> bool {
+        (0..6).any(|i| self.run[i] < 1.2 || health[i] > self.was[i] + 0.005 || (self.was[i] - self.drawn[i]).abs() > 0.01)
+    }
+
+    pub fn step(&mut self, dt: f32, health: &[f32; 6], ails: Vec3) {
+        for i in 0..6 {
+            if health[i] > self.was[i] + 0.005 {
+                self.run[i] = 0.0;
+            }
+            self.was[i] = health[i];
+            self.run[i] = (self.run[i] + dt / RUN).min(2.0);
+            let d = health[i] - self.drawn[i];
+            self.drawn[i] += d.signum() * d.abs().min(dt * 0.55);
+        }
+        self.state += (ails - self.state) * (1.0 - (-dt * 4.0).exp());
+        // At rest about sixty a minute; badly hurt, twice that and more.
+        let worst = health[0].min(health[1]).min((health.iter().sum::<f32>()) / 6.0 + 0.15);
+        let before = self.beat;
+        self.beat += dt * (58.0 + 85.0 * (1.0 - worst).clamp(0.0, 1.0)) / 60.0;
+        if worst < 0.42 && before.fract() > self.beat.fract() {
+            const NAME: &str = "Synth.Heartbeat";
+            if crate::sound::cached(NAME).is_none() {
+                crate::sound::remember(NAME, Some(std::sync::Arc::new(heart_clip())));
+            }
+            crate::sound::play_player(NAME, 0.25 + 0.35 * (0.42 - worst) / 0.42, 0.0);
+        }
+    }
+
+    pub fn fill(&self, p: &mut HoloParams) {
+        for i in 0..6 {
+            let c = crate::uicanvas::color_scaled(self.drawn[i]);
+            let c = Color::srgb_u8(c[0], c[1], c[2]).to_linear();
+            // (A part at nothing is black in the original's scale: a dull red here.)
+            let c = if self.drawn[i] <= 0.0 { Vec3::new(0.30, 0.02, 0.02) } else { Vec3::new(c.red, c.green, c.blue) };
+            p.part[i] = c.extend(self.run[i]);
+        }
+        p.state = self.state.extend(pulse(self.beat));
+    }
+}
+
+/// What ails him: poisoned, drunk, on fire. DXVIEW_AILS="1,0,0": pretended, for screenshots.
+pub fn ails(ph: &crate::ai::PlayerHealth) -> Vec3 {
+    if let Some(v) = env_val!("DXVIEW_AILS") {
+        let v: Vec<f32> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+        return Vec3::new(v.first().copied().unwrap_or(0.0), v.get(1).copied().unwrap_or(0.0), v.get(2).copied().unwrap_or(0.0));
+    }
+    let poison = ph.poison_counter > 0;
+    let drunk = if poison { 0.0 } else { (ph.drug_timer / 20.0).clamp(0.0, 1.0) };
+    Vec3::new(poison as u8 as f32, drunk.sqrt(), ph.on_fire.is_some() as u8 as f32)
+}
+
+/// The two knocks of a heartbeat, 0..1.
+fn pulse(beat: f32) -> f32 {
+    let t = beat.fract();
+    let k = |at: f32, w: f32| (-((t - at) / w).powi(2)).exp();
+    (k(0.08, 0.05) + 0.6 * k(0.34, 0.07)).min(1.0)
+}
+
+/// Two soft thuds, made here.
+fn heart_clip() -> imsim_audio::Clip {
+    let rate = 22050u32;
+    let n = (rate as f32 * 0.5) as usize;
+    let s: Vec<f32> = (0..n)
+        .map(|i| {
+            let t = i as f32 / rate as f32;
+            let knock = |at: f32, hz: f32, loud: f32| {
+                let u = t - at;
+                if u < 0.0 { 0.0 } else { (u * hz * (1.0 - u * 0.8) * std::f32::consts::TAU).sin() * (u / 0.008).min(1.0) * (-u * 26.0).exp() * loud }
+            };
+            knock(0.0, 58.0, 0.9) + knock(0.18, 72.0, 0.55)
+        })
+        .collect();
+    imsim_audio::Clip::from_f32(&s, 1, rate, None)
 }
 
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -133,10 +250,15 @@ pub struct Holo {
     pub who: (String, u8, u64),
     /// Turned this far to its left, radians.
     pub yaw: f32,
+    /// How drunk he stands (0..1), and the time that sways him.
+    sway: Vec2,
+    spot: Vec3,
 }
 
 impl Holo {
+    /// `place`: which of the places (two figures may be about at once).
     pub fn new(
+        place_no: u8,
         commands: &mut Commands,
         images: &mut Assets<Image>,
         meshes: &mut Assets<Mesh>,
@@ -145,6 +267,7 @@ impl Holo {
     ) -> Option<Holo> {
         use unreal_pkg::props::Value;
         let who = who();
+        let spot = SPOT + Vec3::X * 30.0 * place_no as f32;
         // (A mesh from a mod that has no rebuilt body: JC in his own coat, as the game has him.)
         let (mut fig, skins) = match crate::skeletal::Figure::new(&who.0) {
             Some(f) => (f, crate::travel::jc_defaults(&mut assets.classes)),
@@ -164,7 +287,7 @@ impl Holo {
                 (fig.joint(&a).unwrap_or_default(), fig.joint(&b).unwrap_or_default())
             })
             .collect();
-        let root = commands.spawn((Transform::from_translation(SPOT), Visibility::Visible)).id();
+        let root = commands.spawn((Transform::from_translation(spot), Visibility::Visible)).id();
         let mut pieces = Vec::new();
         for (si, sec) in fig.body.sections.iter().enumerate() {
             let kind = match sec.style.to_ascii_uppercase().as_str() {
@@ -233,10 +356,10 @@ impl Holo {
         let cam = commands
             .spawn((
                 Camera3d::default(),
-                Camera { order: -44, clear_color: ClearColorConfig::Custom(Color::NONE), is_active: false, ..default() },
+                Camera { order: -44 - place_no as isize, clear_color: ClearColorConfig::Custom(Color::NONE), is_active: false, ..default() },
                 RenderTarget::Image(image.clone().into()),
                 Projection::Perspective(PerspectiveProjection { fov, near: 0.5, far: 20.0, ..default() }),
-                Transform::from_translation(SPOT + Vec3::new(0.0, MIDDLE, back)).looking_at(SPOT + Vec3::Y * MIDDLE, Vec3::Y),
+                Transform::from_translation(spot + Vec3::new(0.0, MIDDLE, back)).looking_at(spot + Vec3::Y * MIDDLE, Vec3::Y),
                 RenderLayers::layer(LAYER),
                 Tonemapping::None,
                 Exposure { ev100: -0.263 },
@@ -244,32 +367,65 @@ impl Holo {
                 PictureCam,
             ))
             .id();
-        let mut h = Holo { fig, pieces, image, cam, body: root, who, yaw: 0.0 };
+        let mut h = Holo { fig, pieces, image, cam, body: root, who, yaw: 0.0, sway: Vec2::ZERO, spot };
         h.write(meshes);
         Some(h)
     }
 
     fn write(&mut self, meshes: &mut Assets<Mesh>) {
         let skin = self.fig.skin();
+        let (drunk, t) = (self.sway.x, self.sway.y);
+        let lean = |p: Vec3| {
+            let k = drunk * p.y * p.y;
+            p + Vec3::new((t * 1.1 + p.y * 1.6).sin() * 0.045 * k, 0.0, (t * 0.8 + p.y).cos() * 0.05 * k)
+        };
         for p in &self.pieces {
             let sec = &self.fig.body.sections[p.sec];
             let done: Vec<(Vec3, Vec3)> = (0..sec.positions.len()).map(|v| place(sec, v, &skin)).collect();
             let Some(mut m) = meshes.get_mut(&p.mesh) else { continue };
-            m.insert_attribute(Mesh::ATTRIBUTE_POSITION, p.corners.iter().map(|c| done[c.vert].0.to_array()).collect::<Vec<_>>());
+            m.insert_attribute(Mesh::ATTRIBUTE_POSITION, p.corners.iter().map(|c| lean(done[c.vert].0).to_array()).collect::<Vec<_>>());
             m.insert_attribute(Mesh::ATTRIBUTE_NORMAL, p.corners.iter().map(|c| done[c.vert].1.to_array()).collect::<Vec<_>>());
         }
     }
 
     /// This frame's picture. (`params.now.x` is the time.)
-    pub fn draw(&mut self, commands: &mut Commands, meshes: &mut Assets<Mesh>, mats: &mut Assets<HoloMaterial>, params: HoloParams) {
+    pub fn draw(
+        &mut self,
+        commands: &mut Commands,
+        meshes: &mut Assets<Mesh>,
+        mats: &mut Assets<HoloMaterial>,
+        mut params: HoloParams,
+        marks: &[crate::marks::Mark],
+        glows: &[Glow],
+    ) {
         self.fig.idle(params.now.x);
+        self.sway = Vec2::new(params.state.y, params.now.x);
+        let turn = Quat::from_rotation_y(self.yaw);
+        let at = |p: Vec3| self.spot + turn * p;
+        params.heart = at(self.fig.joint("DEF-spine.003").unwrap_or_default() + Vec3::new(0.03, 0.06, 0.05)).extend(0.0);
+        for (i, m) in marks.iter().take(crate::marks::MOST).enumerate() {
+            let part = crate::persona::PARTS.iter().position(|p| *p == m.part).unwrap_or(1);
+            let (a, b, _) = line_of(part);
+            let (a, b) = (self.fig.joint(&a).unwrap_or_default(), self.fig.joint(&b).unwrap_or_default());
+            let b = if part == 0 { b + Vec3::Y * 0.10 } else { b };
+            let bone = (b - a).normalize_or(Vec3::Y);
+            let out = Vec3::new(m.out[0], 0.0, m.out[1]);
+            let out = (out - bone * out.dot(bone)).normalize_or(Vec3::Z);
+            let size = [0.020, 0.075, 0.060][m.kind.min(2) as usize] * if part == 0 && m.kind > 0 { 0.6 } else { 1.0 };
+            params.mark[i] = at(a.lerp(b, m.along)).extend(size);
+            params.mark_to[i] = (turn * out).extend(m.kind as f32 + 8.0 * part as f32);
+        }
+        for (i, g) in glows.iter().take(GLOWS).enumerate() {
+            params.glow[i] = at(self.fig.joint(g.bone).unwrap_or_default() + g.off).extend(g.radius);
+            params.glow_colour[i] = g.colour.extend(0.0);
+        }
         self.write(meshes);
         for p in &self.pieces {
             if let Some(mut m) = mats.get_mut(&p.mat) {
-                m.params = HoloParams { kind: Vec4::new(p.kind, 0.0, 0.0, 0.0), ..params };
+                m.params = HoloParams { kind: Vec4::new(p.kind, params.kind.y, 0.0, 0.0), ..params };
             }
         }
-        commands.entity(self.body).insert(Transform::from_translation(SPOT).with_rotation(Quat::from_rotation_y(self.yaw)));
+        commands.entity(self.body).insert(Transform::from_translation(self.spot).with_rotation(turn));
     }
 
     pub fn show(&self, cams: &mut Query<&mut Camera>, on: bool) {

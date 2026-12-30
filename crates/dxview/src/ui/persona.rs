@@ -207,6 +207,8 @@ pub struct PersonaUi {
     /// The outfits screen's 3D view this frame (screen rect), and the widgets drawn over it.
     pub(crate) view: Option<(i32, i32, i32, i32)>,
     pub(crate) overlay: Option<Canvas>,
+    /// 3D Screens: the player's figure on this screen, and what is drawn in front of it (figure_view.rs).
+    pub(crate) figure: Option<crate::figure_view::Wanted>,
     /// The scroll bars drawn last frame (their buttons are this frame's widgets), the conversation list's own
     /// scroll, and how long a scroll button has been held (it repeats).
     bars: Vec<Bar>,

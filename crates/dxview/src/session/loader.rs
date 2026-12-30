@@ -320,6 +320,7 @@ pub fn loader_system(world: &mut World) {
                 crate::perks::restore(&s.global.perks);
                 crate::computers::tnm_accounts_restore(&s.global.tnm_atm);
                 crate::trestkon::restore(&s.global.trestkon);
+                crate::marks::restore(&s.global.marks);
             }
             _ => {}
         }
@@ -487,6 +488,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
     let arrive = match goal {
         Goal::NewGame(ng) => {
             crate::stamina::refill();
+            crate::marks::restore(&[]);
             crate::tnmpower::clear();
             crate::save::new_game();
             crate::travel::set_session(ng);

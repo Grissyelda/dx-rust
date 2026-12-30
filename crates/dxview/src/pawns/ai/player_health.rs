@@ -211,6 +211,8 @@ impl PlayerHealth {
         let head_z = PLAYER_HEIGHT * 0.78;
         let head_y = PLAYER_RADIUS * 0.35;
         let arm = PLAYER_RADIUS * 0.35;
+        crate::marks::left(self);
+        let was = self.parts;
         let p = &mut self.parts;
         if mp {
             // GetMPHitLocation: the head (narrow; a hit beside it misses), the legs together, torso and arms as one.
@@ -279,6 +281,11 @@ impl PlayerHealth {
                     p[a] = 0.0;
                 }
             }
+        }
+        // The wound, on the part that took most of it.
+        let lost = |i: usize| was[i] - self.parts[i];
+        if let Some(i) = (0..6).max_by(|&a, &b| lost(a).total_cmp(&lost(b))).filter(|&i| lost(i) > 0.0) {
+            crate::marks::note(i, was[i], offset, damage_type);
         }
         self.flash = 0.35;
         if dmg > 0.0 {
