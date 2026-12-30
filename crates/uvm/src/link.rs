@@ -39,7 +39,7 @@ pub struct Prop {
     pub flags: u32,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Func {
     pub name: Nm,
     pub class: Nm,
@@ -50,6 +50,8 @@ pub struct Func {
     pub flags: u32,
     pub native: u16,
     pub code: Code,
+    /// A mod's own: it runs here. The game's own functions are answered by the host instead.
+    pub theirs: bool,
 }
 
 impl Func {
@@ -67,6 +69,8 @@ pub struct State {
     /// Functions of the class switched off while in it, by bit (the engine's probe list).
     pub ignores: u64,
     pub auto: bool,
+    /// Its code is a mod's own (`Func::theirs`).
+    pub theirs: bool,
 }
 
 #[derive(Debug)]
@@ -80,6 +84,18 @@ pub struct Class {
     pub defaults: HashMap<Nm, Val>,
     /// Its scripts may run: a mod's class, not one of the game's own.
     pub runs: bool,
+}
+
+/// How much of a class in a mod's changed copy of the game's own code runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Take {
+    /// All of it, the parts it left alone too: nothing else plays that class's part.
+    Whole,
+    /// What differs from the original's; calls to the rest go to the host.
+    Changed,
+    /// Only functions and states the original has nothing of under that name: the host plays the class, the mod's
+    /// changes to it are known by its starting values alone.
+    Added,
 }
 
 #[derive(Default, Debug)]
@@ -185,7 +201,111 @@ fn read_prop(pkg: &Package, i: usize) -> Result<Prop> {
     Ok(Prop { name: Nm::new(&e.name), kind, dim: dim.max(1), flags })
 }
 
+/// The code in a form to compare: names, constants and jumps, not where they lie in the file.
+fn same_code(a: &Code, b: &Code) -> bool {
+    struct Sum(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for Sum {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            std::hash::Hasher::write(&mut self.0, s.as_bytes());
+            Ok(())
+        }
+    }
+    let sum = |c: &Code| {
+        let mut s = Sum(Default::default());
+        let _ = std::fmt::Write::write_fmt(&mut s, format_args!("{c:?}"));
+        std::hash::Hasher::finish(&s.0)
+    };
+    a.st.len() == b.st.len() && sum(a) == sum(b)
+}
+
+fn same_func(a: &Func, b: &Func) -> bool {
+    let names = |v: &[Prop]| v.iter().map(|p| (p.name, p.dim)).collect::<Vec<_>>();
+    names(&a.params) == names(&b.params) && names(&a.locals) == names(&b.locals) && same_code(&a.code, &b.code)
+}
+
 impl Program {
+    /// A mod's changed copy of one of the game's own packages, over the original's (added before with `runs` false).
+    /// New classes run; `take` says how much of a changed one does. Returns (new, changed, functions that run).
+    pub fn add_over(&mut self, pkg: &Package, name: &str, take: impl Fn(&Program, Nm) -> Take) -> (usize, usize, usize) {
+        let before: HashMap<Nm, Class> = std::mem::take(&mut self.classes);
+        self.classes = HashMap::with_capacity(before.len());
+        // (The original's classes answer what each is built on while the new ones are read.)
+        for (n, c) in &before {
+            let shell = Class {
+                name: c.name,
+                package: c.package,
+                parent: c.parent,
+                props: c.props.clone(),
+                funcs: c.funcs.clone(),
+                states: HashMap::new(),
+                defaults: c.defaults.clone(),
+                runs: c.runs,
+            };
+            self.classes.insert(*n, shell);
+        }
+        let original = Program { classes: before, ..Default::default() };
+        self.add(pkg, name, true);
+        let (mut new, mut changed, mut bodies) = (0, 0, 0);
+        let mine: Vec<Nm> = self.classes.values().filter(|c| c.runs && c.package == Nm::new(name)).map(|c| c.name).collect();
+        for n in mine {
+            let Some(old) = original.classes.get(&n) else {
+                new += 1;
+                let c = &self.classes[&n];
+                bodies += c.funcs.len() + c.states.values().map(|s| s.funcs.len()).sum::<usize>();
+                continue;
+            };
+            let how = take(&original, n);
+            let Some(c) = self.classes.get_mut(&n) else { continue };
+            let mut any = false;
+            let mut mark = |f: &mut Arc<Func>, was: Option<&Arc<Func>>, known: bool| {
+                let theirs = match how {
+                    Take::Whole => true,
+                    Take::Changed => was.is_none_or(|w| !same_func(w, f)),
+                    Take::Added => !known,
+                };
+                if was.is_none_or(|w| !same_func(w, f)) {
+                    any = true;
+                }
+                bodies += theirs as usize;
+                if !theirs {
+                    Arc::make_mut(f).theirs = false;
+                }
+            };
+            for (fname, f) in &mut c.funcs {
+                let known = original.chain(n).any(|c| c.funcs.contains_key(fname) || c.states.values().any(|s| s.funcs.contains_key(fname)));
+                mark(f, old.funcs.get(fname), known);
+            }
+            for (sname, s) in &mut c.states {
+                let was = old.states.get(sname);
+                let known = original.state_chain(n, *sname).next().is_some();
+                for (fname, f) in &mut s.funcs {
+                    mark(f, was.and_then(|w| w.funcs.get(fname)), known);
+                }
+                s.theirs = match how {
+                    Take::Whole => true,
+                    Take::Changed => was.is_none_or(|w| !same_code(&w.code, &s.code)),
+                    Take::Added => !known,
+                };
+            }
+            changed += any as usize;
+            c.runs = match how {
+                Take::Whole => true,
+                Take::Changed => any,
+                Take::Added => false,
+            };
+        }
+        // Classes the copy left out stay the original's, whole.
+        for (n, c) in original.classes {
+            let slot = self.classes.get_mut(&n);
+            if let Some(s) = slot.filter(|s| !s.runs && s.states.is_empty() && !c.states.is_empty()) {
+                if c.states.len() > s.states.len() {
+                    s.states = c.states;
+                }
+            }
+        }
+        (new, changed, bodies)
+    }
+
     /// Add a package's classes. `runs`: its scripts may run. A class already there is replaced (a mod's changed copy
     /// of a game package goes in after the game's).
     pub fn add(&mut self, pkg: &Package, name: &str, runs: bool) {
@@ -248,10 +368,10 @@ impl Program {
             let me = &pkg.exports[m];
             let what = pkg.class_name(me.class_index).to_string();
             let done = match what.as_str() {
-                "Function" => self.read_func(pkg, m, c.name, None).map(|f| {
+                "Function" => self.read_func(pkg, m, c.name, None, runs).map(|f| {
                     c.funcs.insert(f.name, f);
                 }),
-                "State" => self.read_state(pkg, m, c.name).map(|s| {
+                "State" => self.read_state(pkg, m, c.name, runs).map(|s| {
                     c.states.insert(Nm::new(&me.name), s);
                 }),
                 "Struct" | "Enum" | "Const" | "TextBuffer" => Ok(()),
@@ -285,7 +405,7 @@ impl Program {
         Ok(c)
     }
 
-    fn read_state(&mut self, pkg: &Package, i: usize, class: Nm) -> Result<State> {
+    fn read_state(&mut self, pkg: &Package, i: usize, class: Nm, theirs: bool) -> Result<State> {
         let e = &pkg.exports[i];
         let mut r = Reader::new(pkg.export_data(e), 0);
         let h = header(pkg, &mut r, false, true)?;
@@ -294,10 +414,10 @@ impl Program {
         self.bodies += 1;
         let name = Nm::new(&e.name);
         let parent = Some(Nm::new(&pkg.object_name(h.parent))).filter(|p| !p.is_none() && *p != name);
-        let mut s = State { parent, funcs: HashMap::new(), code: Arc::new(h.code), ignores: ignore, auto: flags & STATE_AUTO != 0 };
+        let mut s = State { parent, funcs: HashMap::new(), code: Arc::new(h.code), ignores: ignore, auto: flags & STATE_AUTO != 0, theirs };
         for m in children(pkg, h.children)? {
             if pkg.class_name(pkg.exports[m].class_index) == "Function" {
-                match self.read_func(pkg, m, class, Some(name)) {
+                match self.read_func(pkg, m, class, Some(name), theirs) {
                     Ok(f) => {
                         s.funcs.insert(f.name, f);
                     }
@@ -308,7 +428,7 @@ impl Program {
         Ok(s)
     }
 
-    fn read_func(&mut self, pkg: &Package, i: usize, class: Nm, state: Option<Nm>) -> Result<Arc<Func>> {
+    fn read_func(&mut self, pkg: &Package, i: usize, class: Nm, state: Option<Nm>, theirs: bool) -> Result<Arc<Func>> {
         let e = &pkg.exports[i];
         let mut r = Reader::new(pkg.export_data(e), 0);
         let h = header(pkg, &mut r, false, true)?;
@@ -329,7 +449,7 @@ impl Program {
         }
         end(&r)?;
         self.bodies += 1;
-        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code };
+        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code, theirs };
         for m in children(pkg, h.children)? {
             let p = read_prop(pkg, m)?;
             if p.flags & RETURN_PARM != 0 {

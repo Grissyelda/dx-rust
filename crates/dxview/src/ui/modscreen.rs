@@ -33,6 +33,8 @@ pub struct ModsView {
     browse: Option<Browser>,
     /// Mods without support of their own (unreal_pkg::anymod).
     others: Vec<AnyMod>,
+    /// Which of them are overhauls (by their game code; the full look comes later).
+    overhauls: Vec<String>,
     /// Looking at one of those: its id. The list shows what's in it and the maps it can start on.
     detail: Option<String>,
     /// Reports made so far, by folder (None: being made on its thread).
@@ -168,6 +170,7 @@ impl ModsView {
             assets: None,
             browse: None,
             others: Vec::new(),
+            overhauls: Vec::new(),
             detail: None,
             reports: Arc::default(),
             play: false,
@@ -181,6 +184,8 @@ impl ModsView {
         self.states = CATALOG.iter().map(install::state).collect();
         self.found = install::find_downloads();
         self.others = install::others();
+        let game = unreal_pkg::paths::root().unwrap_or_default();
+        self.overhauls = self.others.iter().filter(|m| unreal_pkg::anymod::looks_like_overhaul(&game, m)).map(|m| m.id.clone()).collect();
         let lines = unreal_pkg::mods::read_launcher_txt(&unreal_pkg::paths::data_dir().join("launcher.txt"));
         self.assets = lines
             .iter()
@@ -222,6 +227,30 @@ impl ModsView {
         unreal_pkg::anymod::active().iter().any(|a| a.id == m.id)
     }
 
+    /// The overhaul this run plays.
+    fn playing(m: &AnyMod) -> bool {
+        unreal_pkg::anymod::overhaul().is_some_and(|o| o.id == m.id)
+    }
+
+    fn is_overhaul(&self, m: &AnyMod) -> bool {
+        self.report(m).is_some_and(|r| r.verdict() == Verdict::Overhaul)
+    }
+
+    /// Restart into an overhaul, or out of the one being played: (message, ask to restart).
+    fn switch_game(m: &AnyMod) -> (String, bool) {
+        if Self::playing(m) {
+            set_pending_game(Some("dx"));
+            ("Restart into Deus Ex now? A game in progress isn't saved.".into(), true)
+        } else {
+            // (One found in the Mod Assets folder has no line of its own yet.)
+            if let Err(e) = install::set_other(&AnyMod { on: false, ..m.clone() }) {
+                return (format!("launcher.txt couldn't be written: {e}"), false);
+            }
+            set_pending_game(Some(&format!("any.{}", m.id)));
+            (format!("Restart into {} now? It is a game of its own, with its own saves. A game in progress isn't saved.", m.name()), true)
+        }
+    }
+
     /// The mod's report, asked for on a thread the first time.
     fn report(&self, m: &AnyMod) -> Option<Report> {
         let mut g = self.reports.lock().ok()?;
@@ -248,6 +277,8 @@ impl ModsView {
             (false, true) => "Off after a restart",
             (false, false) => "Off",
         };
+        let over = self.report(m).is_some_and(|r| r.verdict() == Verdict::Overhaul);
+        let on = if !over { on } else if Self::playing(m) { "Being played" } else { "A game of its own" };
         let mut v = vec![vec![m.name(), on.to_string()]];
         match self.report(m) {
             None => v.push(vec!["Looking it over...".into(), String::new()]),
@@ -291,10 +322,20 @@ impl ModsView {
             let file = b.adding && b.target(self.sel).is_some_and(|p| p.is_file());
             (if file { "Install" } else { "Open" }, if b.adding { "Add This" } else { "Use This Folder" }, "Back")
         } else if self.detail.is_some() {
+            if let Some(m) = self.other().filter(|m| self.is_overhaul(m)) {
+                let play = if Self::playing(m) { "Play Deus Ex" } else { "Play It" };
+                return (play, play, "Back");
+            }
             let on = self.other().is_some_and(|m| m.on);
             (if self.start_map().is_some() { "Play" } else { "Details" }, if on { "Turn Off" } else { "Turn On" }, "Back")
         } else if let Some(m) = self.other() {
-            ("Open", if m.on { "Turn Off" } else { "Turn On" }, "Remove")
+            let second = match (self.is_overhaul(m), Self::playing(m)) {
+                (true, true) => "Play Deus Ex",
+                (true, false) => "Play It",
+                _ if m.on => "Turn Off",
+                _ => "Turn On",
+            };
+            ("Open", second, "Remove")
         } else if self.row() == Some(Row::Add) {
             ("Add...", "Get It", "Remove")
         } else if self.assets_row() {
@@ -420,21 +461,24 @@ impl ModsView {
         };
         let overhaul = report.verdict() == Verdict::Overhaul;
         let text = if overhaul {
-            format!("{} replaces the game's own code. Such overhauls can't be played yet; its page says what's in it.", m.name())
+            format!("{} changes the game's own code: it plays as a game of its own, with its own saves. Restart into it now? (Later: Play It on its page.)", m.name())
         } else {
             format!("{} is added and on. {}. Restart the game now to use it?", m.name(), report.headline())
         };
         if let Ok(mut g) = self.reports.lock() {
             g.insert(m.path.clone(), Some(report));
         }
+        if overhaul {
+            set_pending_game(Some(&format!("any.{}", m.id)));
+        }
         self.detail = Some(m.id);
         self.sel = Some(0);
-        (text, !overhaul)
+        (text, true)
     }
 
     fn toggle_other(&mut self, mut m: AnyMod) -> Option<(String, bool)> {
-        if !m.on && self.report(&m).is_some_and(|r| r.verdict() == Verdict::Overhaul) {
-            return Some((format!("{} replaces the game's own code. Such overhauls can't be played yet.", m.name()), false));
+        if self.is_overhaul(&m) {
+            return Some(Self::switch_game(&m));
         }
         m.on = !m.on;
         if let Err(e) = install::set_other(&m) {
@@ -447,6 +491,9 @@ impl ModsView {
 
     /// Start a new game on the map picked on a mod's page.
     fn play_map(&mut self) -> Option<(String, bool)> {
+        if let Some(m) = self.other().filter(|m| self.is_overhaul(m)) {
+            return Some(Self::switch_game(m));
+        }
         let map = self.start_map()?;
         let m = self.other()?;
         if !Self::running(m) {
@@ -524,7 +571,15 @@ impl ModsView {
                 };
                 vec![e.name.to_string(), status]
             })
-            .chain(self.others.iter().map(|m| vec![m.name(), if m.on { "On" } else { "Off" }.to_string()]))
+            .chain(self.others.iter().map(|m| {
+                let state = match (self.overhauls.contains(&m.id), m.on) {
+                    (true, _) if Self::playing(m) => "Being played",
+                    (true, _) => "A game of its own",
+                    (_, true) => "On",
+                    _ => "Off",
+                };
+                vec![m.name(), state.to_string()]
+            }))
             .chain(std::iter::once(vec!["Add Another Mod...".to_string(), adding]))
             .chain(std::iter::once(assets))
             .collect()
@@ -782,11 +837,11 @@ fn size(b: u64) -> String {
 }
 
 /// The game to start on the next restart (launcher.txt Game=), set when the player asks to switch.
-static PENDING_GAME: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+static PENDING_GAME: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-fn set_pending_game(g: Option<&'static str>) {
+fn set_pending_game(g: Option<&str>) {
     if let Ok(mut p) = PENDING_GAME.lock() {
-        *p = g;
+        *p = g.map(str::to_string);
     }
 }
 
@@ -797,7 +852,7 @@ pub fn own_args() -> Vec<String> {
     let mut args: Vec<String> = Vec::new();
     let mut it = std::env::args().skip(1);
     while let Some(a) = it.next() {
-        if a == "--tnm" {
+        if a == "--tnm" || a == "--overhaul" {
             it.next();
             continue;
         }
@@ -810,7 +865,7 @@ pub fn restart() {
     crate::settings::save();
     crate::save_writer::flush();
     if let Some(g) = PENDING_GAME.lock().ok().and_then(|mut p| p.take()) {
-        let _ = install::set_launcher_lines(&[("Game".into(), g.into())], &[]);
+        let _ = install::set_launcher_lines(&[("Game".into(), g)], &[]);
     }
     // Android: the program is the system's app process, not ours to start - the launch intent starts the app afresh
     // (it reads launcher.txt's Game line like the desktop).
@@ -820,7 +875,7 @@ pub fn restart() {
     if let Ok(exe) = std::env::current_exe() {
         // `--tnm <folder>` and DXVIEW_TNM would override the Game line: left out of the new start.
         let args = own_args();
-        if std::process::Command::new(exe).args(args).env_remove("DXVIEW_TNM").spawn().is_ok() {
+        if std::process::Command::new(exe).args(args).env_remove("DXVIEW_TNM").env_remove("DXVIEW_OVERHAUL").spawn().is_ok() {
             std::process::exit(0);
         }
     }

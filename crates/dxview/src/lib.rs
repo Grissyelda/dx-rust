@@ -157,6 +157,10 @@ pub fn run() {
     // The launcher's Game row / Settings > Mods (or `--tnm <folder>`): The Nameless Mod instead of Deus Ex. Phones
     // that play Classic without mods (gpuinit::modern_capable) don't take it.
     let tnm = if platform::classic_only() { None } else { tnmmode::pick(&mut args) };
+    // Or an overhaul, a game of its own the same way.
+    if tnm.is_none() && !platform::classic_only() {
+        unreal_pkg::anymod::set_overhaul(overhaul::pick(&mut args));
+    }
     #[cfg(target_os = "android")]
     let root = {
         let _ = &game_arg;

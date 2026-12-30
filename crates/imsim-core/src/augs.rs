@@ -63,11 +63,12 @@ impl Aug {
     pub fn value(&self) -> f32 {
         self.def.values[self.level.min(3)]
     }
-    /// F-key slot 0..9 (F3..F12), if any.
+    /// F-key slot 0..9 (F3..F12), if any; 10 is the one past them, which an overhaul with more slots than there are
+    /// F-keys has (the game gives it a letter).
     /// uc: Augmentation.GetHotKey
     pub fn key(&self) -> Option<usize> {
         let k = self.hotkey - 3;
-        (0..=9).contains(&k).then_some(k as usize)
+        (0..=10).contains(&k).then_some(k as usize)
     }
 }
 

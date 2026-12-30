@@ -423,6 +423,8 @@ pub(super) fn art_bands(f: &Frame) -> Vec<(i32, i32, i32)> {
 pub(super) fn action_enabled(win: &Win, action: u8, key: &str) -> bool {
     match &win.body {
         Body::NewGame(ng) if action == 5 && key == "START" => !ng.name.text.is_empty(),
+        // An overhaul's own extra buttons lead to screens of its that DX RUST doesn't draw yet.
+        Body::NewGame(_) if action == 5 && crate::overhaul::active() => false,
         Body::SaveLoad(sl) if action == 5 && (key == "LOAD" || key == "DELETE") => sl.sel.and_then(|r| sl.game(r)).is_some(),
         Body::SaveLoad(sl) if action == 5 && key == "SAVE" => sl.sel.is_some() && !sl.edit.get().trim().is_empty() && crate::save::can_save(false),
         Body::Host(h) if action == ACT_START => h.open && h.all_ready,

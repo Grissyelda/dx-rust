@@ -278,7 +278,8 @@ pub fn build(classes: &mut unreal_pkg::classes::ClassDb) -> Abilities {
                 f(&d, "LevelValues", 3),
             ],
             location: i(&d, "AugmentationLocation", 0).clamp(0, 6) as u8,
-            always_active: b(&d, "bAlwaysActive"),
+            // (An overhaul that sorts its augmentations into kinds: the first kind is always on.)
+            always_active: b(&d, "bAlwaysActive") || (crate::overhaul::active() && matches!(unreal_pkg::props::find(&d, "AugmentationType"), Some(Value::Byte(0)))),
             rate_scales: c == "AugCloak" || c == "AugRadarTrans",
             power: c == "AugPower",
             activate_sound: path(&d, "ActivateSound"),
@@ -391,6 +392,13 @@ pub const AUG_KEYS: [KeyCode; 10] = [
     KeyCode::F12,
 ];
 
+/// The key for an augmentation past F12 (an overhaul's), and what a hotkey is called.
+const PAST_F12: KeyCode = KeyCode::KeyL;
+
+pub fn key_label(hotkey: i32) -> String {
+    if hotkey > 12 { "L".into() } else { format!("F{hotkey}") }
+}
+
 #[derive(Default)]
 pub struct Ticks {
     heal: f32,
@@ -489,7 +497,7 @@ pub fn abilities_system(
 
     // DeusExPlayer.ActivateAugmentation: with no energy, the message and the first aug's deactivate sound.
     if !ph.dead && !crate::inventory_screen::screen_open() {
-        for (k, key) in AUG_KEYS.iter().enumerate() {
+        for (k, key) in AUG_KEYS.iter().chain(crate::overhaul::active().then_some(&PAST_F12)).enumerate() {
             if !keys.just_pressed(*key) {
                 continue;
             }

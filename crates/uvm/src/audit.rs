@@ -46,13 +46,15 @@ pub fn bodies(prog: &Program) -> Vec<Body> {
         w.needs.dedup();
         out.push(Body { class: c.name, name, needs: w.needs });
     };
-    for c in prog.classes.values().filter(|c| c.runs) {
-        for f in c.funcs.values() {
+    for c in prog.classes.values() {
+        for f in c.funcs.values().filter(|f| f.theirs) {
             one(c, Nm::NONE, Some(f), &f.code, f.name.to_string());
         }
         for (n, s) in &c.states {
-            one(c, *n, None, &s.code, format!("state {n}"));
-            for f in s.funcs.values() {
+            if s.theirs {
+                one(c, *n, None, &s.code, format!("state {n}"));
+            }
+            for f in s.funcs.values().filter(|f| f.theirs) {
                 one(c, *n, Some(f), &f.code, format!("{n}.{}", f.name));
             }
         }
@@ -94,7 +96,7 @@ impl Walk<'_> {
             }
         }
         let f = f?;
-        let own = self.prog.classes.get(&f.class).is_some_and(|c| c.runs);
+        let own = f.theirs;
         if !own || f.is_native() {
             self.needs.push(Need { class: f.class, name: f.name, native: f.is_native() });
         }

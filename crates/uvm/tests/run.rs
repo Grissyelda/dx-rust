@@ -54,6 +54,7 @@ fn func(name: &str, params: &[(&str, u32)], locals: &[&str], ret: bool, st: Vec<
         flags: 0,
         native: 0,
         code: Code { st, labels: Vec::new() },
+        theirs: true,
     })
 }
 
@@ -85,7 +86,7 @@ fn program(funcs: Vec<Arc<Func>>, states: Vec<(&str, State)>) -> Arc<Program> {
             parent: n("Object"),
             props: ["Count", "Seen"].map(|x| Prop { name: n(x), kind: Kind::Int, dim: 1, flags: 0 }).to_vec(),
             funcs: funcs.into_iter().map(|f| (f.name, f)).collect(),
-            states: states.into_iter().map(|(k, s)| (n(k), s)).collect(),
+            states: states.into_iter().map(|(k, s)| (n(k), State { theirs: true, ..s })).collect(),
             defaults: HashMap::from([(n("Count"), Val::Int(5))]),
             runs: true,
         },

@@ -100,7 +100,7 @@ pub const MODS: &[ModDef] = &[
         name: "GMDX (outfit boxes)",
         kind: ModKind::Addon,
         marker: "System/GMDXUI.u",
-        help: "GMDX Augmented Edition's hiding places for Augmentique's outfits: choose its folder (perks are built in now)",
+        help: "GMDX Augmented Edition's hiding places for Augmentique's outfits: choose its folder (to play GMDX itself, see its own page)",
     },
 ];
 
@@ -384,7 +384,8 @@ pub fn set_suspended(on: bool) -> bool {
 }
 
 pub fn suspended() -> bool {
-    SUSPENDED.load(std::sync::atomic::Ordering::Relaxed)
+    // (An overhaul is the game itself, not something laid over it.)
+    !crate::anymod::overhaul_on() && SUSPENDED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// The ids of every enabled mod (multiplayer checks that a room's players run the same ones). None while suspended.

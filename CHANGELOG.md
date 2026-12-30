@@ -8,7 +8,12 @@
   own page lists its maps: *Play* starts a new game there. The scripts of its own missions, triggers and
   objects run, in a closed engine that can reach neither your files nor the network and stops a script that never ends.
   Its people, weapons and items keep their own numbers, names and looks and run their scripts too (being tested):
-  what hurts them, what they do when hit or killed, whose side they are on. Overhauls that change the game's code can't be played yet; they are on the [roadmap](ROADMAP.md).
+  what hurts them, what they do when hit or killed, whose side they are on.
+- **Overhauls play as games of their own** (early): a mod that changes the game's own code, such as GMDX: Augmented
+  Edition, starts from its *Play It* button in *Settings > Mods* or the launcher's *Game* row, from your own copy, with
+  its own saves. Its maps, items, people, numbers, looks, difficulty menu, mission scripts and new triggers and objects
+  are used. The player, the weapons, how enemies fight and the screens still follow DX RUST's rules, with the
+  overhaul's numbers; those come next. Only what an overhaul changes from the original is run.
 - **Diegetic Healing, redone**: hold Alt with a medkit (controller: LT) and JC himself stands before you as a hologram, coat,
   shades and outfit included, breathing, each part of him colored by its health. He opens on the part that is worst
   off and turns a little toward the medkit; a tag shows its health and what the medkit will give. Treating it runs a

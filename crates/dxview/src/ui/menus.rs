@@ -163,6 +163,8 @@ impl Keys {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum MsgPurpose {
     Exit,
+    /// An overhaul's difficulty menu asks before it goes on (overhaul::difficulty_yes).
+    Difficulty,
     /// The Nameless Mod's in-game menu: back to the title screen.
     TitleScreen,
     AskToTrain,

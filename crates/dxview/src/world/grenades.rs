@@ -73,6 +73,15 @@ struct NpcThrow {
 
 static NPC_THROWS: std::sync::Mutex<Vec<NpcThrow>> = std::sync::Mutex::new(Vec::new());
 
+/// proxRadius a mod's script gave a placed mine: (its actor, units).
+static REACH: std::sync::Mutex<Vec<(usize, f64)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_reach(actor: usize, r: f64) {
+    if let Ok(mut q) = REACH.lock() {
+        q.push((actor, r));
+    }
+}
+
 /// Queue a pawn's grenade (thrower = its blocker), spawned by grenade_system on its next run.
 /// The Nameless Mod's glops (NapalmGlop / ConcussionGlop: a blob that sticks where it lands and goes off when its
 /// fuse runs out): flown and blown up by the grenade system. `from` None = the player's.
@@ -255,6 +264,10 @@ pub fn attach_grenades(
         if !is_grenade_class(&a.props) || (crate::tnmmode::active() && a.class.eq_ignore_ascii_case("TripProj")) {
             continue;
         }
+        // (A hidden one is only a mark for a script: where a trap's grenades are thrown from.)
+        if matches!(find(&a.props, "bHidden"), Some(Value::Bool(true))) {
+            continue;
+        }
         let l = a.location();
         let prox = matches!(
             find(&a.props, "bProximityTriggered"),
@@ -311,6 +324,11 @@ pub fn grenade_system(
     // Optional (setting RadarCloak): placed mines miss a radar-cloaked player (Radar Transparency or camo).
     let radar_cloaked = crate::optfixes::radar_cloak() && (ph.camo || crate::abilities::aug("AugRadarTrans").is_some());
     let lvl = &level.0;
+    for (a, r) in REACH.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        for (_, mut g, _) in q.iter_mut().filter(|(_, g, _)| g.net == a as u32 + 1) {
+            g.prox_radius = r;
+        }
+    }
     // New grenades (the player's, then pawns': those carry their own velocity and blast radius).
     let npc_throws = NPC_THROWS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
     // Multiplayer: grenades are the host's. A joiner's own throws go to him (and come back as his copies of the

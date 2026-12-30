@@ -257,7 +257,7 @@ impl Vm {
     }
 
     fn script_of(&self, class: Nm, state: Nm, event: Nm) -> Option<&Arc<Func>> {
-        self.prog.find(class, state, event).filter(|f| !f.is_native() && self.prog.classes.get(&f.class).is_some_and(|c| c.runs))
+        self.prog.find(class, state, event).filter(|f| !f.is_native() && f.theirs)
     }
 
     // ---- Variables ----
@@ -493,9 +493,9 @@ impl Vm {
         i.run = None;
         let label = if label.is_none() { W.begin } else { label };
         // The nearest class's version of the state that has the label.
-        let code = prog.state_chain(class, to).find_map(|(c, s)| {
+        let code = prog.state_chain(class, to).find_map(|(_, s)| {
             let at = s.code.labels.iter().find(|l| l.0 == label)?.1;
-            prog.classes.get(&c).is_some_and(|c| c.runs).then(|| (s.code.clone(), at))
+            s.theirs.then(|| (s.code.clone(), at))
         });
         if let Some((code, at)) = code {
             let pc = code.at(at);
@@ -792,7 +792,7 @@ impl Vm {
 
     /// Run a function whoever has it: the mod's script, the engine's own, or the game's stand-in.
     pub fn invoke(&mut self, host: &mut dyn Host, this: This, func: &Arc<Func>, vals: &mut [Val]) -> Val {
-        if !func.is_native() && self.prog.classes.get(&func.class).is_some_and(|c| c.runs) {
+        if !func.is_native() && func.theirs {
             return self.run_func(host, this, func, vals);
         }
         if func.is_native() {

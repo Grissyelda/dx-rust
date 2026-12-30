@@ -180,7 +180,10 @@ one off).
 works and what doesn't yet, and lists its maps to play. Maps, textures, sounds, models and conversations work, and the
 scripts of a mod's own missions, triggers and objects run, in a closed engine that can't reach your files or the network.
 Its own people, weapons and items keep their own numbers, names and looks, act like the original they are built on and have
-begun to run their scripts (being tested). Overhauls that change the game's code can't be played yet.
+begun to run their scripts (being tested). Overhauls that change the game's
+code, such as GMDX: Augmented Edition, play as games of their own with their own saves (*Play It* on their row, or the
+launcher's *Game* row). That is early: their maps, items, people, numbers, difficulty and mission scripts are used, while the
+player, weapons, enemy behavior and screens still follow DX RUST's rules.
 
 With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),

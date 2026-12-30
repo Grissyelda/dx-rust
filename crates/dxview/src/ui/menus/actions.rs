@@ -84,6 +84,11 @@ pub(super) fn menu_action(b: &MenuBtn, _hud: &mut ClassicHud, assets: &mut Runti
             out.push(Act::Msg(pstr(&d, "MessageBoxTitle"), pstr(&d, "ExitMessage"), true, MsgPurpose::Exit));
         }
         7 if crate::tnmmode::active() => tnm_menu_key(assets, &b.key, out),
+        7 if crate::overhaul::active() => match crate::overhaul::difficulty(assets, &b.key) {
+            Some(crate::overhaul::Picked::Start(d)) => out.push(Act::Push(format!("MenuScreenNewGame:{d}"))),
+            Some(crate::overhaul::Picked::Ask(t, q)) => out.push(Act::Msg(t, q, true, MsgPurpose::Difficulty)),
+            None => {}
+        },
         7 => {
             // MenuSelectDifficulty.ProcessCustomMenuButton.
             let diff = match b.key.as_str() {
@@ -370,6 +375,11 @@ pub(super) fn box_answer(st: &mut Menus, top: usize, yes: bool, hud: &mut Classi
         MsgPurpose::Exit => {
             if yes {
                 acts.push(Act::Quit);
+            }
+        }
+        MsgPurpose::Difficulty => {
+            if let Some(d) = yes.then(|| crate::overhaul::difficulty_yes(assets)).flatten() {
+                acts.push(Act::Push(format!("MenuScreenNewGame:{d}")));
             }
         }
         MsgPurpose::AskToTrain => {

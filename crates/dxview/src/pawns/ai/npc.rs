@@ -1035,7 +1035,7 @@ impl Npc {
     }
 
     /// GetPawnAllianceType == ALLIANCE_Friendly.
-    pub(super) fn friendly(&self, alliance: &str) -> bool {
+    pub fn friendly(&self, alliance: &str) -> bool {
         !alliance.is_empty()
             && (alliance.eq_ignore_ascii_case(&self.alliance)
                 || self.alliances.friendly_to(alliance))

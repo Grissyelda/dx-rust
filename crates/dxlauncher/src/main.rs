@@ -151,6 +151,9 @@ struct Launcher {
     /// (launcher.txt Game=tnm).
     tnm: String,
     play_tnm: bool,
+    /// Overhauls added in the game's Settings > Mods, and the one played (launcher.txt Game=any.<id>).
+    overhauls: Vec<unreal_pkg::anymod::AnyMod>,
+    play_other: Option<String>,
     job: Option<std::sync::Arc<std::sync::Mutex<Job>>>,
     /// The updater (crate dxupdate, shared with the game): which builds (settings.txt UpdateChannel), the check or
     /// download running, whether it was asked for (the one at the start only speaks up when there's something), and
@@ -209,6 +212,8 @@ impl Launcher {
             found: Default::default(),
             tnm: lk.iter().find(|(k, _)| k == "TNMPath").map(|(_, v)| v.clone()).unwrap_or_default(),
             play_tnm: lk.iter().any(|(k, v)| k == "Game" && v.eq_ignore_ascii_case("tnm")),
+            overhauls: Vec::new(),
+            play_other: lk.iter().find(|(k, _)| k == "Game").and_then(|(_, v)| v.strip_prefix("any.")).map(str::to_string),
             job: None,
             nightly: get("UpdateChannel").is_some_and(|v| v > 0.5),
             updating: None,
@@ -219,6 +224,9 @@ impl Launcher {
             l.updating = Some(dxupdate::Worker::check(l.channel()));
         }
         l.try_art();
+        l.overhauls = modkit::install::others();
+        let game_dir = PathBuf::from(&l.game);
+        l.overhauls.retain(|m| unreal_pkg::anymod::looks_like_overhaul(&game_dir, m));
         if !assets.is_empty() {
             l.apply_assets(&assets, false);
         }
@@ -280,7 +288,15 @@ impl Launcher {
         if !self.tnm.is_empty() {
             lk.push(("TNMPath".to_string(), self.tnm.clone()));
         }
-        lk.push(("Game".to_string(), if self.play_tnm && self.tnm_found() { "tnm" } else { "dx" }.to_string()));
+        let game = match self.other() {
+            Some(m) => format!("any.{}", m.id),
+            None if self.play_tnm && self.tnm_found() => "tnm".to_string(),
+            None => "dx".to_string(),
+        };
+        if let Some(m) = self.other().filter(|m| !lk.iter().any(|(k, _)| k.strip_prefix("Any.").is_some_and(|i| i.eq_ignore_ascii_case(&m.id)))) {
+            lk.push((format!("Any.{}", m.id), m.path.display().to_string()));
+        }
+        lk.push(("Game".to_string(), game));
         if !self.assets.is_empty() {
             lk.push(("ModAssets".to_string(), self.assets.clone()));
         }
@@ -321,6 +337,25 @@ impl Launcher {
                 false
             }
         }
+    }
+
+    /// The overhaul chosen to play.
+    fn other(&self) -> Option<&unreal_pkg::anymod::AnyMod> {
+        let id = self.play_other.as_ref()?;
+        self.overhauls.iter().find(|m| m.id.eq_ignore_ascii_case(id))
+    }
+
+    /// The Game row's next choice: Deus Ex, The Nameless Mod where it's set up, each overhaul.
+    fn next_game(&mut self) {
+        let at = self.other().and_then(|m| self.overhauls.iter().position(|o| o.id == m.id));
+        let was_tnm = at.is_none() && self.play_tnm && self.tnm_found();
+        let next = match at {
+            Some(i) => self.overhauls.get(i + 1),
+            None if was_tnm || !self.tnm_found() => self.overhauls.first(),
+            None => None,
+        };
+        self.play_other = next.map(|m| m.id.clone());
+        self.play_tnm = at.is_none() && !was_tnm && self.play_other.is_none() && (self.tnm_found() || self.browse_tnm());
     }
 
     fn tnm_found(&self) -> bool {
@@ -663,7 +698,11 @@ impl Launcher {
         let (editing, cur, game) = (self.editing, self.cur, self.game.clone());
         let (mode, res, translucent) = (self.mode, self.res, self.translucent);
         let mods_summary = self.mods_summary();
-        let game_label = if self.play_tnm && self.tnm_found() { "Nameless Mod" } else { "Deus Ex" };
+        let game_label = match self.other() {
+            Some(m) => m.name(),
+            None if self.play_tnm && self.tnm_found() => "Nameless Mod".to_string(),
+            None => "Deus Ex".to_string(),
+        };
         let (update_label, channel_label) = (self.update_label(), if self.nightly { "Nightly" } else { "Releases" });
         let updating = matches!(self.updating.as_ref().map(|w| w.state()), Some(dxupdate::State::Working(..)));
         let page = self.mods_page;
@@ -783,7 +822,7 @@ impl Launcher {
             {
                 action_button(&mut c, a, cx + ROW_X, row_y(5), LABEL_W, "Game", stof(Wid::Game));
                 let vcol = a.btn(if stof(Wid::Game) >= 1 { 1 } else { 0 });
-                info_button(&mut c, a, cx + ROW_X + INFO_X, row_y(5), INFO_W, game_label, vcol);
+                info_button(&mut c, a, cx + ROW_X + INFO_X, row_y(5), INFO_W, &game_label, vcol);
                 hits.push((Wid::Game, (cx + ROW_X, row_y(5), INFO_X + INFO_W, 19), true));
             }
             // Row 6: the updater, and which builds it looks at.
@@ -930,14 +969,11 @@ impl Launcher {
             Wid::Game if back => {
                 if self.browse_tnm() {
                     self.play_tnm = true;
+                    self.play_other = None;
                 }
             }
             Wid::Game => {
-                if self.play_tnm && self.tnm_found() {
-                    self.play_tnm = false;
-                } else if self.tnm_found() || self.browse_tnm() {
-                    self.play_tnm = true;
-                }
+                self.next_game();
             }
             Wid::Install => self.install_download(),
             Wid::Update => self.update_pressed(),

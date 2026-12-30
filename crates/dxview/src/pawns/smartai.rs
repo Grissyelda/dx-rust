@@ -65,7 +65,7 @@ pub fn indicators() -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct SmartState {
     /// The pawn's own VisibilityThreshold, HearingThreshold, SurprisePeriod and EnemyTimeout.
-    base: Option<[f32; 4]>,
+    pub base: Option<[f32; 4]>,
     /// Suppressive fire: seconds left shooting at where the enemy was last seen.
     pub sfire: f32,
     /// bSpottedPlayer: saw the player during this fight.
@@ -221,7 +221,8 @@ pub fn tune(npc: &mut Npc, class: &str, dt: f32) {
     }
     if on() {
         let mil = *npc.smart.military.get_or_insert_with(|| military(class));
-        if mil {
+        // (An overhaul fits its people to the difficulty itself.)
+        if mil && !crate::overhaul::active() {
             let d = crate::travel::combat_difficulty();
             if d <= 1.0 {
                 vis = vis.max(0.010);

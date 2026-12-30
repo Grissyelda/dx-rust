@@ -472,6 +472,9 @@ pub fn dir() -> PathBuf {
     if crate::tnmmode::active() {
         return unreal_pkg::paths::data_dir().join("TNMSave");
     }
+    if let Some(d) = crate::overhaul::save_dir() {
+        return d;
+    }
     unreal_pkg::paths::data_dir().join("Save")
 }
 

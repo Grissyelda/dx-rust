@@ -196,7 +196,7 @@ pub(super) fn draw_active(
                 );
             }
             if let Some(f) = font {
-                let label = format!("F{hotkey}");
+                let label = crate::abilities::key_label(*hotkey as i32);
                 c.text(
                     f,
                     x + 16,

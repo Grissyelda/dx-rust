@@ -50,6 +50,12 @@ pub(crate) fn setup_mods(root: &String) {
             }
         }
     }
+    // An overhaul is played by itself: only the packs that change how things look go with it.
+    let over = crate::overhaul::active();
+    if over {
+        use unreal_pkg::mods::ModKind as K;
+        enabled.retain(|(m, _)| matches!(m.kind, K::HdTextures | K::DdsTextures | K::ReliefMaps));
+    }
     let mut mods: Vec<PathBuf> = enabled
         .iter()
         .filter(|(m, _)| m.kind == unreal_pkg::mods::ModKind::Overlay)
@@ -75,7 +81,7 @@ pub(crate) fn setup_mods(root: &String) {
     // Mods without support of their own (unreal_pkg::anymod): Any.<id>= / AnyOn.<id>= in launcher.txt, or
     // DXVIEW_ANYMODS (';'-separated folders) for test runs.
     let mut others = unreal_pkg::anymod::from_lines(&launcher_lines);
-    others.retain(|m| m.on && !env_on!("DXVIEW_NO_MODS") && !platform::classic_only());
+    others.retain(|m| m.on && !over && !env_on!("DXVIEW_NO_MODS") && !platform::classic_only());
     if let Some(v) = env_val!("DXVIEW_ANYMODS") {
         others.extend(v.split(';').filter(|d| !d.trim().is_empty()).map(|d| {
             let path = PathBuf::from(d.trim());

@@ -173,17 +173,22 @@ pub struct Installed {
     pub other: Option<(AnyMod, Report)>,
 }
 
+/// The one mod with support of its own (its outfit boxes) that is an overhaul too.
+const PLAYABLE: &str = "gmdx";
+
 /// Take a folder the player unpacked himself as a mod, where it is.
 pub fn add_folder(dir: &Path) -> Result<Installed, String> {
     if same_folder(dir) {
         return Err("That's your Deus Ex folder itself. Choose the mod's own folder.".into());
     }
     let mods = find_mods(dir);
+    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "mod".into());
     if !mods.is_empty() {
         switch_on(&mods)?;
-        return Ok(Installed { folder: dir.to_path_buf(), files: 0, mods, other: None });
+        // (GMDX is a game to play as well as a place outfits are hidden in.)
+        let other = if mods.iter().any(|(id, _)| *id == PLAYABLE) { add_other(dir, &name)? } else { None };
+        return Ok(Installed { folder: dir.to_path_buf(), files: 0, mods, other });
     }
-    let name = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "mod".into());
     let other = add_other(dir, &name)?.ok_or("Nothing in this folder is a Deus Ex mod: no maps, textures, sounds or packages, in it or up to three folders down.")?;
     Ok(Installed { folder: dir.to_path_buf(), files: 0, mods: Vec::new(), other: Some(other) })
 }
@@ -220,11 +225,14 @@ pub fn others() -> Vec<AnyMod> {
     let mut v = anymod::from_lines(&lines);
     let assets = lines.iter().find(|(k, _)| k.eq_ignore_ascii_case("ModAssets")).map(|(_, v)| PathBuf::from(v.trim()));
     if let Some(a) = assets.filter(|a| a.is_dir()) {
-        let taken: Vec<PathBuf> = unreal_pkg::mods::scan(&a).into_iter().map(|(_, p)| p).collect();
+        let taken: Vec<(&str, PathBuf)> = unreal_pkg::mods::scan(&a).into_iter().map(|(m, p)| (m.id, p)).collect();
         let mut subs: Vec<PathBuf> = std::fs::read_dir(&a).map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect()).unwrap_or_default();
         subs.sort();
         for d in subs {
-            let known = taken.iter().any(|t| t.starts_with(&d)) || v.iter().any(|m| m.path == d) || find_tnm(&d).is_some();
+            let inside = |t: &&(&str, PathBuf)| t.1.starts_with(&d);
+            // (GMDX's folder also carries other supported mods; it is still a game to play.)
+            let playable = taken.iter().filter(inside).any(|t| t.0 == PLAYABLE);
+            let known = (!playable && taken.iter().any(|t| inside(&t))) || v.iter().any(|m| m.path == d) || find_tnm(&d).is_some();
             if !known && anymod::root_of(&d).is_some() {
                 let id = anymod::id_for(&d.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
                 v.push(AnyMod { id, path: d, on: false });
@@ -298,8 +306,12 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
         return Ok(Installed { folder: dest, files, mods, other });
     }
     switch_on(&mods)?;
+    let other = match mods.iter().find(|(id, _)| *id == PLAYABLE) {
+        Some((_, at)) => add_other(at, &folder)?,
+        None => None,
+    };
     progress(1.0, "Done");
-    Ok(Installed { folder: dest, files, mods, other: None })
+    Ok(Installed { folder: dest, files, mods, other })
 }
 
 /// Switch supported mods on where they were found.

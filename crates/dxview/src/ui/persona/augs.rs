@@ -235,7 +235,7 @@ pub(super) fn draw_augs(
                 HAlign::Left,
                 VAlign::Top,
                 crate::menuui::h_col(7),
-                &format!("F{}", a.hotkey),
+                &crate::abilities::key_label(a.hotkey),
             );
         }
         if let Some(t) = &chicklet {

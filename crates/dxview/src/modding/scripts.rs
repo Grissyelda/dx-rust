@@ -37,7 +37,7 @@ pub fn prepare() {
     let mods = unreal_pkg::anymod::active();
     let code: Vec<std::path::PathBuf> =
         mods.iter().filter_map(|m| unreal_pkg::anymod::root_of(&m.path)).flat_map(|r| unreal_pkg::anymod::code_packages(&r)).collect();
-    if code.is_empty() || crate::tnmmode::active() || env_on!("DXVIEW_NO_MODSCRIPTS") {
+    if (code.is_empty() && !crate::overhaul::active()) || crate::tnmmode::active() || env_on!("DXVIEW_NO_MODSCRIPTS") {
         let _ = PROGRAM.set(None);
         return;
     }
@@ -51,9 +51,19 @@ fn load(root: &std::path::Path, code: &[std::path::PathBuf]) -> Option<Arc<Progr
     let t = std::time::Instant::now();
     let mut p = Program::default();
     for name in unreal_pkg::anymod::GAME_CODE {
-        let at = unreal_pkg::paths::find_ci(&root.join("System"), &format!("{name}.u"));
-        if let Some(pkg) = at.and_then(|a| unreal_pkg::Package::open(a).ok()) {
+        let at = unreal_pkg::paths::original(&root.join("System").join(format!("{name}.u")));
+        if let Some(pkg) = at.and_then(|a| unreal_pkg::Package::open_exact(&a).ok()) {
             p.add(&pkg, name, false);
+        }
+    }
+    // An overhaul's changed copies of them.
+    if let Some(o) = unreal_pkg::anymod::overhaul() {
+        for at in unreal_pkg::anymod::overhaul_code(&o.path) {
+            let name = at.file_stem()?.to_string_lossy().to_string();
+            if let Ok(pkg) = unreal_pkg::Package::open_exact(&at) {
+                let (new, changed, bodies) = p.add_over(&pkg, &name, crate::overhaul::take);
+                println!("SCRIPTS {}: {name} has {new} new classes and {changed} changed ones; {bodies} of its functions run", o.name());
+            }
         }
     }
     for path in code {
@@ -353,6 +363,8 @@ const LEVEL: Obj = Obj(2);
 const FLAGS: Obj = Obj(3);
 const GAME: Obj = Obj(4);
 const MISSION_SCRIPT: Obj = Obj(5);
+/// The player's root window: only its text functions are answered.
+const ROOT: Obj = Obj(6);
 /// Level::actors index + this.
 const ACTORS: u32 = 16;
 /// Things scripts make.
@@ -377,6 +389,8 @@ enum MadeKind {
     Asked,
     /// An item, dropped into the world.
     Item,
+    /// A grenade: on its way with the Velocity the script gives it.
+    Thrown,
     /// One the player has.
     Held,
     /// A goal of the player's log, by name.
@@ -438,6 +452,8 @@ struct PawnView {
     blocker: usize,
     state: &'static str,
     by_player: bool,
+    /// To the player: 0 friendly, 1 neutral, 2 hostile.
+    side: u8,
 }
 
 /// The game for one run of the scripts.
@@ -567,7 +583,7 @@ impl World<'_> {
     fn everything(&self) -> Vec<Obj> {
         let mut v: Vec<Obj> = vec![PLAYER];
         v.extend((0..self.lvl.actors.len()).map(World::obj));
-        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Held | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
+        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
         made.sort();
         v.extend(made);
         v.retain(|o| !uvm::Host::gone(self, *o));
@@ -615,6 +631,8 @@ impl World<'_> {
         let is = |w: &mut Self, b: &str| w.is_a(class, Nm::new(b));
         let kind = if is(self, "ScriptedPawn") || is(self, "DeusExDecoration") {
             MadeKind::New
+        } else if is(self, "ThrownProjectile") {
+            MadeKind::Thrown
         } else if is(self, "Inventory") {
             MadeKind::Item
         } else if is(self, "Info") || is(self, "Triggers") || is(self, "Keypoint") || self.prog.classes.get(&class).is_some_and(|c| c.runs) {
@@ -643,6 +661,10 @@ impl World<'_> {
             vm.begin(self, o);
         }
         Val::Obj(o)
+    }
+
+    fn class_of_player(&self) -> Nm {
+        uvm::Host::class_of(self, PLAYER).unwrap_or(Nm::NONE)
     }
 
     fn note(&mut self, class: Nm, what: Nm) {
@@ -712,12 +734,13 @@ const PARTS: [&str; 6] = ["HealthHead", "HealthTorso", "HealthArmLeft", "HealthA
 
 impl uvm::Host for World<'_> {
     fn class_of(&self, o: Obj) -> Option<Nm> {
-        static N: LazyLock<[Nm; 4]> = LazyLock::new(|| ["JCDentonMale", "LevelInfo", "FlagBase", "DeusExGameInfo"].map(Nm::new));
+        static N: LazyLock<[Nm; 5]> = LazyLock::new(|| ["JCDentonMale", "LevelInfo", "FlagBase", "DeusExGameInfo", "DeusExRootWindow"].map(Nm::new));
         match o {
             PLAYER => Some(PLAYER_CLASS.get().copied().unwrap_or(N[0])),
             LEVEL => Some(N[1]),
             FLAGS => Some(N[2]),
             GAME => Some(N[3]),
+            ROOT => Some(N[4]),
             _ if o.0 >= MADE => self.k.made.get(&o).map(|m| m.class),
             _ if o.0 >= ACTORS => self.k.classes.get((o.0 - ACTORS) as usize).copied(),
             _ => None,
@@ -759,9 +782,12 @@ impl uvm::Host for World<'_> {
                     "drugeffecttimer" => Val::Float(self.ph.drug_timer),
                     "credits" => Val::Int(self.inv.credits as i32),
                     "flagbase" => Val::Obj(FLAGS),
+                    "rootwindow" => Val::Obj(ROOT),
                     "name" => Val::Name(Nm::new("JCDentonMale0")),
                     "bindname" => Val::str("JCDenton"),
                     "class" => return uvm::Host::class_of(self, o).map(Val::Class),
+                    "bhardcoremode" => Val::Bool(self.fl.get_bool(crate::overhaul::HARDCORE)),
+                    "bhardcoreunlocked" => Val::Bool(true),
                     "combatdifficulty" => Val::Float(crate::travel::combat_difficulty()),
                     _ => return None,
                 });
@@ -898,6 +924,11 @@ impl uvm::Host for World<'_> {
                 "sightradius" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "sightradius", v.float())),
                 "hearingthreshold" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "hearingthreshold", v.float())),
                 "baseaccuracy" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "baseaccuracy", v.float())),
+                "visibilitythreshold" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "visibilitythreshold", v.float())),
+                "surpriseperiod" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "surpriseperiod", v.float())),
+                "enemytimeout" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "enemytimeout", v.float())),
+                "emphitpoints" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "emphitpoints", v.float())),
+                "smartstraferate" => crate::ai::world_req(WorldReq::Number(Sel::Actor(a), "smartstraferate", v.float())),
                 "multiskins" | "skin" => {
                     self.k.dress.insert(a);
                 }
@@ -910,8 +941,20 @@ impl uvm::Host for World<'_> {
                 crate::scriptworld::push(ActorReq::Hide(one(a), v.truthy()));
                 return true;
             }
-            if low == "multiskins" || low == "skin" {
-                self.k.dress.insert(a);
+            match low {
+                "multiskins" | "skin" => {
+                    self.k.dress.insert(a);
+                }
+                // Shrunk to nothing is how scripts take a thing away without destroying it.
+                "drawscale" if v.float() < 0.01 => crate::scriptworld::push(ActorReq::Destroy(one(a))),
+                "hackstrength" => crate::devices::set_strength_of(a, v.float() as f64),
+                _ => {}
+            }
+            return false;
+        }
+        if self.k.mesh.contains(&a) {
+            if low == "proxradius" {
+                crate::grenades::set_reach(a, v.float() as f64);
             }
             return false;
         }
@@ -970,7 +1013,8 @@ impl uvm::Host for World<'_> {
                 v.retain(|o| vm.get(self, *o, W.owner).obj() == Some(me));
                 v
             }
-            "basedactors" | "touchingactors" => Vec::new(),
+            // (Objects that aren't actors: conversations, mostly. The game keeps those its own way.)
+            "basedactors" | "touchingactors" | "allobjects" => Vec::new(),
             _ => return None,
         };
         Some(list.into_iter().map(|o| vec![(1, Val::Obj(o))]).collect())
@@ -1029,6 +1073,7 @@ impl uvm::Host for World<'_> {
         let This::Obj(o) = this else { return None };
         match o {
             FLAGS => return self.flag_call(name, args),
+            ROOT => return (name == "stringtoname").then(|| Val::Name(Nm::new(&arg(0).text()))),
             GAME => {
                 if name == "reducedamage" {
                     // (Damage, type, whom, by): nothing in a game for one lessens it.
@@ -1079,6 +1124,16 @@ impl uvm::Host for World<'_> {
                 "blockreactions" | "resetreactions" | "setdistress" | "enablecheckdestloc" | "updateactorvisibility" | "standup" | "setweapon" | "setupweapon" | "dropweapon"
                 | "endcrouch" | "resetbasedpawnsize" | "setskinstyle" | "resetskinstyle" => {}
                 "switchtobestweapon" | "shoulddropweapon" => return Some(Val::Bool(true)),
+                "getpawnalliancetype" => {
+                    // (Friendly, neutral, hostile. Asked about the player as a rule.)
+                    let whom = arg(0).obj();
+                    let side = match whom {
+                        Some(PLAYER) => self.pawns.get(&a).map_or(1, |p| p.side),
+                        Some(o) => self.pawn(o).map_or(1, |(_, p)| if p.alliance == self.pawns[&a].alliance { 0 } else { 1 }),
+                        None => 1,
+                    };
+                    return Some(Val::Byte(side));
+                }
                 "sethomebase" => crate::ai::world_req(WorldReq::HomeAt(sel, d3(&arg(0)), arg(1).rot()[1])),
                 "catchfire" => crate::ai::world_req(WorldReq::Ignite(sel)),
                 "takedamage" | "takedamagebase" => {
@@ -1118,7 +1173,7 @@ impl uvm::Host for World<'_> {
                 "filterdamagetype" => return Some(Val::Bool(true)),
                 "shielddamage" => return Some(Val::Float(1.0)),
                 "modifydamage" => return Some(Val::Float(arg(0).float())),
-                "getpawnalliancetype" | "getalliancetype" | "isvalidenemy" => return None,
+                "getalliancetype" | "isvalidenemy" => return None,
                 _ => return None,
             }
             return done;
@@ -1371,6 +1426,8 @@ impl World<'_> {
                 return done;
             }
             "getplayerpawn" => return Some(Val::Obj(PLAYER)),
+            // The console is closed to scripts.
+            "consolecommand" => return Some(Val::str("")),
             "spawn" => return Some(self.spawn(vm, This::Obj(o), args)),
             "destroy" | "useonce" if self.k.made.get(&o).is_some_and(|m| m.kind == MadeKind::Held) => {
                 self.use_up(vm, o);
@@ -1682,6 +1739,7 @@ pub fn script_system(
                 blocker: n.blocker,
                 state: state_name(n),
                 by_player: n.killer_bind.eq_ignore_ascii_case("JCDenton"),
+                side: if n.hates("Player") { 2 } else if n.friendly("Player") { 0 } else { 1 },
             };
             (n.actor, p)
         })
@@ -1742,6 +1800,24 @@ pub fn script_system(
                 }
             }
             *live = placed;
+        }
+        if let Some(h) = crate::overhaul::take_begun() {
+            w.fl.set(crate::overhaul::HARDCORE, FlagValue::Bool(h), 0);
+        }
+        // What the overhaul's player does on coming to a map (every time, a loaded game too).
+        vm.add(PLAYER, w.class_of_player(), []);
+        for f in crate::overhaul::ARRIVALS {
+            if vm.handles(PLAYER, Nm::new(f)) {
+                println!("SCRIPTS {f}");
+                vm.event(&mut w, PLAYER, Nm::new(f), &[]);
+                // The health it gave people is what they have when whole.
+                let mut set: Vec<usize> = w.wounds.keys().map(|k| k.0).collect();
+                set.sort();
+                set.dedup();
+                for a in set {
+                    crate::ai::world_req(WorldReq::Whole(Sel::Actor(a)));
+                }
+            }
         }
         w.k.dead = pawns.iter().filter(|p| p.1.dead).map(|p| *p.0).collect();
     }
@@ -1893,7 +1969,7 @@ pub fn script_system(
         crate::reskin::request_actor(a, list);
     }
     // Pawns, decorations and items asked for, with whatever the script set on them since.
-    let mut new: Vec<(Obj, Made)> = w.k.made.iter().filter(|(_, m)| matches!(m.kind, MadeKind::New | MadeKind::Item) && m.actor.is_none()).map(|(o, m)| (*o, m.clone())).collect();
+    let mut new: Vec<(Obj, Made)> = w.k.made.iter().filter(|(_, m)| matches!(m.kind, MadeKind::New | MadeKind::Item | MadeKind::Thrown) && m.actor.is_none()).map(|(o, m)| (*o, m.clone())).collect();
     new.sort_by_key(|m| m.0);
     for (o, m) in new {
         let vars = vm.vars(o);
@@ -1901,7 +1977,15 @@ pub fn script_system(
         let (at, rot) = (d3(&of(W.location)), of(W.rotation).rot());
         let mut props: Vec<Property> = vars.iter().filter(|v| v.0 != W.location && v.0 != W.rotation).filter_map(|(n, v)| property(prog, *n, v)).collect();
         let class = prog.classes.get(&m.class).map_or_else(|| m.class.to_string(), |c| c.name.to_string());
-        if m.kind == MadeKind::Item {
+        if m.kind == MadeKind::Thrown {
+            let blast = match prog.starting(m.class, Nm::new("blastRadius")) {
+                Val::Float(f) if f > 0.0 => f as f64,
+                _ => 256.0,
+            };
+            crate::grenades::glop_throw(&dx_level::alias::of(&class), at, d3(&of(Nm::new("Velocity"))), Some(usize::MAX), blast);
+            w.k.made.remove(&o);
+            vm.remove(o);
+        } else if m.kind == MadeKind::Item {
             throws.0.push((dx_level::alias::of(&class), at, DVec3::ZERO, None, props));
             w.k.made.remove(&o);
             vm.remove(o);

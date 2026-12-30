@@ -487,6 +487,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
     // ---- who the player is now
     let arrive = match goal {
         Goal::NewGame(ng) => {
+            crate::overhaul::new_game();
             crate::stamina::refill();
             crate::marks::restore(&[]);
             crate::tnmpower::clear();

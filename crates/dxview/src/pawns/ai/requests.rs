@@ -85,6 +85,8 @@ pub enum WorldReq {
     MinParts(Sel, [f32; 6]),
     /// A number of the pawn's own that a mod's script changed: GroundSpeed, SightRadius, HearingThreshold, BaseAccuracy.
     Number(Sel, &'static str, f32),
+    /// The health it has now is what it has when whole.
+    Whole(Sel),
     /// One body part's health (P_*) set by a mod's script.
     Part(Sel, usize, f32),
     /// ScriptedPawn.SetAlliance: whose side it is on.
@@ -329,9 +331,25 @@ pub fn world_system(
                 WorldReq::Number(sel, what, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) => match *what {
                     "groundspeed" => npc.params.ground_speed = v.max(0.0) as f64,
                     "sightradius" => npc.sight_radius = v.max(0.0) as f64,
-                    "hearingthreshold" => npc.hear_threshold = *v,
-                    _ => npc.base_accuracy = *v,
+                    "emphitpoints" => npc.emp_hp = v.max(0.0),
+                    "smartstraferate" => npc.smart.strafe_rate = *v,
+                    "baseaccuracy" => npc.base_accuracy = *v,
+                    // (smartai.rs works these out each frame from what the pawn started with.)
+                    s => {
+                        let now = [npc.vis_threshold, npc.hear_threshold, npc.surprise, npc.enemy_timeout];
+                        let mut from = npc.smart.base.unwrap_or(now);
+                        let i = ["visibilitythreshold", "hearingthreshold", "surpriseperiod", "enemytimeout"].iter().position(|n| *n == s);
+                        if let Some(i) = i {
+                            from[i] = *v;
+                            npc.smart.base = Some(from);
+                            [npc.vis_threshold, npc.hear_threshold, npc.surprise, npc.enemy_timeout] = from;
+                        }
+                    }
                 },
+                WorldReq::Whole(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
+                    npc.hp_body.defaults = npc.hp_body.parts;
+                    npc.hp_body.total();
+                }
                 WorldReq::Part(sel, i, v) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.hp_body.parts[*i] = *v;
                     npc.hp_body.total();

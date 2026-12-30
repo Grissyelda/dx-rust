@@ -118,10 +118,13 @@ pub fn set_any(dirs: Vec<PathBuf>) {
 /// A file named `name` in one of those mods' `parent` (relative to the game folder), any case.
 fn in_any(parent: &Path, name: &str) -> Option<PathBuf> {
     let a = ANY.read().ok()?;
-    if a.is_empty() || crate::mods::suspended() || crate::anymod::is_game_code(name) || is_title_map(parent, name) {
+    if a.is_empty() || crate::mods::suspended() || is_title_map(parent, name) {
         return None;
     }
-    a.iter().find_map(|d| {
+    // (The game's own code comes from an overhaul alone, and only its classes and texts.)
+    let code = crate::anymod::is_game_code(name);
+    let read = name.rsplit_once('.').is_some_and(|(_, x)| x.eq_ignore_ascii_case("u") || x.eq_ignore_ascii_case("int"));
+    a.iter().filter(|d| !code || (read && crate::anymod::is_overhaul_root(d))).find_map(|d| {
         ci_in(&d.join(parent), name).or_else(|| crate::mods::find_rel(d, &parent.to_string_lossy()).and_then(|p| ci_in(&p, name)))
     })
 }
@@ -165,6 +168,11 @@ pub fn overlays() -> Vec<PathBuf> {
         return Vec::new();
     }
     STATE.read().ok().and_then(|g| g.as_ref().map(|s| s.1.clone())).unwrap_or_default()
+}
+
+/// The game's own file at `path` (inside the game folder), whatever a mod lays over it.
+pub fn original(path: &Path) -> Option<PathBuf> {
+    ci_in(path.parent()?, &path.file_name()?.to_string_lossy())
 }
 
 /// A file in `dir` named `name`, ignoring case (the game folders mix cases).

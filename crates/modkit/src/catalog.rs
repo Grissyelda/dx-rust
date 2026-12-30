@@ -46,7 +46,7 @@ pub const CATALOG: &[Entry] = &[
         page: "https://www.moddb.com/mods/give-me-deus-ex-augmented-edition",
         file_hints: &["gmdx"],
         provides: &["gmdx", "augmentique", "visibleattachments", "precipitation"],
-        about: "Augmentique outfits and Visible Attachments in one download. (Its perks and guard AI are built into Modern already.)",
+        about: "A whole overhaul of Deus Ex, played as a game of its own (its own row here), with Augmentique outfits and Visible Attachments for Deus Ex in the same download.",
     },
     Entry {
         id: "hdtp",

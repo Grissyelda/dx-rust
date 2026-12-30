@@ -23,6 +23,11 @@ pub fn set_strength(tag: &str, strength: f64) {
     }
 }
 
+/// The same for one actor.
+pub fn set_strength_of(actor: usize, strength: f64) {
+    set_strength(&format!("#actor{actor}"), strength);
+}
+
 /// SkillTech value (0.1 untrained .. 0.75 master).
 pub fn tech_skill() -> f64 {
     crate::abilities::skill("SkillTech") as f64
@@ -317,7 +322,11 @@ pub fn device_system(
     // Mission scripts: hackStrength set on the devices with a tag.
     for (tag, s) in STRENGTH_SETS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
         for (b, c) in blockers.list.iter().enumerate() {
-            if name_prop(&lvl.actors[c.actor].props, "Tag").eq_ignore_ascii_case(&tag) {
+            let this = match tag.strip_prefix("#actor") {
+                Some(n) => n.parse() == Ok(c.actor),
+                None => name_prop(&lvl.actors[c.actor].props, "Tag").eq_ignore_ascii_case(&tag),
+            };
+            if this {
                 hacking.strength.insert(b, s);
             }
         }

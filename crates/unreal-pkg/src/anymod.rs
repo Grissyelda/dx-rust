@@ -140,6 +140,14 @@ pub fn is_overhaul(game: &Path, root: &Path) -> bool {
     files(root).iter().any(|(_, p)| changed_code(&theirs, p).is_some())
 }
 
+/// Quicker, for a list: some copy of the game's own code in it differs in size from the game's.
+pub fn looks_like_overhaul(game: &Path, m: &AnyMod) -> bool {
+    let theirs = files(game);
+    let size = |p: &Path| std::fs::metadata(p).map(|m| m.len()).ok();
+    let own = |p: &Path| theirs.iter().find(|(_, o)| o.file_name().zip(p.file_name()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))).and_then(|(_, o)| size(o));
+    root_of(&m.path).is_some_and(|r| overhaul_code(&r).iter().any(|p| size(p) != own(p)))
+}
+
 /// For a mod's copy of a package of the game's own code that isn't the game's: how many of its classes are changed and
 /// added, by their script text (None inside: the game's isn't there to compare, or a copy without its text).
 fn changed_code(theirs: &[(&'static str, PathBuf)], path: &Path) -> Option<Option<(usize, usize)>> {
@@ -164,6 +172,40 @@ fn changed_code(theirs: &[(&'static str, PathBuf)], path: &Path) -> Option<Optio
     (added + changed > 0).then_some(Some((changed, added)))
 }
 
+/// An overhaul: the mod this run plays instead of Deus Ex (its folder laid out like the game's). Its changed copies of
+/// the game's own code are read in place of the game's for what they say about things - numbers, names, looks, new
+/// kinds - and its scripts run where they differ (dxview's scripts.rs).
+static OVERHAUL: std::sync::RwLock<Option<AnyMod>> = std::sync::RwLock::new(None);
+
+/// Before `activate`.
+pub fn set_overhaul(m: Option<AnyMod>) {
+    if let Ok(mut o) = OVERHAUL.write() {
+        *o = m.and_then(|m| Some(AnyMod { path: root_of(&m.path)?, ..m }));
+        OVERHAUL_ON.store(o.is_some(), std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+static OVERHAUL_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// This run plays an overhaul.
+pub fn overhaul_on() -> bool {
+    OVERHAUL_ON.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn overhaul() -> Option<AnyMod> {
+    OVERHAUL.read().ok()?.clone()
+}
+
+/// Whether `dir` is the overhaul's: its copies of the game's own code count.
+pub(crate) fn is_overhaul_root(dir: &Path) -> bool {
+    OVERHAUL.read().is_ok_and(|o| o.as_ref().is_some_and(|o| o.path == dir))
+}
+
+/// The game's own code the overhaul has changed copies of.
+pub fn overhaul_code(root: &Path) -> Vec<PathBuf> {
+    files(root).into_iter().map(|(_, p)| p).filter(|p| ext(p) == "u" && is_game_code(&format!("{}.u", stem(p)))).collect()
+}
+
 /// The mod's code packages under names of their own.
 pub fn code_packages(root: &Path) -> Vec<PathBuf> {
     files(root).into_iter().map(|(_, p)| p).filter(|p| ext(p) == "u" && !is_game_code(&format!("{}.u", stem(p)))).collect()
@@ -183,6 +225,11 @@ pub struct ModClass {
 /// The mod's own classes, each with the original class it is built on, for these code packages. Classes built on
 /// something that isn't found are left out.
 pub fn classes(packages: &[PathBuf]) -> Vec<ModClass> {
+    classes_beside(packages, &HashMap::new())
+}
+
+/// The same, where some of the packages are changed copies of the game's: `known` classes are the original's.
+fn classes_beside(packages: &[PathBuf], known: &HashMap<String, String>) -> Vec<ModClass> {
     struct C {
         name: String,
         package: String,
@@ -198,7 +245,7 @@ pub fn classes(packages: &[PathBuf]) -> Vec<ModClass> {
                 *scripts.entry(top_owner(&p, e)).or_default() += 1;
             }
         }
-        for (i, e) in p.exports.iter().enumerate().filter(|(_, e)| e.class_index == 0 && e.super_index != 0) {
+        for (i, e) in p.exports.iter().enumerate().filter(|(_, e)| e.class_index == 0 && e.super_index != 0 && !known.contains_key(&e.name.to_ascii_lowercase())) {
             all.insert(
                 e.name.to_ascii_lowercase(),
                 C { name: e.name.clone(), package: stem(path), parent: p.object_name(e.super_index), scripts: scripts.get(&i).copied().unwrap_or(0) },
@@ -305,7 +352,11 @@ pub fn item_acts_as(class: &str) -> Option<&'static str> {
 /// Overhauls are left out.
 pub fn activate(mut mods: Vec<AnyMod>) {
     let game = crate::paths::root().unwrap_or_default();
-    mods.retain(|m| root_of(&m.path).is_some_and(|r| !is_overhaul(&game, &r)));
+    let over = overhaul();
+    mods.retain(|m| over.as_ref().is_none_or(|o| o.id != m.id) && root_of(&m.path).is_some_and(|r| !is_overhaul(&game, &r)));
+    if let Some(o) = &over {
+        mods.insert(0, o.clone());
+    }
     let roots: Vec<PathBuf> = mods.iter().filter_map(|m| root_of(&m.path)).collect();
     let mut code: Vec<PathBuf> = Vec::new();
     for p in roots.iter().flat_map(|r| code_packages(r)) {
@@ -315,11 +366,13 @@ pub fn activate(mut mods: Vec<AnyMod>) {
             code.push(p);
         }
     }
-    let cls = classes(&code);
-    // Only packages that hold classes are searched for them (the rest are pictures, meshes and sounds, found by name).
-    let with: BTreeSet<String> = cls.iter().map(|c| c.package.clone()).collect();
-    crate::classes::set_extra_packages(&with.iter().map(String::as_str).collect::<Vec<_>>());
     let line = parents(&files(&game));
+    let own_code = over.as_ref().map(|o| overhaul_code(&o.path)).unwrap_or_default();
+    let both: Vec<PathBuf> = code.iter().chain(&own_code).cloned().collect();
+    let cls = classes_beside(&both, &line);
+    // Only packages that hold classes are searched for them (the rest are pictures, meshes and sounds, found by name).
+    let with: BTreeSet<String> = cls.iter().map(|c| c.package.clone()).filter(|p| !is_game_code(&format!("{p}.u"))).collect();
+    crate::classes::set_extra_packages(&with.iter().map(String::as_str).collect::<Vec<_>>());
     let (own, stand): (Vec<_>, Vec<_>) = cls.into_iter().map(|c| (c.name, c.base)).partition(|c| stays_itself(&line, &c.1));
     if let Ok(mut s) = STAND_INS.write() {
         *s = stand;
@@ -467,7 +520,7 @@ impl Report {
             Verdict::Nothing => "Nothing in it that DX RUST can use",
             Verdict::Works => "Should work",
             Verdict::Partly => "Plays, but its own people and items act like the original's",
-            Verdict::Overhaul => "An overhaul: can't be played yet",
+            Verdict::Overhaul => "An overhaul: plays as a game of its own (early: see below)",
         }
     }
 
@@ -509,6 +562,7 @@ impl Report {
                 None => self.overhaul.join(", "),
             };
             v.push(("Replaces game code".into(), t));
+            v.push(("What plays now".into(), "Its maps, items, people, numbers, looks and mission scripts. Its new rules for you, weapons and enemies, and its screens, come later".into()));
         }
         if !self.native.is_empty() {
             v.push(("Windows add-ons".into(), format!("{}: never run", self.native.join(", "))));
