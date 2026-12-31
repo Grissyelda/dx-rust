@@ -18,6 +18,8 @@
 - **An overhaul's weapons follow its own rules** in your hands: aim and what steadies it, recoil, damage and how it drops
   with distance, the spread of shotguns, blows, the time between shots, reloads (one shell at a time, where it has them, and
   the trigger ends them early), its own ammo, and its own weapon mods. Enemies' weapons don't yet.
+- **Skeletal Characters:** children are drawn at their own height again (they stood as tall as grown people), and a gun
+  stays in the hand of someone whose arm is hurt, who flinches from a hit, or who leans.
 - **What a hit does to people, animals and robots follows an overhaul's rules** too: how much each part of the body
   takes, blows from behind, headshots by weapon, helmets, shields, and how long a stun lasts.
 - **An overhaul's perks** are on the Skills screen with its own names, texts, prices and needs. Those that do nothing in

@@ -3,7 +3,7 @@
 //! arm is flung, a leg gives), damped springs bring it back, and the feet stay planted while the hips go. The
 //! original's own pain sequences still play; this is what makes two hits never look the same.
 
-use crate::skeletal::{globals, weapon_frame, SkelBody, Trs};
+use crate::skeletal::{globals, keep_hold, SkelBody, Trs};
 use bevy::prelude::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -171,6 +171,11 @@ pub fn apply(s: &mut SkelBody, blocker: Option<usize>, world: Mat4, dt: f32) {
     if hits.is_none() && still(&s.flinch) {
         return;
     }
+    // The gun goes with the hand.
+    keep_hold(s, |s| spring(s, hits, world, dt));
+}
+
+fn spring(s: &mut SkelBody, hits: Option<Vec<(glam::DVec3, glam::DVec3, f32)>>, world: Mat4, dt: f32) {
     static B: std::sync::OnceLock<[Option<Bones>; 2]> = std::sync::OnceLock::new();
     let both = B.get_or_init(|| crate::skeletal::rigs().each_ref().map(|r| bones(&r.names)));
     let Some(b) = both[std::ptr::eq(s.rig, &crate::skeletal::rigs()[1]) as usize].as_ref() else { return };
@@ -247,7 +252,6 @@ pub fn apply(s: &mut SkelBody, blocker: Option<usize>, world: Mat4, dt: f32) {
         s.pose[i] = Trs { t, r, s: sc };
     }
     s.gmat = g;
-    s.weapon = weapon_frame(s);
 }
 
 #[cfg(test)]

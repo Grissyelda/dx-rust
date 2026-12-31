@@ -768,6 +768,23 @@ pub fn spawn_system(
     }
 }
 
+/// How much smaller (or larger) than the rebuilt body the original mesh stands. The rebuilt children are as tall as
+/// grown people; the original scales their meshes down. Grown people's own few percent are left alone.
+fn size_fit(original: f32, body: &Body) -> f32 {
+    let (a, b) = body
+        .sections
+        .iter()
+        .filter(|s| s.style != "WEAPONTRI")
+        .flat_map(|s| &s.positions)
+        .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+    let k = original / ((b - a) * UE_PER_BLENDER);
+    if (0.3..0.93).contains(&k) || (1.07..3.0).contains(&k) {
+        k
+    } else {
+        1.0
+    }
+}
+
 /// Build a rebuilt body under `e` (the entity drawing the original mesh, actor-local space): its rig, its skinned
 /// sections textured by `slot_tex` (MultiSkins slot -> texture; slots missing are left out) and the morph weights
 /// on `e`. `layers`: the render layers (None = the world and the shadow lights).
@@ -792,24 +809,27 @@ fn build(
         // The original Still frame's lowest point is where the rebuilt body's feet (z = 0) stand.
         let still = mesh.seqs.iter().find(|s| s.name.eq_ignore_ascii_case("Still")).map_or(0, |s| s.start_frame.max(0) as usize);
         let fv = mesh.frame_verts;
-        let zmin = (0..fv)
+        let (zmin, zmax) = (0..fv)
             .filter_map(|v| mesh.verts.get(still * fv + v))
-            .map(|p| p[2])
-            .fold(f32::MAX, f32::min);
+            .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[2]), b.max(p[2])));
+        let upb = UE_PER_BLENDER * size_fit(zmax - zmin, body);
         let zoff = if zmin == f32::MAX { -39.0 } else { zmin };
         // glTF (x, y, z) -> Unreal (53 z, -53 x, 53 y + zoff); in Bevy axes that's a quarter turn about Y.
         let to_ue = Mat4::from_cols(
-            Vec4::new(0.0, -UE_PER_BLENDER, 0.0, 0.0),
-            Vec4::new(0.0, 0.0, UE_PER_BLENDER, 0.0),
-            Vec4::new(UE_PER_BLENDER, 0.0, 0.0, 0.0),
+            Vec4::new(0.0, -upb, 0.0, 0.0),
+            Vec4::new(0.0, 0.0, upb, 0.0),
+            Vec4::new(upb, 0.0, 0.0, 0.0),
             Vec4::new(0.0, 0.0, zoff, 1.0),
         );
-        let k = UE_PER_BLENDER * dx_level::METERS_PER_UNIT * ds;
+        let k = upb * dx_level::METERS_PER_UNIT * ds;
         let root_tf = Transform {
             translation: Vec3::new(0.0, zoff * ds * dx_level::METERS_PER_UNIT, 0.0),
             rotation: Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
             scale: Vec3::splat(k),
         };
+        if log_on() && upb != UE_PER_BLENDER {
+            println!("SKELSIZE actor {mesh_actor} drawn at {:.2} of its rebuilt size", upb / UE_PER_BLENDER);
+        }
         let root = commands.spawn((root_tf, Visibility::Inherited, ChildOf(e))).id();
         let mut nodes: Vec<Entity> = Vec::with_capacity(rig.names.len());
         for (i, n) in rig.names.iter().enumerate() {
@@ -1176,7 +1196,10 @@ pub fn pose_system(
         weapon_fix(s, &anim.mesh, start, frames, f);
         if hurt {
             if let Some(n) = npc.filter(|n| n.state != crate::ai::NpcState::Dead) {
-                apply_hurt(s, &crate::bodyfx::hurt_fracs(&n.hp_body.parts, &n.hp_body.defaults));
+                let hurt = crate::bodyfx::hurt_fracs(&n.hp_body.parts, &n.hp_body.defaults);
+                if hurt[2..].iter().any(|f| *f < 0.6) {
+                    keep_hold(s, |s| apply_hurt(s, &hurt));
+                }
             }
         }
         // Aim over the run, the head to the speaker.
@@ -1371,6 +1394,19 @@ fn weapon_fix(s: &mut SkelBody, mesh: &dx_level::actors::AnimMesh, start: usize,
         let n = t * axes(&w);
         s.weapon = Some([w[0], n.x_axis.to_array(), n.y_axis.to_array(), n.z_axis.to_array()]);
     }
+}
+
+/// Runs something that moves the arms after the weapon was placed, and moves the weapon with the hand: turned as far
+/// as the hand turned, at the hand's new place. (Without it a sagging or thrown-up arm left its gun hanging in the air.)
+pub(crate) fn keep_hold(s: &mut SkelBody, change: impl FnOnce(&mut SkelBody)) {
+    let held = s.weapon;
+    let before = held.and_then(|_| weapon_frame(s));
+    change(s);
+    let (Some(h), Some(a)) = (held, before) else { return };
+    let Some(b) = weapon_frame(s) else { return };
+    let axes = |w: &[[f32; 3]; 4]| Mat3::from_cols(Vec3::from(w[1]), Vec3::from(w[2]), Vec3::from(w[3]));
+    let n = axes(&b) * axes(&a).transpose() * axes(&h);
+    s.weapon = Some([b[0], n.x_axis.to_array(), n.y_axis.to_array(), n.z_axis.to_array()]);
 }
 
 /// Blinking: the Blink shape pulls the upper lid down over the eye, stretching whatever the face picture holds
@@ -1589,11 +1625,13 @@ pub fn mirror_skel_system(
             // DXVIEW_LEAN=<units>: a fixed lean for screenshots (the player isn't moved).
             let lean = env_val!("DXVIEW_LEAN").and_then(|v| v.parse::<f32>().ok()).unwrap_or(player.lean as f32);
             // (Third-person cover leaning bends him further toward the peek: thirdperson::body_lean.)
-            apply_lean(&mut s, lean, crate::thirdperson::body_lean(lean));
             weapon_fix(&mut s, &b.mesh, start, frames, f);
-            if crate::bodyfx::hurt_on() {
-                apply_hurt(&mut s, &crate::bodyfx::hurt_fracs(&ph.parts, &[100.0; 6]));
-            }
+            keep_hold(&mut s, |s| {
+                apply_lean(s, lean, crate::thirdperson::body_lean(lean));
+                if crate::bodyfx::hurt_on() {
+                    apply_hurt(s, &crate::bodyfx::hurt_fracs(&ph.parts, &[100.0; 6]));
+                }
+            });
             if cloth_on() {
                 if seq.starts_with("Sit") {
                     cloth_rest(&mut s);
@@ -2489,6 +2527,49 @@ pub fn cloth_on() -> bool {
 #[cfg(test)]
 mod face_uv {
     /// FACE_UV=<out dir> HUD_GAME=<root>: where each body's mouth lies on the face picture, next to the original mesh.
+    #[test]
+    #[ignore = "a printout: each body's size next to the original's"]
+    fn sizes() {
+        use super::*;
+        let Ok(root) = std::env::var("HUD_GAME") else { return };
+        let classes = unreal_pkg::classes::ClassDb::open(&std::path::Path::new(&root).join("System"));
+        for (name, _) in super::BODIES {
+            let body = body_for(name).unwrap();
+            let rig = &rigs()[body.female as usize];
+            let Some((m, _)) = dx_level::actors::load_mesh(&classes, &format!("DeusExCharacters.{name}")) else { continue };
+            let nodes: Vec<usize> = body.joint_names.iter().map(|n| rig.names.iter().position(|r| r == n).unwrap_or(0)).collect();
+            for seq in ["Still", "BreatheLight", "Walk", "Run", "Shoot", "SitBreathe"] {
+                let Some(q) = m.anim_seqs.iter().find(|s| s.name.eq_ignore_ascii_case(seq)) else { continue };
+                let f0 = q.start_frame as usize * m.frame_verts;
+                let ext = |it: &mut dyn Iterator<Item = [f32; 3]>| {
+                    it.fold(([f32::MAX; 3], [f32::MIN; 3]), |(a, b), p| {
+                        (std::array::from_fn(|i| a[i].min(p[i])), std::array::from_fn(|i| b[i].max(p[i])))
+                    })
+                };
+                let of = ext(&mut m.verts[f0 + m.special_verts..f0 + m.frame_verts].iter().copied());
+                let mut pose = rig.rest.clone();
+                if let Some(c) = clip_for(rig, seq, body.female) {
+                    sample(rig, c, 0.0, false, &mut pose);
+                }
+                let mut g = Vec::new();
+                globals(rig, &pose, &mut g);
+                let ours = ext(&mut body.sections.iter().filter(|s| s.style != "WEAPONTRI").flat_map(|s| {
+                    (0..s.positions.len()).map(|v| {
+                        let p = Vec3::from(s.positions[v]).extend(1.0);
+                        let mut o = Vec4::ZERO;
+                        for k in 0..4 {
+                            let j = s.joints[v][k] as usize;
+                            o += g[nodes[j]] * body.ibm[j] * p * s.weights[v][k];
+                        }
+                        [o.z * UE_PER_BLENDER, -o.x * UE_PER_BLENDER, o.y * UE_PER_BLENDER]
+                    }).collect::<Vec<_>>()
+                }));
+                let sz = |e: ([f32; 3], [f32; 3])| [0, 1, 2].map(|i| (e.1[i] - e.0[i]).round());
+                println!("{name:18} {seq:13} original {:?} rebuilt {:?}", sz(of), sz(ours));
+            }
+        }
+    }
+
     #[test]
     fn mouth_uvs() {
         let (Ok(out), Ok(root)) = (std::env::var("FACE_UV"), std::env::var("HUD_GAME")) else { return };
