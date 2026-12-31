@@ -387,6 +387,9 @@ pub struct NpcSave {
     pub use_home: bool,
     /// Weapons still carried (by class) and ammo left.
     pub arsenal: Vec<String>,
+    /// What scripts handed it.
+    #[serde(default)]
+    pub given: Vec<(String, i32)>,
     pub ammo_left: Vec<(String, i32)>,
     /// The pose a body lies in.
     pub pose: Option<Clip>,
@@ -1014,6 +1017,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
                 home: a3(n.home),
                 home_yaw: n.home_yaw,
                 use_home: n.use_home,
+                given: n.given.clone(),
                 arsenal: n.arsenal.iter().map(|w| w.class.clone()).collect(),
                 ammo_left: n.ammo_left.clone(),
                 pose: if dead { an.and_then(|a| a.clip.clone()) } else { None },
@@ -1348,6 +1352,8 @@ fn restore_level_part(world: &mut World, s: &SaveGame, l: &LevelSave) {
             n.home = v3(sv.home);
             n.home_yaw = sv.home_yaw;
             n.use_home = sv.use_home;
+            // (Its ammo is counted below.)
+            n.handed = sv.given.iter().filter(|g| !g.0.starts_with("Ammo")).cloned().collect();
             n.arsenal.retain(|w| sv.arsenal.iter().any(|c| c == &w.class));
             if n.weapon.as_ref().is_some_and(|w| !sv.arsenal.iter().any(|c| c == &w.class)) {
                 n.weapon = n.arsenal.first().cloned();

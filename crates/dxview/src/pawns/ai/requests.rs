@@ -85,6 +85,8 @@ pub enum WorldReq {
     MinParts(Sel, [f32; 6]),
     /// A number of the pawn's own that a mod's script changed: GroundSpeed, SightRadius, HearingThreshold, BaseAccuracy.
     Number(Sel, &'static str, f32),
+    /// A script hands it something (class, how many).
+    Give(Sel, String, i32),
     /// The health it has now is what it has when whole.
     Whole(Sel),
     /// One body part's health (P_*) set by a mod's script.
@@ -345,6 +347,12 @@ pub fn world_system(
                         }
                     }
                 },
+                WorldReq::Give(sel, what, n) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
+                    if env_on!("DXVIEW_SCRIPTLOG") {
+                        println!("PAWN #{} ({class}) is handed {n} {what}", npc.actor);
+                    }
+                    npc.handed.push((what.clone(), *n));
+                }
                 WorldReq::Whole(sel) if sel_matches_tag(sel, class, &npc.bind_name, &tag, npc.actor) && !dead => {
                     npc.hp_body.defaults = npc.hp_body.parts;
                     npc.hp_body.total();

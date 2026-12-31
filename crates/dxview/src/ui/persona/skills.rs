@@ -6,6 +6,11 @@ use super::*;
 
 pub(super) const SKILL_ROW_H: i32 = 27;
 
+/// The Upgrade bar's top: where the original has it under eleven skills, a row lower for each one more (an overhaul's).
+fn bar_y(skills: usize) -> i32 {
+    338 + skills.saturating_sub(11) as i32 * SKILL_ROW_H
+}
+
 pub(super) fn skills_hits(
     ctx: &mut Ctx,
     ui: &PersonaUi,
@@ -32,11 +37,11 @@ pub(super) fn skills_hits(
     drop(g);
     // The Upgrade bar (PersonaButtonBarWindow at (10, 338), 149 wide, not filling).
     let w = (4 + 6 + ctx.fonts.headers.width(&label("|&Upgrade")) + 8).max(20);
-    hits.push((PB::Upgrade, (cx + 10, cy + 338, w, 16), can));
+    hits.push((PB::Upgrade, (cx + 10, cy + bar_y(n), w, 16), can));
     // The Perks button beside it, and the perk list's Buy buttons in the info pane.
     if crate::perks::active() {
         let pw = (4 + 6 + ctx.fonts.headers.width(&label(perk_button_label(ui.perk_mode))) + 8).max(20);
-        hits.push((PB::Perks, (cx + 10 + w, cy + 338, pw, 16), true));
+        hits.push((PB::Perks, (cx + 10 + w, cy + bar_y(n), pw, 16), true));
         if ui.perk_mode != 0 {
             let (x0, y0, pw_, ph) = INFO_PANE;
             let (_, rows) = perk_rows(ctx.fonts, ui.perk_mode, selected_skill(ui).as_deref(), pw_);
@@ -114,11 +119,11 @@ pub(super) fn perk_rows(f: &Fonts, mode: u8, skill: Option<&str>, w: i32) -> (St
         rows.push(PerkRow::Text(String::new()));
         let owned = crate::perks::has(p.class);
         let can = crate::perks::purchasable(p);
-        let text = if owned { "Owned" } else if can { "|&Buy" } else { "Can't Buy Yet" }.to_string();
+        let text = if !p.works { "Not Yet" } else if owned { "Owned" } else if can { "|&Buy" } else { "Can't Buy Yet" }.to_string();
         rows.push(PerkRow::Button(i, text, can));
         rows.push(PerkRow::Line);
     }
-    let owned: Vec<String> = crate::perks::LIST.iter().filter(|p| crate::perks::has(p.class)).map(|p| p.name.to_uppercase()).collect();
+    let owned: Vec<String> = crate::perks::all().iter().filter(|p| crate::perks::has(p.class)).map(|p| p.name.to_uppercase()).collect();
     if !owned.is_empty() {
         rows.push(PerkRow::Text(String::new()));
         rows.push(PerkRow::Text("Your perks".to_string()));
@@ -371,6 +376,7 @@ pub(super) fn draw_skills(
             &pts,
         );
     }
+    let n = snapshot.len();
     // Upgrade button and its bar filler.
     let mut w = (4 + 6 + f.headers.width(&label(&up_label)) + 8).max(20);
     let st = if can_up { state(PB::Upgrade) } else { 3 };
@@ -380,7 +386,7 @@ pub(super) fn draw_skills(
         ctx.assets,
         &f.headers,
         cx + 10,
-        cy + 338,
+        cy + bar_y(n),
         w,
         &up_label,
         st,
@@ -389,13 +395,13 @@ pub(super) fn draw_skills(
     if crate::perks::active() {
         let pl = perk_button_label(ui.perk_mode);
         let pw = (4 + 6 + f.headers.width(&label(pl)) + 8).max(20);
-        draw_button(c, ctx.hud, ctx.assets, &f.headers, cx + 10 + w, cy + 338, pw, pl, state(PB::Perks), false);
+        draw_button(c, ctx.hud, ctx.assets, &f.headers, cx + 10 + w, cy + bar_y(n), pw, pl, state(PB::Perks), false);
         w += pw;
     }
     if let Some(t) = ctx.hud.ui(ctx.assets, "PersonaButtonFiller") {
         c.texture(
             cx + 10 + w,
-            cy + 338,
+            cy + bar_y(n),
             (149 - w).max(0),
             16,
             0,
@@ -408,7 +414,7 @@ pub(super) fn draw_skills(
     c.text(
         &f.headers,
         cx + 180,
-        cy + 341,
+        cy + bar_y(n) + 3,
         70,
         15,
         HAlign::Left,
@@ -419,7 +425,7 @@ pub(super) fn draw_skills(
     c.text(
         &f.headers,
         cx + 250,
-        cy + 341,
+        cy + bar_y(n) + 3,
         54,
         15,
         HAlign::Right,

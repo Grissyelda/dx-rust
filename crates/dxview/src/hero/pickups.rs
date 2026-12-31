@@ -1059,10 +1059,10 @@ fn frob_body(
     msgs.extend(key_msg);
     // DeusExCarcass.Frob: a body with nothing left on it is picked up (POVCorpse) if our hands are empty.
     let has_loot = !npc.searched
-        && level.actors[npc.actor].props.iter().any(|x| {
+        && (npc.given.iter().any(|g| !g.0.starts_with("Ammo") && !npc.dropped.contains(&g.0)) || level.actors[npc.actor].props.iter().any(|x| {
             x.name == "InitialInventory"
                 && matches!(&x.value, Value::Item(p, _) if { let c = p.rsplit('.').next().unwrap_or(""); !c.is_empty() && c != "None" && !c.starts_with("Ammo") && !npc.dropped.iter().any(|d| d == c) })
-        });
+        }));
     let robot = npc.hp_body.robot;
     // Posable Bodies: a ragdolled body with nothing (left) on it is taken hold of and dragged (ragdoll.rs) instead of
     // picked up whole - whatever is in hand.
@@ -1123,6 +1123,7 @@ fn body_loot(level: &dx_level::Level, npc: &crate::ai::Npc) -> Vec<(String, i32)
         }
         out.push((class, *count));
     }
+    out.extend(npc.given.iter().filter(|g| !g.0.starts_with("Ammo") && !npc.dropped.contains(&g.0)).cloned());
     out
 }
 

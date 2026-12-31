@@ -4,6 +4,9 @@
 //!
 //! The names, texts, prices and numbers below are DX RUST's own and nothing is read from any mod; where the idea came from is
 //! in THIRD_PARTY.md. The ids stay as they are because saves hold them.
+//!
+//! An overhaul with perks of its own (scripts/talents.rs) brings its own list instead: names, texts, prices, needs and
+//! numbers from the player's copy of it. Its perks have the ids they have there.
 
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -27,14 +30,16 @@ pub struct Perk {
     pub class: &'static str,
     pub name: &'static str,
     /// `{}` is its number.
-    description: &'static str,
+    pub description: &'static str,
     /// The skill class it belongs to, or None for a general perk.
     pub skill: Option<&'static str>,
     /// The skill's level it needs: 1 trained, 2 advanced, 3 master.
     pub level: usize,
     pub cost: i32,
     pub value: f32,
-    show: Show,
+    pub show: Show,
+    /// False: an overhaul's perk that does nothing here yet, so it isn't sold.
+    pub works: bool,
 }
 
 impl Perk {
@@ -45,14 +50,18 @@ impl Perk {
             Percent => (self.value * 100.0).round(),
             Number => self.value,
         };
-        self.description.replace("{}", &v.to_string())
+        let mut t = self.description.replace("{}", &v.to_string());
+        if !self.works {
+            t += " (Does nothing in DX RUST yet.)";
+        }
+        t
     }
 }
 
 macro_rules! perks {
     ($($id:literal $name:literal, $skill:expr, $level:literal, $cost:literal, $value:literal $show:ident, $text:literal;)*) => {
         /// Every perk, in the order the menus list them.
-        pub static LIST: &[Perk] = &[$(Perk { class: $id, name: $name, description: $text, skill: $skill, level: $level, cost: $cost, value: $value, show: $show }),*];
+        pub static LIST: &[Perk] = &[$(Perk { class: $id, name: $name, description: $text, skill: $skill, level: $level, cost: $cost, value: $value, show: $show, works: true }),*];
     };
 }
 
@@ -122,16 +131,21 @@ pub fn init() {
 /// Perks are in play: the setting's on, in the story (alone or together; a deathmatch has its loadouts, The Nameless Mod
 /// skills of its own).
 pub fn active() -> bool {
-    setting!("Perks") > 0.5 && !crate::deathmatch::versus() && !crate::tnmmode::active()
+    (setting!("Perks") > 0.5 || crate::scripts::talents::list().is_some()) && !crate::deathmatch::versus() && !crate::tnmmode::active()
+}
+
+/// The perks there are, in menu order: an overhaul's, or ours.
+pub fn all() -> &'static [Perk] {
+    crate::scripts::talents::list().unwrap_or(LIST)
 }
 
 fn find(class: &str) -> Option<&'static Perk> {
-    LIST.iter().find(|p| p.class == class)
+    all().iter().find(|p| p.class == class)
 }
 
 /// The perks for one skill (by class), or the general ones (None), in menu order.
 pub fn for_skill(skill: Option<&str>) -> Vec<&'static Perk> {
-    LIST.iter()
+    all().iter()
         .filter(|p| match (p.skill, skill) {
             (None, None) => true,
             (Some(a), Some(b)) => a.eq_ignore_ascii_case(b),
@@ -155,7 +169,7 @@ pub fn value_if(class: &str) -> Option<f32> {
 
 /// Perk.IsPurchasable: not owned, the skill at the level needed, enough points.
 pub fn purchasable(p: &Perk) -> bool {
-    if has(p.class) {
+    if has(p.class) || !p.works {
         return false;
     }
     let g = crate::abilities::lock();

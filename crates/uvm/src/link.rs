@@ -52,6 +52,8 @@ pub struct Func {
     pub code: Code,
     /// A mod's own: it runs here. The game's own functions are answered by the host instead.
     pub theirs: bool,
+    /// In a mod's changed copy of the game's own code: not the same as the original's.
+    pub changed: bool,
 }
 
 impl Func {
@@ -265,6 +267,7 @@ impl Program {
                 };
                 if was.is_none_or(|w| !same_func(w, f)) {
                     any = true;
+                    Arc::make_mut(f).changed = true;
                 }
                 bodies += theirs as usize;
                 if !theirs {
@@ -449,7 +452,7 @@ impl Program {
         }
         end(&r)?;
         self.bodies += 1;
-        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code, theirs };
+        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code, theirs, changed: false };
         for m in children(pkg, h.children)? {
             let p = read_prop(pkg, m)?;
             if p.flags & RETURN_PARM != 0 {

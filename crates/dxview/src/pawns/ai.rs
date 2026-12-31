@@ -881,22 +881,12 @@ fn act_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, con_look: Option<
     (wish, running, firing)
 }
 
-/// Lazy setup on the pawn's first frame: weapon from InitialInventory, ammo, seat, the walking body once landed.
-/// uc: ScriptedPawn.InitializeInventory, ScriptedPawn.AddInitialInventory, ScriptedPawn.SetupWeapon
-fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut RuntimeAssets, blockers: &mut Blockers) {
-    if !npc.inited {
-        npc.inited = true;
-        // uc: ScriptedPawn.StartUp:Begin
-        // Spec (our words): a pawn coming into the level holds still for a random 0.2 to 1.2 s before it first
-        // follows its orders (traced: patrols on Liberty Island set off about 1.5 s after the map loads).
-        npc.start_in = 0.2 + npc.rand();
-        let a = &lvl.actors[npc.actor];
-        npc.nightmare = crate::tnmmode::difficulty().is_some_and(|d| d.nightmare) && crate::classtree::is_a(&a.class, "TNMPawn");
-        npc.no_two_handed = crate::classtree::is_a(&a.class, "AnnaNavarre") || crate::classtree::is_a(&a.class, "MJ12Commando");
+/// Put these in the pawn's pockets: weapons, ammo.
+fn stock(npc: &mut Npc, lvl: &dx_level::Level, assets: &mut RuntimeAssets, items: &[(String, i32)]) {
         // InitializeInventory: Count copies of each entry; ammo adds Count x AmmoAmount; a weapon whose AmmoName
         // isn't carried gets a default box of it.
-        for x in a.props.iter().filter(|x| x.name == "InitialInventory") {
-            if let Value::Item(path, count) = &x.value {
+        for (path, count) in items {
+            {
                 let class = path.rsplit('.').next().unwrap_or("");
                 if *count <= 0 || class.is_empty() || class == "None" {
                     continue;
@@ -954,6 +944,32 @@ fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut
                 }
             }
         }
+}
+
+/// Lazy setup on the pawn's first frame: weapon from InitialInventory, ammo, seat, the walking body once landed.
+/// uc: ScriptedPawn.InitializeInventory, ScriptedPawn.AddInitialInventory, ScriptedPawn.SetupWeapon
+fn lazy_init(npc: &mut Npc, deco: &mut Deco, lvl: &dx_level::Level, assets: &mut RuntimeAssets, blockers: &mut Blockers) {
+    if npc.inited && !npc.handed.is_empty() {
+        // Handed something by a script.
+        let new = std::mem::take(&mut npc.handed);
+        stock(npc, lvl, assets, &new);
+        npc.given.extend(new);
+        npc.switch_to_best_weapon(None);
+    }
+    if !npc.inited {
+        npc.inited = true;
+        // uc: ScriptedPawn.StartUp:Begin
+        // Spec (our words): a pawn coming into the level holds still for a random 0.2 to 1.2 s before it first
+        // follows its orders (traced: patrols on Liberty Island set off about 1.5 s after the map loads).
+        npc.start_in = 0.2 + npc.rand();
+        let a = &lvl.actors[npc.actor];
+        npc.nightmare = crate::tnmmode::difficulty().is_some_and(|d| d.nightmare) && crate::classtree::is_a(&a.class, "TNMPawn");
+        npc.no_two_handed = crate::classtree::is_a(&a.class, "AnnaNavarre") || crate::classtree::is_a(&a.class, "MJ12Commando");
+        let first: Vec<(String, i32)> = a.props.iter().filter_map(|x| match &x.value {
+            Value::Item(p, n) if x.name == "InitialInventory" => Some((p.clone(), *n)),
+            _ => None,
+        }).collect();
+        stock(npc, lvl, assets, &first);
         // SetupWeapon: the first weapon given is the one drawn until a fight picks the best.
         if let Some(w) = npc.arsenal.first().cloned() {
             let left = if npc_finite_ammo() { npc.ammo_class_for(&w).map(|a| npc.ammo_count(a)).unwrap_or(i32::MAX) } else { i32::MAX };

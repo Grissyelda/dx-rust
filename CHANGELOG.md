@@ -18,6 +18,11 @@
 - **An overhaul's weapons follow its own rules** in your hands: aim and what steadies it, recoil, damage and how it drops
   with distance, the spread of shotguns, blows, the time between shots, reloads (one shell at a time, where it has them, and
   the trigger ends them early), its own ammo, and its own weapon mods. Enemies' weapons don't yet.
+- **What a hit does to people, animals and robots follows an overhaul's rules** too: how much each part of the body
+  takes, blows from behind, headshots by weapon, helmets, shields, and how long a stun lasts.
+- **An overhaul's perks** are on the Skills screen with its own names, texts, prices and needs. Those that do nothing in
+  DX RUST yet say so and aren't sold. A twelfth skill has room on that screen.
+- **Things a mod's scripts hand to people** end up in their pockets, to be used or found, not on the floor beside them.
 - **Things of a mod's you can walk through** can be used too, when their script has a use for them.
 - **Smarter AI, redesigned**: guards fight as a group. The nearer half press while the others hold back and keep the corner
   you went round under fire. Between shots they look for a better spot: a clear shot, their weapon's range, low cover, out

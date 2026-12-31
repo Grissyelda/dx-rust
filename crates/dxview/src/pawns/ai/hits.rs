@@ -129,7 +129,8 @@ pub(super) fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco:
             // Class overrides of ShieldDamage / ModifyDamage / IgnoreDamageType (bosses and commandos).
             let mut h = h;
             {
-                let scale = crate::pawnclass::damage_scale(cls, h.damage_type);
+                // (An overhaul's own rules see to shields themselves: scripts/flesh.rs.)
+                let scale = if crate::scripts::flesh::on() { 1.0 } else { crate::pawnclass::damage_scale(cls, h.damage_type) };
                 if scale <= 0.0 {
                     continue;
                 }
@@ -249,9 +250,24 @@ pub(super) fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco:
                 continue;
             }
             let health_before = npc.hp_body.health;
-            let out = npc
-                .hp_body
-                .take(&h, center, npc.yaw, stunned, npc.take_hit_timer <= 0.0);
+            let pain_ready = npc.take_hit_timer <= 0.0;
+            let target = crate::scripts::flesh::Target {
+                class: &lvl.actors[npc.actor].class,
+                actor: npc.actor,
+                center,
+                yaw: npc.yaw,
+                state: npc.state.script_name(),
+                stunned,
+                burning: npc.on_fire.is_some(),
+                human: !npc.animal && !npc.hp_body.robot,
+                skins: if crate::scripts::flesh::on() { crate::scripts::flesh::skins(lvl, npc.actor) } else { Vec::new() },
+            };
+            // An overhaul's own rules for what a hit does, else ours.
+            let struck = crate::scripts::flesh::hit(lvl, &target, &mut npc.hp_body, &h, player_center, pain_ready);
+            if let Some(s) = struck.as_ref().and_then(|s| s.stun) {
+                FIST_STUN.with(|c| c.set(Some(s)));
+            }
+            let out = struck.map(|s| s.outcome).unwrap_or_else(|| npc.hp_body.take(&h, center, npc.yaw, stunned, pain_ready));
             // TakeDamageBase: bleedRate += damage taken / (0.3 x default health), for wounds that bleed.
             if npc.can_bleed
                 && !npc.hp_body.robot

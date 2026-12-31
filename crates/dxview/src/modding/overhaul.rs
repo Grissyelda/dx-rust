@@ -252,6 +252,21 @@ mod tests {
                 println!("{gun} ammo {i}: {:?}", arms::load_with(&p, gun, i, &Default::default()));
             }
         }
+        // Its perks, and what a hit does.
+        let perks = crate::scripts::talents::read(&p);
+        for k in &perks {
+            println!("{} ({:?} {}, {}): {}", k.name, k.skill, k.level, k.cost, k.text());
+        }
+        assert!(perks.len() > 20 && perks.iter().filter(|k| k.works).count() > 20);
+        for class in ["Terrorist", "UNATCOTroop", "MJ12Commando", "SecurityBot2", "Doberman"] {
+            for (what, up, from) in [("Shot", 45.0, 300.0), ("Shot", 10.0, 300.0), ("Shot", 10.0, -60.0), ("KnockedOut", 45.0, -60.0), ("Sabot", 10.0, 300.0)] {
+                crate::scripts::flesh::try_one(&p, class, what, 10.0, up, from, &[]);
+            }
+        }
+        // (A helmet stops a small round to the top of the head.)
+        let helmet = [(6, "DeusExCharacters.Skins.UNATCOTroopTex3")];
+        assert!(crate::scripts::flesh::try_one(&p, "UNATCOTroop", "Shot", 10.0, 46.0, 300.0, &helmet));
+        assert!(!crate::scripts::flesh::try_one(&p, "UNATCOTroop", "Shot", 10.0, 46.0, 300.0, &[(6, "DeusExItems.Skins.PinkMaskTex")]));
         assert!(arms::load_with(&p, "WeaponSawedOffShotgun", 0, &Default::default()).is_some_and(|l| l.instant));
     }
 }

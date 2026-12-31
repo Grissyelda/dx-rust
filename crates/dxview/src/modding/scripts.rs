@@ -12,6 +12,8 @@
 //! answered yet are noted in the log, once each: "SCRIPT can't do ... yet".
 
 pub mod arms;
+pub mod flesh;
+pub mod talents;
 
 use crate::actors::Deco;
 use crate::damage::PawnHit;
@@ -323,6 +325,7 @@ pub fn reset_level() {
         u.clear();
     }
     arms::reset();
+    flesh::reset();
     if let Ok(mut k) = KEEP.lock() {
         *k = None;
     }
@@ -422,6 +425,8 @@ enum MadeKind {
     Held,
     /// A goal of the player's log, by name.
     Goal(Nm),
+    /// In somebody's pockets.
+    Pocketed,
     /// A perk: whether the player has it.
     Talent,
 }
@@ -618,7 +623,7 @@ impl World<'_> {
     fn everything(&self) -> Vec<Obj> {
         let mut v: Vec<Obj> = vec![PLAYER];
         v.extend((0..self.lvl.actors.len()).map(World::obj));
-        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Talent | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
+        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Pocketed | MadeKind::Talent | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
         made.sort();
         v.extend(made);
         v.retain(|o| !uvm::Host::gone(self, *o));
@@ -1179,6 +1184,16 @@ impl uvm::Host for World<'_> {
         if let Some(v) = self.actor_call(vm, o, f, args) {
             return Some(v);
         }
+        // A thing a script made goes into somebody's pockets instead of the world.
+        if name == "giveto" && self.k.made.get(&o).is_some_and(|m| m.kind == MadeKind::Item) {
+            if let Some((a, _)) = arg(0).obj().and_then(|p| self.pawn(p)) {
+                let m = self.k.made.get_mut(&o)?;
+                m.kind = MadeKind::Pocketed;
+                let class = m.class.to_string();
+                crate::ai::world_req(WorldReq::Give(Sel::Actor(a), class, 1));
+                return done;
+            }
+        }
         if let Some((a, _)) = self.pawn(o).map(|(a, _)| (a, ())) {
             let sel = Sel::Actor(a);
             match name {
@@ -1195,6 +1210,7 @@ impl uvm::Host for World<'_> {
                 // Its own AI here sees to these.
                 "blockreactions" | "resetreactions" | "setdistress" | "enablecheckdestloc" | "updateactorvisibility" | "standup" | "setweapon" | "setupweapon" | "dropweapon"
                 | "endcrouch" | "resetbasedpawnsize" | "setskinstyle" | "resetskinstyle" => {}
+                "addinventory" => return Some(Val::Bool(true)),
                 "switchtobestweapon" | "shoulddropweapon" => return Some(Val::Bool(true)),
                 "getpawnalliancetype" => {
                     // (Friendly, neutral, hostile. Asked about the player as a rule.)

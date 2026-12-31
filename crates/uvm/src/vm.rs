@@ -29,6 +29,10 @@ pub trait Host {
     fn ours(&self, _o: Obj, _func: Nm) -> bool {
         false
     }
+    /// Whether a function's script runs here.
+    fn runs(&self, f: &Func) -> bool {
+        f.theirs
+    }
     /// The class of one of the game's objects.
     fn class_of(&self, o: Obj) -> Option<Nm>;
     /// A variable the game keeps itself (a place, health ...); None: the script engine keeps it.
@@ -820,7 +824,7 @@ impl Vm {
     /// Run a function whoever has it: the mod's script, the engine's own, or the game's stand-in.
     pub fn invoke(&mut self, host: &mut dyn Host, this: This, func: &Arc<Func>, vals: &mut [Val]) -> Val {
         let ours = matches!(this, This::Obj(o) if host.ours(o, func.name));
-        if !func.is_native() && func.theirs && !ours {
+        if !func.is_native() && !ours && host.runs(func) {
             return self.run_func(host, this, func, vals);
         }
         if func.is_native() {

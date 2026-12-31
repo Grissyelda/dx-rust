@@ -182,8 +182,8 @@ scripts of a mod's own missions, triggers and objects run, in a closed engine th
 Its own people, weapons and items keep their own numbers, names and looks, act like the original they are built on and have
 begun to run their scripts (being tested). Overhauls that change the game's
 code, such as GMDX: Augmented Edition, play as games of their own with their own saves (*Play It* on their row, or the
-launcher's *Game* row). That is early: their maps, items, people, numbers, difficulty, mission scripts and weapon rules are
-used, while the player, enemy behavior and screens still follow DX RUST's rules.
+launcher's *Game* row). That is early: their maps, items, people, numbers, difficulty, mission scripts, perks, weapon and
+damage rules are used, while the player, enemy behavior and most screens still follow DX RUST's rules.
 
 With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),

@@ -27,6 +27,24 @@ pub enum NpcState {
     Dead,
 }
 
+impl NpcState {
+    /// The original's name for it.
+    pub fn script_name(&self) -> &'static str {
+        match self {
+            NpcState::Idle => "Standing",
+            NpcState::Surprised(_) | NpcState::Attacking => "Attacking",
+            NpcState::TakingHit(_) => "TakingHit",
+            NpcState::Stunned(_) => "Stunned",
+            NpcState::RubbingEyes(_) => "RubbingEyes",
+            NpcState::Seeking => "Seeking",
+            NpcState::Burning => "Burning",
+            NpcState::Fleeing => "Fleeing",
+            NpcState::Alerting => "Alerting",
+            NpcState::Dead => "Dying",
+        }
+    }
+}
+
 /// Why a pawn is seeking (ScriptedPawn.ESeekType).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SeekKind {
@@ -472,6 +490,9 @@ pub struct Npc {
     pub flee_repick: f32,
     /// Weapons dropped (ShouldDropWeapon: an arm gone), so the body doesn't hold them too.
     pub dropped: Vec<String>,
+    /// Things a script handed it since it was placed (class, count), and those it has yet to put away.
+    pub given: Vec<(String, i32)>,
+    pub handed: Vec<(String, i32)>,
     /// CatchFire / UpdateFire: seconds burning (None = not on fire), the 1 s damage timer, and BurnPeriod.
     pub on_fire: Option<f32>,
     pub burn_tick: f32,
@@ -922,6 +943,8 @@ impl Npc {
             flee_dest: None,
             flee_repick: 0.0,
             dropped: Vec::new(),
+            given: Vec::new(),
+            handed: Vec::new(),
             on_fire: None,
             burn_tick: 0.0,
             burn_period: fv(p, "BurnPeriod", 30.0),

@@ -13,10 +13,10 @@ use imsim_core::movement::CollisionWorld;
 
 pub(super) const WEAPON: Obj = Obj(7);
 pub(super) const AMMO: Obj = Obj(8);
-const AUGS: Obj = Obj(9);
-const SKILLS: Obj = Obj(10);
-const PERKS: Obj = Obj(11);
-const DRUGS: Obj = Obj(12);
+pub(super) const AUGS: Obj = Obj(9);
+pub(super) const SKILLS: Obj = Obj(10);
+pub(super) const PERKS: Obj = Obj(11);
+pub(super) const DRUGS: Obj = Obj(12);
 
 /// What the player has in hand this frame.
 #[derive(Clone)]
@@ -315,6 +315,7 @@ fn fly(vm: &mut Vm, w: &mut World, s: Shot) {
 /// What the player's own helpers are to the scripts.
 pub(super) fn helper(var: &str) -> Option<Val> {
     Some(Val::Obj(match var {
+        "bhardcoremode" => return Some(Val::Bool(crate::overhaul::hardcore())),
         "inhand" | "weapon" => WEAPON,
         "augmentationsystem" => AUGS,
         "skillsystem" => SKILLS,
@@ -352,6 +353,24 @@ pub(super) fn ours(o: Obj, func: &str) -> bool {
         PERKS => func == "getperkwithclass",
         _ => false,
     }
+}
+
+/// What the player has learned: an augmentation's or a skill's value or level.
+pub(super) fn learned(of: Obj, asked: &str, c: Nm) -> Option<Val> {
+    Some(match (of, asked) {
+        (AUGS, "getauglevelvalue") => Val::Float(crate::abilities::aug(c.as_str()).unwrap_or(-1.0)),
+        (AUGS, "getclasslevel") => Val::Int(crate::abilities::aug_level(c.as_str()).map_or(-1, |l| l as i32)),
+        (SKILLS, "getskilllevelvalue") => Val::Float(crate::abilities::skill(c.as_str())),
+        (SKILLS, "getskilllevel") => Val::Int(crate::abilities::lock().as_ref().map_or(0, |a| a.skills.level(c.as_str()) as i32)),
+        _ => return None,
+    })
+}
+
+/// The weapon in the player's hand and its ammo, by class.
+pub(super) fn held() -> Option<(Nm, Nm)> {
+    let h = HOLD.lock().ok()?;
+    let h = h.as_ref()?;
+    Some((Nm::new(&h.class), h.ammo.as_deref().map_or(Nm::new("AmmoNone"), |a| Nm::new(a.rsplit('.').next().unwrap_or(a)))))
 }
 
 impl World<'_> {
@@ -439,22 +458,7 @@ impl World<'_> {
         let done = Some(Val::None);
         let arm = self.k.arm.as_ref()?;
         match o {
-            AUGS => {
-                let c = arg(0).class()?;
-                return match name {
-                    "getauglevelvalue" => Some(Val::Float(crate::abilities::aug(c.as_str()).unwrap_or(-1.0))),
-                    "getclasslevel" => Some(Val::Int(crate::abilities::aug_level(c.as_str()).map_or(-1, |l| l as i32))),
-                    _ => None,
-                };
-            }
-            SKILLS => {
-                let c = arg(0).class()?;
-                return match name {
-                    "getskilllevelvalue" => Some(Val::Float(crate::abilities::skill(c.as_str()))),
-                    "getskilllevel" => Some(Val::Int(crate::abilities::lock().as_ref().map_or(0, |a| a.skills.level(c.as_str()) as i32))),
-                    _ => None,
-                };
-            }
+            AUGS | SKILLS => return learned(o, name, arg(0).class()?),
             PERKS => {
                 let c = arg(0).class()?;
                 return (name == "getperkwithclass").then(|| self.stand_for(c, MadeKind::Talent));
@@ -567,7 +571,7 @@ impl World<'_> {
     }
 
     /// The shot's harm to what it met. People go on to the common path for hits.
-    fn shot_hurts(&mut self, _vm: &mut Vm, o: Obj, args: &[Val]) -> Option<Val> {
+    fn shot_hurts(&mut self, vm: &mut Vm, o: Obj, args: &[Val]) -> Option<Val> {
         let arm = self.k.arm.as_ref()?;
         let f = arm.shot.as_ref()?;
         let (by_hand, sharp) = (arm.h.hand_to_hand, arm.h.penetrating);
@@ -592,6 +596,7 @@ impl World<'_> {
             land(Landed::Blow(at, normal, if pawn { 0 } else if actor.is_some_and(|a| self.k.mesh.contains(&a)) { 2 } else { 1 }));
         }
         if pawn {
+            super::flesh::mark(vm, self, o, actor?);
             return None;
         }
         let mover = actor.and_then(|a| self.k.movers.get(&a).copied());
