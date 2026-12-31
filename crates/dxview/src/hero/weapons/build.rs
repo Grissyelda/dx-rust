@@ -9,6 +9,12 @@ use super::*;
 pub(super) fn begin_reload_clip(h: &mut Held) {
     // uc: DeusExWeapon.Reload.GetReloadTime (player): ReloadTime + skill value x ReloadTime (skill values are negative).
     h.timer = h.stats.reload_time + h.stats.skill * h.stats.reload_time;
+    // An overhaul's own reload: its script says when what plays and which rounds go in.
+    if crate::scripts::arms::now(&h.stats.class).is_some() {
+        crate::scripts::arms::reload(&h.stats.class);
+        h.phase = OWN_RELOAD;
+        return;
+    }
     let has = |n: &str| h.mesh.seqs.iter().any(|s| s.name.eq_ignore_ascii_case(n));
     if !has("ReloadBegin") && !has("ReloadEnd") {
         if let Some(mut c) = Clip::named(&h.mesh, "Reload", false) {

@@ -83,6 +83,80 @@ pub(super) fn halon_spray(cx: &mut WeaponCx, weapons: &mut Weapons) {
 
 /// Pickups used without raising them: from the floor (FloorConsumables) and the inventory screen's Use
 /// (UseSelectedItem: inv.Activate()).
+/// The clip holds `to` rounds now: the rest go to or come from what is carried.
+pub(super) fn set_clip(h: &Held, cx: &mut WeaponCx, loaded: u32, to: u32) {
+    let Some(a) = h.stats.ammo_class.as_ref().filter(|_| to != loaded) else { return };
+    let Some(e) = cx.inv.0.ammo.iter_mut().find(|x| &x.0 == a) else { return };
+    let all = e.1 + loaded;
+    e.1 = all.saturating_sub(to);
+    cx.clips.0.insert(h.stats.class.clone(), all - e.1);
+}
+
+/// What an overhaul's own rules for the weapon in hand (scripts/arms.rs) made of its shots and its reload, and what
+/// they need to know for the next.
+pub(super) fn own_rules(h: &mut Held, cx: &mut WeaponCx, loaded: u32, pool: u32) {
+    use crate::scripts::arms::{self, Landed};
+    if !arms::on() {
+        return;
+    }
+    for l in arms::landed() {
+        match l {
+            Landed::Deco(d) => cx.deco_hits.0.push(d),
+            Landed::Blood(at, dir) => cx.blood.0.push((at - dir, dir)),
+            Landed::Blow(at, normal, kind) => {
+                // uc: DeusExWeapon.SpawnEffectSounds
+                let glass = kind == 1 && cx.level.wall_group(at.to_array(), normal.to_array()).is_some_and(|g| g.eq_ignore_ascii_case("Glass"));
+                if glass {
+                    crate::sound::play_player("DeusExSounds.Generic.BulletProofHit", 1.0, 1024.0);
+                } else if let Some(s) = &h.stats.snd.misc[kind] {
+                    crate::sound::play_player(s, 1.0, 1024.0);
+                }
+            }
+            Landed::Anim(seq, rate, looping) => {
+                if let Some(mut c) = Clip::named(&h.mesh, &seq, looping).filter(|_| h.state == WState::Reloading) {
+                    c.rate *= rate;
+                    h.clip = c;
+                }
+            }
+        }
+    }
+    if h.stats.item || h.stats.class == "POVCorpse" {
+        arms::hold(None);
+        return;
+    }
+    // (While its script loads, the script has the count.)
+    let clip = if h.state == WState::Reloading && h.phase == OWN_RELOAD { arms::now(&h.stats.class).map_or(loaded, |n| n.clip) } else { loaded };
+    let (loaded, pool) = (clip, (loaded + pool).saturating_sub(clip));
+    let left = if h.clip.looping { 0.0 } else { ((h.clip.frames as f32 - 1.0) / h.clip.rate.max(0.1) - h.clip.t).max(0.0) };
+    arms::hold(Some(arms::Hold {
+        class: h.stats.class.clone(),
+        ammo: h.stats.ammo_class.clone(),
+        mesh: h.mesh.clone(),
+        clip: loaded,
+        pool,
+        clip_size: h.stats.reload_count,
+        accuracy: h.stats.base_accuracy,
+        recoil: h.stats.recoil,
+        shot_time: h.stats.shot_time,
+        reload_time: h.stats.reload_time,
+        accurate_range: h.stats.accurate_range,
+        instant: h.stats.instant,
+        automatic: h.stats.automatic,
+        projectile: h.stats.projectile_for(h.stats.ammo_class.as_deref()),
+        mods: h.stats.mods.clone(),
+        scope: h.stats.has_scope,
+        silencer: h.stats.silenced,
+        laser: h.stats.has_laser,
+        zoomed: cx.zoom.0.is_some() && h.stats.has_scope,
+        lasing: h.lasing,
+        penetrating: h.stats.penetrating,
+        hand_to_hand: h.stats.hand_to_hand,
+        state: h.state,
+        shooting: h.state == WState::Firing && !h.clip.done(),
+        left,
+    }));
+}
+
 pub(super) fn use_requests(cx: &mut WeaponCx, weapons: &mut Weapons) {
     // Ours: a consumable used straight from the floor (no room in the inventory): used without taking one.
     if let Some(class) = weapons.floor_use.take() {
@@ -278,7 +352,11 @@ pub(super) fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
             blood: &mut cx.blood.0,
         };
         let before = shot.pawn_hits.len() + shot.deco_hits.len();
-        melee_blow(&h.stats, &mut shot, eye, fw, None);
+        if crate::scripts::arms::now(&h.stats.class).is_some() {
+            crate::scripts::arms::shoot(crate::scripts::arms::Shot { eye, dir: fw, accuracy: 0.0, blockers: shot.blockers.to_vec(), launched: false });
+        } else {
+            melee_blow(&h.stats, &mut shot, eye, fw, None);
+        }
         // Enhancement: the Dragon's Tooth runs on bioenergy, and cutting takes more than swinging.
         if h.stats.kind == "WeaponNanoSword" && dts_energy() {
             let cut = shot.pawn_hits.len() + shot.deco_hits.len() > before;
@@ -357,6 +435,17 @@ pub(super) fn advance_state(h: &mut Held, cx: &mut WeaponCx, loaded: u32) -> boo
         }
         // DeusExWeapon state Reload: PlayAnim ReloadBegin, LoopAnim Reload for the reload time, PlayAnim ReloadEnd,
         // then the clip is full.
+        WState::Reloading if h.phase == OWN_RELOAD => {
+            let now = crate::scripts::arms::now(&h.stats.class);
+            if let Some(n) = &now {
+                set_clip(h, cx, loaded, n.clip);
+            }
+            if now.is_none_or(|n| !n.reloading) {
+                h.state = WState::Idle;
+                h.clip = Clip::named(&h.mesh, "Idle1", false).unwrap_or(h.clip.clone());
+                h.timer = 3.0;
+            }
+        }
         WState::Reloading if h.phase == 0 && h.clip.done() => {
             h.phase = 1;
             h.timer = h.stats.reload_time + h.stats.skill * h.stats.reload_time;
@@ -801,6 +890,9 @@ pub(super) fn reload_or_fire(
     // uc: DeusExWeapon.NormalFire:Begin (deviation: no switch back to the first ammo type when the loaded one runs out)
     let can_reload =
         h.stats.reload_count > 0 && (loaded < h.stats.reload_count || crate::tnmmode::option("bParanoidReload")) && pool.unwrap_or(0) > 0;
+    if h.state == WState::Reloading && h.phase == OWN_RELOAD && locked && pulled && loaded > 0 {
+        crate::scripts::arms::leave_off();
+    }
     if h.emptied && !can_reload {
         // Nothing to reload with: the weapon just goes idle (ammo picked up later doesn't reload it by itself).
         h.emptied = false;

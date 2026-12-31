@@ -172,6 +172,17 @@ pub fn scope_sway_system(
     if st.3 == 0 {
         st.3 = 0x5C0_9E;
     }
+    // An overhaul's own kick and sway (scripts/arms.rs).
+    let own = weapons.held.as_ref().is_some_and(|h| crate::scripts::arms::now(&h.stats.class).is_some());
+    let [y, p] = crate::scripts::arms::take_kick();
+    if own {
+        if y != 0.0 || p != 0.0 {
+            cam.yaw -= y * unit;
+            cam.pitch = (cam.pitch + p * unit).clamp(-1.55, 1.55);
+        }
+        st.0 = 0.0;
+        return;
+    }
     // uc: DeusExWeapon.Tick (recoil)
     // Recoil (DeusExWeapon.Tick): while the Shoot animation plays the view kicks up by (4096..8192) x recoil and
     // sideways by +-2048 x recoil per second; recoil = recoilStrength + skill x 2.

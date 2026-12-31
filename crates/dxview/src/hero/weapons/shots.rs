@@ -501,6 +501,10 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
         && h.stats.hand_to_hand
         && h.stats.projectile.as_deref().is_some_and(|p| crate::classtree::is_a(p, "ThrownProjectile")));
     let grenade = h.stats.projectile.clone().filter(|_| thrown);
+    let own = crate::scripts::arms::now(&h.stats.class).is_some();
+    if own && !h.stats.hand_to_hand && !h.stats.instant {
+        crate::scripts::arms::shoot(crate::scripts::arms::Shot { eye, dir: fw, accuracy: 0.0, blockers: Vec::new(), launched: true });
+    }
     if let Some(class) = grenade {
         // uc: DeusExWeapon.NearWallCheck (deviation: traced from the current eye; the original uses the standing BaseEyeHeight even when crouched)
         // uc: DeusExWeapon.PlaceGrenade
@@ -568,6 +572,11 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
     } else if h.stats.hand_to_hand {
         // The swing (FireSound) starts now; the blow lands at the HandToHandAttack notify.
         h.melee_pending = true;
+    } else if own {
+        // An overhaul's own rules for the shot (scripts/arms.rs), along the crosshair.
+        let dir = crate::aimmode::shot_dir(fw, rt, up, 0.0, h.stats.max_range as f64, cx.seed);
+        let accuracy = if crate::aimmode::on() { acc as f32 * 0.04 } else { acc as f32 };
+        crate::scripts::arms::shoot(crate::scripts::arms::Shot { eye, dir, accuracy, blockers: cx.blockers.list.clone(), launched: false });
     } else {
         let scoped = cx.zoom.0.is_some();
         let mut shot = ShotCx {

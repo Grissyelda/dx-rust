@@ -12,9 +12,12 @@
 - **Overhauls play as games of their own** (early): a mod that changes the game's own code, such as GMDX: Augmented
   Edition, starts from its *Play It* button in *Settings > Mods* or the launcher's *Game* row, from your own copy, with
   its own saves. Its maps, items, people, numbers, looks, difficulty menu, mission scripts and new triggers and objects
-  are used. The player, the weapons, how enemies fight and the screens still follow DX RUST's rules, with the
-  overhaul's numbers; those come next. Only what an overhaul changes from the original is run. GMDX's Hardcore keeps
-  its word: no saving but at its save points and on coming to a map.
+  are used. The player, how enemies fight and the screens still follow DX RUST's rules, with the overhaul's numbers;
+  those come next. Only what an overhaul changes from the original is run. GMDX's Hardcore keeps its word: no saving
+  but at its save points and on coming to a map.
+- **An overhaul's weapons follow its own rules** in your hands: aim and what steadies it, recoil, damage and how it drops
+  with distance, the spread of shotguns, blows, the time between shots, reloads (one shell at a time, where it has them, and
+  the trigger ends them early), its own ammo, and its own weapon mods. Enemies' weapons don't yet.
 - **Things of a mod's you can walk through** can be used too, when their script has a use for them.
 - **Smarter AI, redesigned**: guards fight as a group. The nearer half press while the others hold back and keep the corner
   you went round under fire. Between shots they look for a better spot: a clear shot, their weapon's range, low cover, out

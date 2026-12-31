@@ -186,6 +186,10 @@ pub fn aim_system(
             acc = 0.1;
         }
     }
+    let own = crate::scripts::arms::now(&h.stats.class);
+    if let Some(n) = &own {
+        acc = n.accuracy;
+    }
     aim.sway = acc.max(0.0);
     // TraceFire: with the laser on the shot is dead on.
     if h.lasing {
@@ -195,7 +199,7 @@ pub fn aim_system(
     // TraceFire: an unused scope costs 0.2.
     // (The Nameless Mod's TraceFire has no such cost.)
     if h.stats.has_scope && zoom.0.is_none() {
-        if !crate::tnmmode::active() {
+        if !crate::tnmmode::active() && own.is_none() {
             acc += 0.2;
         }
     } else if h.stats.has_scope {

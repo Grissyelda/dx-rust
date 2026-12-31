@@ -11,6 +11,8 @@
 //! Everything a script may do to the game goes through the queues the game's own mission code uses. Functions not
 //! answered yet are noted in the log, once each: "SCRIPT can't do ... yet".
 
+pub mod arms;
+
 use crate::actors::Deco;
 use crate::damage::PawnHit;
 use crate::ai::{Npc, OutOfWorld, Sel, WorldReq};
@@ -320,6 +322,7 @@ pub fn reset_level() {
     if let Ok(mut u) = USABLE.write() {
         u.clear();
     }
+    arms::reset();
     if let Ok(mut k) = KEEP.lock() {
         *k = None;
     }
@@ -419,6 +422,8 @@ enum MadeKind {
     Held,
     /// A goal of the player's log, by name.
     Goal(Nm),
+    /// A perk: whether the player has it.
+    Talent,
 }
 
 #[derive(Default)]
@@ -452,6 +457,10 @@ struct Keep {
     dead: HashSet<usize>,
     /// What was triggered here already, so the event going round doesn't do it twice.
     done: HashMap<(Nm, bool), u32>,
+    /// The weapon in hand, under an overhaul's rules.
+    arm: Option<arms::Arm>,
+    /// Its script may turn the view.
+    steering: bool,
 }
 
 struct Scripts {
@@ -609,7 +618,7 @@ impl World<'_> {
     fn everything(&self) -> Vec<Obj> {
         let mut v: Vec<Obj> = vec![PLAYER];
         v.extend((0..self.lvl.actors.len()).map(World::obj));
-        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
+        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Talent | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
         made.sort();
         v.extend(made);
         v.retain(|o| !uvm::Host::gone(self, *o));
@@ -755,11 +764,23 @@ impl World<'_> {
     }
 }
 
+/// A kind of harm by the name the game's rules know it by (names in scripts don't mind capitals; ours do).
+fn harm(n: Nm) -> &'static str {
+    const KNOWN: [&str; 21] = [
+        "Shot", "Sabot", "Stunned", "KnockedOut", "Exploded", "Burned", "Flamed", "Poison", "PoisonGas", "PoisonEffect", "TearGas", "HalonGas", "EMP", "NanoVirus", "Radiation",
+        "Drowned", "Fell", "Shocked", "Bleed", "Stomped", "None",
+    ];
+    KNOWN.into_iter().find(|k| k.eq_ignore_ascii_case(n.as_str())).unwrap_or_else(|| crate::util::intern(n.as_str()))
+}
+
 /// (In our order: ai::P_*.)
 const PARTS: [&str; 6] = ["HealthHead", "HealthTorso", "HealthArmLeft", "HealthArmRight", "HealthLegLeft", "HealthLegRight"];
 
 impl uvm::Host for World<'_> {
     fn ours(&self, o: Obj, func: Nm) -> bool {
+        if (arms::WEAPON.0..ACTORS).contains(&o.0) {
+            return arms::ours(o, func.lower());
+        }
         o == PLAYER && matches!(func.lower(), "cansave" | "dosavegame")
     }
 
@@ -773,7 +794,7 @@ impl uvm::Host for World<'_> {
             ROOT => Some(N[4]),
             _ if o.0 >= MADE => self.k.made.get(&o).map(|m| m.class),
             _ if o.0 >= ACTORS => self.k.classes.get((o.0 - ACTORS) as usize).copied(),
-            _ => None,
+            _ => arms::class_of(self.k.arm.as_ref(), o),
         }
     }
 
@@ -798,8 +819,14 @@ impl uvm::Host for World<'_> {
             return Some(Val::Obj(LEVEL));
         }
         let low = var.lower();
+        if o.0 >= arms::WEAPON.0 && o.0 < ACTORS {
+            return self.arm_get(o, low);
+        }
         match o {
             PLAYER => {
+                if let Some(v) = self.k.arm.is_some().then(|| arms::helper(low)).flatten() {
+                    return Some(v);
+                }
                 if let Some(i) = PARTS.iter().position(|p| p.eq_ignore_ascii_case(low)) {
                     return Some(Val::Int(self.ph.parts[i] as i32));
                 }
@@ -847,8 +874,10 @@ impl uvm::Host for World<'_> {
             }
             _ => {}
         }
-        if let MadeKind::Goal(_) = self.k.made.get(&o).map_or(MadeKind::Script, |m| m.kind) {
-            return None;
+        match self.k.made.get(&o).map(|m| (m.kind, m.class)) {
+            Some((MadeKind::Goal(_), _)) => return None,
+            Some((MadeKind::Talent, c)) => return (low == "bperkobtained").then(|| Val::Bool(crate::perks::has(c.as_str()))),
+            _ => {}
         }
         let a = self.actor(o)?;
         if var == W.name {
@@ -888,7 +917,7 @@ impl uvm::Host for World<'_> {
                 "blocked" => Val::Bool(rt.locked),
                 "lockstrength" => Val::Float(rt.lock_strength as f32),
                 "doorstrength" => Val::Float(rt.door_strength as f32),
-                "bdestroyed" => Val::Bool(rt.destroyed),
+                "bdestroyed" => Val::Bool(rt.destroyed || self.broke(m)),
                 "binterpolating" => Val::Bool(rt.interpolating),
                 _ => return None,
             });
@@ -930,10 +959,14 @@ impl uvm::Host for World<'_> {
                 "credits" => self.inv.credits = v.int().max(0) as u32,
                 "velocity" => crate::missions::player_req(PlayerReq::Push(d3(v) - self.player_vel)),
                 // The view and place are the player's own.
+                "viewrotation" if self.k.steering => self.steer(v.rot()),
                 "location" | "rotation" | "viewrotation" | "health" => {}
                 _ => return false,
             }
             return true;
+        }
+        if o.0 >= arms::WEAPON.0 && o.0 < ACTORS {
+            return self.arm_set(o, low, v);
         }
         let Some(a) = self.actor(o) else { return false };
         if low == "binitiallyactive" {
@@ -1051,7 +1084,10 @@ impl uvm::Host for World<'_> {
         Some(list.into_iter().map(|o| vec![(1, Val::Obj(o))]).collect())
     }
 
-    fn latent(&mut self, _vm: &mut Vm, _o: Obj, f: &Func, _args: &[Val]) -> Option<Wait> {
+    fn latent(&mut self, _vm: &mut Vm, o: Obj, f: &Func, _args: &[Val]) -> Option<Wait> {
+        if let Some(w) = self.arm_wait(o, f.name.lower()) {
+            return Some(w);
+        }
         match f.name.lower() {
             "finishanim" | "finishinterpolation" => Some(Wait::Seconds(0.5)),
             _ => None,
@@ -1063,6 +1099,11 @@ impl uvm::Host for World<'_> {
         let done = Some(Val::None);
         if name == "trace" {
             return Some(self.trace(vm, this, args));
+        }
+        if let (This::Obj(o), true) = (this, self.k.arm.is_some()) {
+            if let Some(v) = self.arm_call(vm, o, name, args) {
+                return Some(v);
+            }
         }
         let args = &*args;
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Val::None);
@@ -1178,7 +1219,7 @@ impl uvm::Host for World<'_> {
                             h.damage = arg(0).float();
                             let t = arg(4).name();
                             if !t.as_str().eq_ignore_ascii_case(h.damage_type) {
-                                h.damage_type = crate::util::intern(t.as_str());
+                                h.damage_type = harm(t);
                             }
                             self.let_through(vm, o, h);
                         }
@@ -1190,7 +1231,7 @@ impl uvm::Host for World<'_> {
                     let hit = PawnHit {
                         blocker: p.blocker,
                         damage: arg(0).float(),
-                        damage_type: crate::util::intern(arg(4).name().as_str()),
+                        damage_type: harm(arg(4).name()),
                         hit_loc: if matches!(arg(2), Val::Vec(_)) { d3(&arg(2)) } else { p.pos },
                         attacker: from,
                         attacker_pos: by.and_then(|b| self.where_is(b)).unwrap_or(p.pos),
@@ -1212,7 +1253,7 @@ impl uvm::Host for World<'_> {
         if let Some(m) = self.actor(o).and_then(|a| self.k.movers.get(&a).copied()) {
             match name {
                 "blowitup" => crate::movers::damage_mover(m, 100_000.0, "Exploded"),
-                "takedamage" => crate::movers::damage_mover(m, arg(0).float(), arg(4).name().as_str()),
+                "takedamage" => crate::movers::damage_mover(m, arg(0).float(), harm(arg(4).name())),
                 _ => return None,
             }
             return done;
@@ -1368,7 +1409,7 @@ impl World<'_> {
                 done
             }
             "takedamage" => {
-                self.ph.damage(arg(0).float(), arg(4).name().as_str(), DVec3::ZERO);
+                self.ph.damage(arg(0).float(), harm(arg(4).name()), DVec3::ZERO);
                 done
             }
             "setlocation" => {
@@ -1739,6 +1780,7 @@ pub fn script_system(
     cam: Query<&crate::FlyCam>,
 ) {
     if crate::netplay::story_off() || crate::menus::intro_map() || crate::save::restoring() || crate::consys::lock().is_none() {
+        arms::none();
         return;
     }
     let Some(prog) = program() else { return };
@@ -1882,6 +1924,10 @@ pub fn script_system(
             vm.wake(&mut w, o);
             live.push(o);
         }
+    }
+    // The weapon in hand.
+    if crate::overhaul::active() {
+        arms::step(vm, &mut w, dt);
     }
     // Hits on people whose scripts have a say.
     for (a, h) in HITS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {

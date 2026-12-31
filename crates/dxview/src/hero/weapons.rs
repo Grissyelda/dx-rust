@@ -279,6 +279,7 @@ pub fn weapon_system(
         if !lock_text.0 .0.is_empty() {
             lock_text.0 .0.clear();
         }
+        crate::scripts::arms::hold(None);
         return;
     };
     let root: &mut Transform = &mut root;
@@ -316,6 +317,7 @@ pub fn weapon_system(
             .map(|x| x.1)
             .unwrap_or(0)
     });
+    own_rules(h, &mut cx, loaded, pool.unwrap_or(0));
     if !advance_state(h, &mut cx, loaded) {
         weapons.held = None;
         return;

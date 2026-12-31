@@ -404,6 +404,24 @@ impl Vm {
         self.event(host, o, W.begin_state, &[]);
     }
 
+    /// Say what state an object is in without going there: none of the state's code or events run, what it overrides
+    /// counts.
+    pub fn pose(&mut self, o: Obj, state: Nm) {
+        if let Some(i) = self.objs.get_mut(&o).filter(|i| i.state != state || i.run.is_some()) {
+            i.state = state;
+            i.turn = i.turn.wrapping_add(1);
+            i.run = None;
+            i.off.clear();
+        }
+    }
+
+    /// The game runs one function of an object, whichever state it belongs to.
+    pub fn ask(&mut self, host: &mut dyn Host, o: Obj, func: &Arc<Func>, args: &mut [Val]) -> Val {
+        let mut v = args.to_vec();
+        v.resize(func.params.len().max(v.len()), Val::None);
+        self.enter(host, Some(o), |vm, host| vm.invoke(host, This::Obj(o), func, &mut v))
+    }
+
     /// Bring a new object to life: its first events, then its first state.
     pub fn begin(&mut self, host: &mut dyn Host, o: Obj) {
         self.wake(host, o);

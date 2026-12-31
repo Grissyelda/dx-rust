@@ -53,6 +53,9 @@ impl Clip {
     }
 }
 
+/// `Held::phase`: an overhaul's script runs the reload.
+pub(super) const OWN_RELOAD: u8 = 9;
+
 pub struct Held {
     /// The pose last written into the view model's meshes (clip start, frames, frame): an unchanged pose isn't
     /// re-uploaded (HDTP view models are dense).

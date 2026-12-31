@@ -85,6 +85,8 @@ pub struct WeaponStats {
     pub snd: crate::sound::WeaponSounds,
     /// The Nameless Mod's Legendary mode: this weapon's attributes (legendary.rs; 0 = none).
     pub legendary: u64,
+    /// The mods on it (apply_mods).
+    pub mods: ModState,
 }
 
 /// A projectile class's defaults that the AI reads.
@@ -116,6 +118,16 @@ pub struct ModState {
     pub scope: bool,
     pub silencer: bool,
     pub laser: bool,
+    /// Kinds the original has none of (an overhaul's): damage, time between shots, fully automatic, and automatic now
+    /// though the weapon isn't.
+    #[serde(default)]
+    pub damage: f32,
+    #[serde(default)]
+    pub rate: f32,
+    #[serde(default)]
+    pub full_auto: bool,
+    #[serde(default)]
+    pub automatic: bool,
 }
 
 /// WeaponMod*.ApplyMod on a weapon's default stats.
@@ -153,7 +165,19 @@ impl WeaponStats {
             .clone();
         let i = self.ammo_names.iter().position(|n| n.eq_ignore_ascii_case(ammo));
         let proj = i.and_then(|i| self.projectile_names.get(i)).filter(|p| !p.is_empty()).cloned();
+        // (An overhaul says itself how a weapon of its fires which ammo.)
+        let own = i.and_then(|i| crate::scripts::arms::load_ammo(&self.class, i, &self.mods));
         match proj {
+            _ if own.is_some() => {
+                if let Some(l) = own {
+                    self.instant = l.instant;
+                    self.automatic = l.automatic;
+                    self.shot_time = l.shot_time;
+                    self.reload_time = l.reload_time;
+                    self.projectile_speed = l.projectile_speed;
+                    self.snd.fire = base.fire.clone().filter(|_| l.instant || proj.is_none());
+                }
+            }
             None => {
                 self.instant = base.instant;
                 self.automatic = base.automatic;
@@ -222,6 +246,9 @@ pub fn apply_mods(w: &mut WeaponStats, m: &ModState) {
     w.has_scope |= m.scope;
     w.silenced |= m.silencer;
     w.has_laser |= m.laser;
+    w.mods = m.clone();
+    w.shot_time = (w.shot_time * (1.0 + m.rate)).max(0.0);
+    w.automatic |= m.automatic;
 }
 
 /// The has-a-mod / mod-at-maximum tests are our ModState values: a mod is fitted when its value isn't 0 and maxed
@@ -241,7 +268,15 @@ pub fn apply_mods(w: &mut WeaponStats, m: &ModState) {
 /// uc: WeaponModSilencer.ApplyMod
 /// uc: WeaponMod.DestroyMod
 pub fn fit_mod(mod_class: &str, w: &WeaponStats, m: &mut ModState) -> bool {
-    let ok = fit_mod_inner(mod_class, w, m);
+    // An overhaul's mods have their own say on what they fit and what they change.
+    let ok = match crate::scripts::arms::fit(mod_class, &w.class, m, [w.has_scope || m.scope, w.silenced || m.silencer, w.has_laser || m.laser]) {
+        Some(Some(new)) => {
+            *m = new;
+            true
+        }
+        Some(None) => false,
+        None => fit_mod_inner(mod_class, w, m),
+    };
     if ok {
         crate::achievements::mods_fitted(w, m);
     }
@@ -290,13 +325,13 @@ impl WeaponStats {
             1.0
         };
         // The Nameless Mod's Quad Damage powerup: x4 while it runs; Legendary: Lucky / Desperate weapons.
-        (combat - 2.0 * self.skill) * crate::tnmpower::damage_mult() * crate::legendary::fire_mult(self.legendary, crate::legendary::player_health())
+        (combat - 2.0 * self.skill + self.mods.damage) * crate::tnmpower::damage_mult() * crate::legendary::fire_mult(self.legendary, crate::legendary::player_health())
     }
 
     /// The same without the Legendary dice (for sizes worked out from the multiplier).
     pub fn damage_mult_plain(&self) -> f32 {
         let combat = if self.hand_to_hand { crate::abilities::aug("AugCombat").unwrap_or(1.0) } else { 1.0 };
-        (combat - 2.0 * self.skill) * crate::tnmpower::damage_mult()
+        (combat - 2.0 * self.skill + self.mods.damage) * crate::tnmpower::damage_mult()
     }
 
     // uc: DeusExWeapon.GetShotTime (player)
@@ -304,6 +339,9 @@ impl WeaponStats {
     /// The player's time between shots: ShotTime, a melee weapon's divided by the Combat Strength aug's level.
     /// uc: DeusExWeapon.NormalFire.GetShotTime
     pub fn player_shot_time(&self) -> f32 {
+        if let Some(n) = crate::scripts::arms::now(&self.class).filter(|n| n.shot_time > 0.0) {
+            return n.shot_time;
+        }
         match (self.hand_to_hand, crate::abilities::aug("AugCombat")) {
             (true, Some(v)) if v > 0.0 => self.shot_time / v,
             _ => self.shot_time,
@@ -606,5 +644,6 @@ pub fn weapon_stats(class: &str, p: &[Property]) -> Option<WeaponStats> {
         proj: None,
         snd: crate::sound::WeaponSounds::from_props(p),
         legendary: 0,
+        mods: ModState::default(),
     })
 }

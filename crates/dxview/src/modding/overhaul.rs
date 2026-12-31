@@ -4,8 +4,9 @@
 //! What it brings: its maps, items and people, and what its changed copy of the game's code says about every thing in
 //! it (numbers, names, looks: unreal_pkg::anymod `set_overhaul`). Its scripts run where they differ from the
 //! original's and DX RUST has no rules of its own standing in the way (`take`): mission scripts whole, its own new
-//! triggers, helpers, decorations and people, and what it changed in the original's triggers. The rules for the player,
-//! weapons, enemies and the screens stay DX RUST's for now, with the overhaul's numbers.
+//! triggers, helpers, decorations and people, what it changed in the original's triggers, and what the weapons in the
+//! player's hands and the mods on them do (scripts/arms.rs). The rules for the player, enemies and the screens stay
+//! DX RUST's for now, with the overhaul's numbers.
 
 use crate::uscript::V;
 use std::path::PathBuf;
@@ -70,6 +71,10 @@ pub fn take(prog: &Program, class: Nm) -> Take {
     // Lasers are security devices, with rules of ours all through.
     let ours = is("LaserTrigger") || is("BeamTrigger");
     if (is("Triggers") || is("Keypoint")) && !ours {
+        return Take::Changed;
+    }
+    // What the player's weapons do (scripts/arms.rs), and what a weapon mod does to them.
+    if is("DeusExWeapon") || is("WeaponMod") {
         return Take::Changed;
     }
     Take::Added
@@ -230,5 +235,23 @@ mod tests {
         assert!(!pawn.runs && !pawn.funcs[&Nm::new("TakeDamage")].theirs && !p.classes[&Nm::new("Terrorist")].runs);
         assert!(!p.classes[&Nm::new("MissionIntro")].runs && !p.classes[&Nm::new("MissionEndgame")].runs);
         assert!(p.classes[&Nm::new("MissionScript")].funcs[&Nm::new("Timer")].theirs);
+        // Its weapons: which mods go on, how often, and what another ammo type does.
+        use crate::scripts::arms;
+        let p = std::sync::Arc::new(p);
+        for (what, gun) in [("WeaponModDamage", "WeaponPistol"), ("WeaponModAuto", "WeaponAssaultGun"), ("WeaponModAccuracy", "WeaponPistol"), ("WeaponModFullAuto", "WeaponStealthPistol"), ("WeaponModLaser", "WeaponCrowbar")] {
+            let mut m = crate::weapons::ModState::default();
+            let mut n = 0;
+            while let Some(Some(new)) = arms::fit_with(&p, what, gun, &m, [false; 3]) {
+                (m, n) = (new, n + 1);
+                assert!(n < 20, "{what} never stops fitting");
+            }
+            println!("{what} on {gun}: {n} times, {m:?}");
+        }
+        for gun in ["WeaponSawedOffShotgun", "WeaponAssaultGun", "WeaponMiniCrossbow"] {
+            for i in 0..4 {
+                println!("{gun} ammo {i}: {:?}", arms::load_with(&p, gun, i, &Default::default()));
+            }
+        }
+        assert!(arms::load_with(&p, "WeaponSawedOffShotgun", 0, &Default::default()).is_some_and(|l| l.instant));
     }
 }
