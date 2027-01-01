@@ -143,7 +143,9 @@ pub(super) fn laser_trace(l: &Laser, cx: &DevCx, segs: &mut Vec<(DVec3, DVec3)>,
         let mut normal = h.normal;
         let mut who = h.actor.map(Broke::Blocker);
         if let Some(p) = trace_cylinder(&cx.f.player_cyl, start, end, DVec3::ZERO) {
-            if p.fraction < f && cx.f.detectable {
+            // perk Security Loophole: he tucks his legs out of a beam's way.
+            let legs = (start + (end - start) * p.fraction).z < cx.f.player_cyl.center.z;
+            if p.fraction < f && cx.f.detectable && !(legs && crate::perks::has("PerkSecurityLoophole")) {
                 f = p.fraction;
                 normal = p.normal;
                 who = Some(Broke::Player);
@@ -185,7 +187,7 @@ pub(super) fn laser_broken(l: &mut Laser, cx: &DevCx, ph: &PlayerHealth, hit_now
         // player) beeps and triggers Event.
         if Some(who) != l.last_hit {
             let relevant = match who {
-                Broke::Player => !(ph.camo || (crate::optfixes::radar_cloak() && crate::abilities::aug("AugCloak").is_some() && crate::abilities::aug("AugRadarTrans").is_some())),
+                Broke::Player => !((ph.camo && !crate::perks::withheld("PerkChameleon")) || (crate::optfixes::radar_cloak() && crate::abilities::aug("AugCloak").is_some() && crate::abilities::aug("AugRadarTrans").is_some())),
                 Broke::Blocker(b) if crate::netplay::player_blocker(b).is_some() => crate::netplay::player_blocker(b) == Some(false),
                 Broke::Blocker(b) => {
                     let a = &lvl.actors[blockers.list[b].actor];
@@ -212,7 +214,7 @@ pub(super) fn laser_broken(l: &mut Laser, cx: &DevCx, ph: &PlayerHealth, hit_now
         }
     } else if !l.no_alarm && hit_now.is_some() && hit_now != l.last_hit {
         let relevant = match hit_now.unwrap() {
-            Broke::Player => !(ph.camo || (crate::optfixes::radar_cloak() && crate::abilities::aug("AugCloak").is_some() && crate::abilities::aug("AugRadarTrans").is_some())),
+            Broke::Player => !((ph.camo && !crate::perks::withheld("PerkChameleon")) || (crate::optfixes::radar_cloak() && crate::abilities::aug("AugCloak").is_some() && crate::abilities::aug("AugRadarTrans").is_some())),
             Broke::Blocker(b) if crate::netplay::player_blocker(b).is_some() => crate::netplay::player_blocker(b) == Some(false),
             Broke::Blocker(b) => {
                 let a = &lvl.actors[blockers.list[b].actor];

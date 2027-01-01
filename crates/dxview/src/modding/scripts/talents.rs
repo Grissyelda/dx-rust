@@ -6,7 +6,10 @@ use super::*;
 use crate::perks::{Perk, Show, LIST};
 
 /// Perks of overhauls whose work is done by their own scripts running here (scripts/arms.rs, scripts/flesh.rs).
-const BY_SCRIPT: [&str; 2] = ["PerkArmorPiercing", "PerkWetwork"];
+const BY_SCRIPT: [&str; 5] = ["PerkArmorPiercing", "PerkWetwork", "PerkEndurance", "PerkFilterUpgrade", "PerkSocketJockey"];
+/// And those an overhaul has beyond ours whose work is done in our own systems: a laser or a camera (world/security),
+/// a takedown (scripts/vitals.rs).
+const BESIDE: [&str; 3] = ["PerkChameleon", "PerkSecurityLoophole", "PerkAdrenalineRush"];
 
 /// The overhaul's perks, if it has any.
 pub fn list() -> Option<&'static [Perk]> {
@@ -44,7 +47,7 @@ pub(crate) fn read(prog: &Arc<Program>) -> Vec<Perk> {
                 2 => Show::Gain,
                 _ => Show::Number,
             },
-            works: LIST.iter().any(|p| c.as_str().eq_ignore_ascii_case(p.class)) || BY_SCRIPT.iter().any(|p| c.as_str().eq_ignore_ascii_case(p)),
+            works: LIST.iter().any(|p| c.as_str().eq_ignore_ascii_case(p.class)) || BY_SCRIPT.iter().chain(&BESIDE).any(|p| c.as_str().eq_ignore_ascii_case(p)),
         })
     };
     order(prog).into_iter().filter_map(one).collect()

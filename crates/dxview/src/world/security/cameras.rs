@@ -191,7 +191,7 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
                     c.seen = true;
                     c.track = true;
                     c.player_loc = me - DVec3::Z * (me_h - 5.0);
-                    if !c.triggered && c.trigger_t >= crate::smartai::camera_delay(c.trigger_delay, me.distance(c.pos), range) {
+                    if !c.triggered && c.trigger_t >= crate::smartai::camera_delay(c.trigger_delay * crate::perks::value_if("PerkSecurityLoophole").unwrap_or(1.0), me.distance(c.pos), range) {
                         cam_event(c, true);
                         println!("SECURITY camera {} raises the alarm", cx.lvl.actors[c.actor].name);
                     }

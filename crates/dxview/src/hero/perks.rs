@@ -159,6 +159,11 @@ pub fn has(class: &str) -> bool {
     active() && OWNED.lock().is_ok_and(|o| o.contains(class))
 }
 
+/// An overhaul sells this as a perk, and the player hasn't bought it: he goes without what the original gives freely.
+pub fn withheld(class: &str) -> bool {
+    !has(class) && crate::scripts::talents::list().is_some_and(|l| l.iter().any(|p| p.class == class))
+}
+
 /// The perk's PerkValue when owned.
 pub fn value_if(class: &str) -> Option<f32> {
     if !has(class) {

@@ -422,6 +422,9 @@ pub(super) fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &c
             crate::legendary::note_kill(&crate::legendary::held_class());
         }
         crate::netplay::credit_pawn_kill(h.attacker);
+        if h.attacker.is_none() {
+            crate::scripts::vitals::felled();
+        }
         if npc.important && !npc.bind_name.is_empty() {
             flags.0.set_bool(&format!("{}_Dead", npc.bind_name), true);
         }
@@ -510,6 +513,9 @@ pub(super) fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &c
     let firewall = matches!(find(&lvl.actors[npc.actor].props, "bFirewall"), Some(Value::Bool(true)));
     crate::tnmach::pawn_died(&lvl.actors[npc.actor].class, h.attacker.is_none(), knocked_out, h.damage_type, lvl.mission_number(), firewall, false, &flags.0);
     crate::achievements::takedown(h.attacker.is_none(), &lvl.actors[npc.actor].class, &npc.bind_name, npc.blocker, h.damage_type == "Exploded");
+    if h.attacker.is_none() {
+        crate::scripts::vitals::felled();
+    }
     crate::netplay::credit_pawn_kill(h.attacker);
     blockers.list[npc.blocker].radius = 0.0;
     blockers.list[npc.blocker].height = 0.0;

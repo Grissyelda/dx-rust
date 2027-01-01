@@ -485,6 +485,19 @@ pub fn footstep(st: &Stance) -> Option<Option<(f32, f32)>> {
     })
 }
 
+/// He felled someone. (perk Adrenaline Rush: by hand, it gives him his wind back, or some of it.)
+pub fn felled() {
+    let Some(v) = crate::perks::value_if("PerkAdrenalineRush").filter(|_| crate::perks::in_hand_melee()) else { return };
+    with(&mut PlayerHealth::default(), |l, ph, _| {
+        l.on(ph, true, |vm, h| {
+            let (left, all) = Life::tell_wind(vm, h);
+            vm.set(h, PLAYER, Nm::new("swimTimer"), Val::Float((left + all * v as f64).min(all) as f32));
+            Life::tell_wind(vm, h);
+        });
+        Some(())
+    });
+}
+
 /// Time in the water: (wind left, all of it), in seconds.
 pub fn swim(ph: &mut PlayerHealth, st: &Stance, dt: f64) -> Option<(f64, f64)> {
     with(ph, |l, ph, p| {
