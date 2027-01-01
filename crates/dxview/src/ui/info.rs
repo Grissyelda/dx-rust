@@ -185,6 +185,53 @@ pub struct TnmReadable<'a> {
     pub page_texts: (&'a str, &'a str, &'a str),
 }
 
+/// What the player has read, by its text (or its picture).
+static READ: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub fn read_so_far() -> Vec<String> {
+    READ.lock().map(|r| r.clone()).unwrap_or_default()
+}
+
+pub fn restore_read(all: &[String]) {
+    if let Ok(mut r) = READ.lock() {
+        *r = all.to_vec();
+    }
+}
+
+fn read_key(p: &[unreal_pkg::props::Property]) -> String {
+    use unreal_pkg::props::{find, Value};
+    let tag = crate::devices::name_prop(p, "textTag");
+    if !tag.is_empty() {
+        return tag.to_ascii_lowercase();
+    }
+    match find(p, "imageClass") {
+        Some(Value::Path(c)) => c.rsplit('.').next().unwrap_or(c).to_ascii_lowercase(),
+        _ => String::new(),
+    }
+}
+
+/// This one is being read.
+pub fn note_read(p: &[unreal_pkg::props::Property]) {
+    let k = read_key(p);
+    if let Ok(mut r) = READ.lock() {
+        if !k.is_empty() && !r.contains(&k) {
+            r.push(k);
+        }
+    }
+}
+
+pub fn was_read(p: &[unreal_pkg::props::Property]) -> bool {
+    let k = read_key(p);
+    !k.is_empty() && READ.lock().is_ok_and(|r| r.contains(&k))
+}
+
+/// What a text calls itself: its first short line with letters in it.
+fn title_of(paras: &[Para]) -> Option<String> {
+    let t = paras.iter().map(|p| p.text.trim()).find(|t| t.chars().any(char::is_alphabetic))?;
+    let t = t.trim_matches(|c: char| matches!(c, '"' | '\u{201c}' | '\u{201d}' | '*' | '-' | '=' | ':' | ' '));
+    (t.len() <= 48 && !t.ends_with('.')).then(|| t.to_string())
+}
+
 /// What a frob on a readable did.
 pub enum Frobbed {
     /// The window opened; the DataVault string if bAddToVault (added once).
@@ -196,6 +243,20 @@ pub enum Frobbed {
 }
 
 impl InfoDisplay {
+    /// The title of something to read.
+    pub fn title(&mut self, system: &std::path::Path, p: &[unreal_pkg::props::Property]) -> Option<String> {
+        let tag = crate::devices::name_prop(p, "textTag");
+        let pkg = match unreal_pkg::props::find(p, "TextPackage") {
+            Some(unreal_pkg::props::Value::Str(s)) if !s.is_empty() => s.clone(),
+            _ => "DeusExText".into(),
+        };
+        if tag.is_empty() {
+            return None;
+        }
+        let pk = self.pkgs.entry(pkg.to_ascii_lowercase()).or_insert_with(|| unreal_pkg::Package::open(system.join(format!("{pkg}.u"))).ok());
+        title_of(&parse(&pk.as_ref()?.text_named(&tag)?).paras)
+    }
+
     /// InformationDevices.Frob: open the window for `tag` (in `package`), or close it if it's showing. `image` is the
     /// device's imageClass with its DataVault description: given to the player, and shown as "[Image: ...]" when
     /// there's no text.

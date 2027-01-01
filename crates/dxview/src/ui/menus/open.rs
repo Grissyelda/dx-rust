@@ -112,7 +112,10 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
             body
         }
         "MenuScreenNewGame" => {
-            let skills = fresh_skills();
+            let mut skills = fresh_skills();
+            if their!("bPistolStartTrained") {
+                skills.upgrade("SkillWeaponPistol");
+            }
             let mut order: Vec<usize> = (0..skills.list.len()).collect();
             order.sort_by_key(|&i| skills.list[i].def.name.to_lowercase());
             crate::tnmlook::reset_pending();

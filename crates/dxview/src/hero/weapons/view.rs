@@ -12,6 +12,11 @@ pub const DEFAULT_FOV: f32 = 75.0;
 /// horizontal degrees across the window, as Unreal measures it. The weapon in hand keeps DEFAULT_FOV on its own
 /// camera, so a wide view never shows the model's cut-off ends.
 pub fn base_fov() -> f32 {
+    // (An overhaul may have conversations at a narrower view.)
+    let talk = setting!("their:iCutsceneFOVAdjust");
+    if talk > 0.5 && crate::consys::third_person() {
+        return 70.0 + 5.0 * talk;
+    }
     let v = setting!("FOV");
     if v < 1.0 { DEFAULT_FOV } else { v.clamp(60.0, 130.0) }
 }

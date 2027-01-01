@@ -52,6 +52,7 @@ impl Opt {
         let (Some(p), Some(v)) = (program(), self.values.get(i)) else { return };
         crate::settings::set(&key(self.class, self.var), v.2);
         put(p, self.class, self.var, v.2);
+        hand_over(p);
     }
 }
 
@@ -69,6 +70,84 @@ pub(crate) fn put(p: &Program, class: Nm, var: Nm, n: f32) {
     }
 }
 
+/// Options that are settings of ours under another name: the variable, our key, and our value for each of its values.
+const OURS: &[(&str, &str, &[f32])] = &[
+    ("iAllowCombatMusic", "RestrictedCombatMusic", &[0.0, 0.0, 1.0]),
+    ("iEnhancedLipSync", "SmoothLipSync", &[0.0, 1.0, 0.0]),
+    ("bNumberedDialog", "DialogueHotkeys", &[0.0, 1.0]),
+    ("bPawnsReactToWeapons", "WeaponPointing", &[0.0, 1.0]),
+    ("iModdedHeadBob", "HeadBob", &[1.0, 0.0, 0.0, 0.0]),
+    ("bDisplayTotalAmmo", "AmmoTotal", &[0.0, 1.0]),
+    ("iDropStacks", "DropStacks", &[0.0, 1.0, 1.0]),
+    ("bAutofillPasswords", "NotesAutofill", &[0.0, 1.0]),
+    ("bFullInventoryMsgShowsSize", "PickupSize", &[0.0, 1.0]),
+    ("bShowFullAmmoInHUD", "AmmoMaxCyan", &[0.0, 1.0]),
+    ("iShowTotalCounts", "ShowMaxStacks", &[0.0, 1.0, 1.0]),
+    ("bStreamlinedRepairBotInterface", "StreamlinedRepairBot", &[0.0, 1.0]),
+    ("bFasterInfolinks", "FasterInfolinks", &[0.0, 1.0]),
+    ("bShowItemPickupCounts", "ItemCounts", &[0.0, 1.0]),
+    ("iSmartBinocs", "SmartBinoculars", &[0.0, 1.0, 1.0]),
+    ("iFrobDisplayStyle", "ToolCounts", &[0.0, 1.0, 1.0]),
+    ("iSearchedCorpseText", "SearchedText", &[0.0, 1.0, 0.0, 1.0]),
+    ("iToolWindowShowDuplicateKeys", "DuplicateKeys", &[0.0, 1.0, 0.0, 1.0]),
+    ("bBigDatacubeFont", "ReadingSize", &[0.0, 1.0]),
+];
+
+/// Of READ, those the overhaul's own code sees to once it runs (where `looked_at` doesn't find them).
+#[cfg(test)]
+const BY_SCRIPT: &[&str] = &["bMantleOption", "bNoPartialReloads", "bReloadingResetsAim", "bWoundSystem", "bHarderSkillRebalance"];
+
+/// Options the game itself looks at, as the setting "their:<variable>" (0 without an overhaul).
+const READ: &[&str] = &[
+    "bMantleOption", "bToolWindowShowRead", "bToolWindowShowKnownCodes", "bToolWindowShowAugState", "bToolWindowShowInvalidPickup",
+    "bToolWindowShowQuantityColours", "iToolWindowShowBookNames", "iToolWindowShowDuplicateKeys", "iSearchedCorpseText", "iFrobDisplayStyle",
+    "bExtraObjectDetails", "iNoKeypadCheese", "bBiggerBelt", "bColorCodedAmmo", "bBeltShowModified", "bDisplayClips", "bShowAmmoTypeInAmmoHUD",
+    "bDrawAddonsOnAmmoDisplay", "iStanceHud", "bShowSmallLog", "bHitmarkerOn", "bWallPlacementCrosshair", "bAlwaysShowBloom", "bFullAccuracyCrosshair",
+    "iHolsterMode", "iUnholsterMode", "iAutoHolster", "bEnableLeftFrob", "bLeftClickUnholster", "iShifterWeaponSwitch", "bEnhancedCorpseInteractions",
+    "bClearReceivedDisplay", "bCreditsShowReceivedItemsWindow", "bAlwaysShowReceivedItemsWindow", "bRearmSkillRequired", "bHardcoreAI1",
+    "iAllowCombatMusic", "bTrickReloading", "bNoPartialReloads", "bReloadingResetsAim", "bMenuAfterDeath", "bSkipNewGameIntro", "bNoTranslucency",
+    "bHackLockouts", "bComputerActionsDrainHackTime", "bCameraStatic", "bRemoveCameraHum", "bCameraSensors", "bCameraDetectUnconscious", "bQuietAugs",
+    "bUnconsciousFallDamage", "bShowGoalsOnScreen", "bShowPinnedNotesOnScreen", "bCreditsInDialog", "bDigitDisplay", "bReplaceSymbols",
+    "bNumberPadStyle", "iDropStacks", "iSmartKeyring", "bDragAndDropOffInventory", "bWoundSystem", "bHarderSkillRebalance", "bEnableBlinking", "iCutsceneFOVAdjust",
+    "bPistolStartTrained", "bAutoUncrouch", "bSubtitlesCutscene", "bInventoryAmmoShowsMax", "bDropWeaponsOnDeath", "bMedbotAutoswitch",
+];
+
+/// The overhaul's options, as settings the game can look at.
+pub(super) fn hand_over(p: &Program) {
+    static VARS: OnceLock<Vec<(Nm, Nm)>> = OnceLock::new();
+    let player = Nm::new("DeusExPlayer");
+    let vars = VARS.get_or_init(|| {
+        let mut all = Vec::new();
+        for c in p.classes.values() {
+            let Some(l) = items(p, c.name) else { continue };
+            let of = |n: &str| words(p.starting(c.name, Nm::new(n)));
+            let (target, var) = (of("consoleTarget"), of("variable"));
+            for it in l.iter() {
+                let m = |n: &str, d: &String| Some(words(it.clone().member(Nm::new(n)))).filter(|s| !s.is_empty()).unwrap_or_else(|| d.clone());
+                let class = Nm::new(m("consoleTarget", &target).rsplit('.').next().unwrap_or(""));
+                let var = Nm::new(&m("variable", &var));
+                // (A playthrough's modifier: the player's own.)
+                let class = if p.prop(player, var).is_some() { player } else { class };
+                if p.prop(class, var).is_some() {
+                    all.push((class, var));
+                }
+            }
+        }
+        all
+    });
+    let mut out = std::collections::BTreeMap::new();
+    for (class, var) in vars {
+        let v = number(&p.starting(*class, *var));
+        if let Some(r) = READ.iter().find(|r| r.eq_ignore_ascii_case(var.as_str())) {
+            out.insert(format!("their:{r}"), v);
+        }
+        if let Some((_, ours, to)) = OURS.iter().find(|o| o.0.eq_ignore_ascii_case(var.as_str())) {
+            out.insert(ours.to_string(), to[(v.max(0.0) as usize).min(to.len() - 1)]);
+        }
+    }
+    crate::settings::decide(out);
+}
+
 /// What was chosen before, as the scripts load.
 pub(super) fn recall(p: &Program) {
     for (k, v) in crate::settings::with_prefix("Mod.") {
@@ -79,6 +158,7 @@ pub(super) fn recall(p: &Program) {
             }
         }
     }
+    hand_over(p);
 }
 
 /// An options screen's list (its class extends the overhaul's list window).
@@ -136,7 +216,7 @@ pub(crate) fn read(p: &Program, screen: &str) -> Option<Vec<Opt>> {
             class,
             var,
             group: words(m("sortCategory")),
-            works: seen.contains(&var),
+            works: seen.contains(&var) || OURS.iter().any(|o| o.0.eq_ignore_ascii_case(var.as_str())) || READ.iter().any(|r| r.eq_ignore_ascii_case(var.as_str())),
         });
     }
     if !p.starting(screen, Nm::new("bNoSort")).truthy() {
@@ -180,6 +260,7 @@ pub(crate) fn arrive(p: &Program, fl: &mut imsim_core::flags::FlagBase, begun: b
     for (var, n) in here {
         put(p, player, Nm::new(&var), n as f32);
     }
+    hand_over(p);
 }
 
 /// The variables looked at by what the game asks of an overhaul (arms.rs, flesh.rs, wits.rs) and by the scripts it
@@ -203,4 +284,34 @@ fn looked_at(p: &Program) -> &'static HashSet<Nm> {
         roots.push((Nm::new("DeusExPlayer"), Nm::new("RecoilEffectTick")));
         uvm::audit::reads(p, &roots, |c| p.is_a(c, Nm::new("Window")))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    /// Every option said to work is looked at somewhere, and every one looked at is said to work.
+    #[test]
+    fn options_listed_are_the_ones_looked_at() {
+        fn all(dir: &std::path::Path, out: &mut String) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    all(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("scripts/options.rs") {
+                    out.push_str(&std::fs::read_to_string(&p).unwrap());
+                }
+            }
+        }
+        let mut src = String::new();
+        all(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut src);
+        let mut used = std::collections::BTreeSet::new();
+        for start in ["their!(\"", "rule!(\"", "\"their:"] {
+            used.extend(src.split(start).skip(1).filter_map(|t| t.split('"').next()).filter(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric())));
+        }
+        for u in &used {
+            assert!(super::READ.contains(u), "{u} is looked at but not listed");
+        }
+        for r in super::READ.iter().filter(|r| !super::BY_SCRIPT.contains(r)) {
+            assert!(used.contains(r), "{r} is listed but nothing looks at it");
+        }
+    }
 }

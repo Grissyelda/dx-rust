@@ -492,7 +492,7 @@ pub fn frob_system(
         Some((Target::Bot(e), _)) => frob_bot(&mut cx, e, &mut bodies),
         Some((Target::Grenade(e), _)) => frob_grenade(&mut cx, e, &mut grenades, &mut commands),
         Some((Target::Device(b), _)) => frob_device(&mut cx, b, &mut hacking, &mut events, &mut info),
-        None => put_away(&mut cx.weapons),
+        None => crate::hands::right_click(&mut cx.weapons, &cx.inv),
     }
 }
 
@@ -1007,6 +1007,14 @@ fn take_pickup(
     }
     hud.text = msg;
     hud.time_left = 3.0;
+    let shown = match def.kind {
+        ItemKind::Credits { .. } => their!("bCreditsShowReceivedItemsWindow"),
+        ItemKind::Ammo { .. } => their!("bAlwaysShowReceivedItemsWindow"),
+        _ => false,
+    };
+    if shown && after != before {
+        crate::classic_hud::received(class);
+    }
     if after != before {
         true
     } else if copies == 1
@@ -1083,7 +1091,10 @@ fn frob_body(
         crate::ragdoll::request_grab(npc.blocker);
         return;
     }
-    if !has_loot && !got_key && cx.weapons.held.is_none() && !robot {
+    // (An overhaul may search first and only then lift, and may have the weapon put away for it.)
+    let first = !npc.searched && their!("bEnhancedCorpseInteractions");
+    let free = cx.weapons.held.is_none() || setting!("their:iAutoHolster") > 0.5;
+    if !has_loot && !got_key && free && !robot && !first {
         npc.searched = true;
         npc.carried = true;
         if let Ok(mut v) = vis.get_mut(e) {
@@ -1100,6 +1111,9 @@ fn frob_body(
     }
     if !npc.searched {
         npc.searched = true;
+        if their!("bClearReceivedDisplay") {
+            crate::classic_hud::clear_received();
+        }
         let loot = body_loot(level, &npc);
         let owner = level.actors[npc.actor].class.clone();
         msgs.extend(give_loot(inv, assets, &mut rnd, &owner, &loot));
@@ -1309,6 +1323,16 @@ fn frob_grenade(cx: &mut FrobCx, e: Entity, grenades: &mut FrobGrenades, command
     let Ok((_, mut g)) = grenades.get_mut(e) else {
         return;
     };
+    // An overhaul asks for some skill before another's mine can be taken and used again.
+    if g.disabled && (g.from.is_some() || g.placed) && rule!("bRearmSkillRequired") && !g.weapon.is_empty() {
+        let d = cx.assets.classes.defaults(&g.class);
+        let need = i(&d, "rearmSkillRequired").unwrap_or(0);
+        if (crate::abilities::skill_level("SkillDemolition") as i32) < need {
+            cx.hud.text = "You lack the demolition skill to rearm this".into();
+            cx.hud.time_left = 2.0;
+            return;
+        }
+    }
     let (msg, take) = crate::grenades::frob_grenade(&mut g);
     if let Some(m) = msg {
         cx.hud.text = m;
@@ -1552,7 +1576,12 @@ fn frob_device(
             vault,
             (&image_label, &added),
         ) {
-            crate::info::Frobbed::Opened(Some(v)) => crate::consys::add_vault_note(&v),
+            crate::info::Frobbed::Opened(v) => {
+                crate::info::note_read(&a.props);
+                if let Some(v) = v {
+                    crate::consys::add_vault_note(&v);
+                }
+            }
             crate::info::Frobbed::NoText => crate::classic_hud::client_message(&no_text),
             _ => {}
         }
@@ -1584,23 +1613,6 @@ fn frob_device(
     {
         cx.hud.text = msg;
         cx.hud.time_left = 2.0;
-    }
-}
-
-/// ParseRightClick with nothing to frob: put away what's in hand (PutInHand(None)).
-fn put_away(weapons: &mut crate::weapons::Weapons) {
-    // ParseRightClick with nothing to frob: put away what's in hand (PutInHand(None)).
-    if let Some(h) = weapons.held.as_mut() {
-        if matches!(
-            h.state,
-            crate::weapons::WState::Idle | crate::weapons::WState::Selecting
-        ) {
-            weapons.pending = None;
-            h.state = crate::weapons::WState::Lowering;
-            h.clip = crate::weapons::Clip::named(&h.mesh, "Down", false)
-                .unwrap_or(h.clip.clone());
-            h.clip.t = 0.0;
-        }
     }
 }
 

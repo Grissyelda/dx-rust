@@ -317,6 +317,7 @@ impl ConState {
             notes: Vec::new(),
             images: Vec::new(),
             image_notes: HashMap::new(),
+            pinned: Vec::new(),
             time: 0.0,
             last_first: None,
             last_third: None,
@@ -1238,7 +1239,9 @@ impl ConState {
                 p.choices.clear();
                 p.last_len = text.chars().count();
                 // ConPlay.PlaySpeech: the text shows with Subtitles on, or when the line has no recording.
-                if !crate::settings::subtitles() && len.is_some() {
+                // (An overhaul has a choice of its own for cut scenes.)
+                let words = crate::settings::subtitles() || (crate::cinematic::active() && their!("bSubtitlesCutscene"));
+                if !words && len.is_some() {
                     p.text.clear();
                     p.name.clear();
                 } else if continued {

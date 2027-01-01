@@ -648,7 +648,7 @@ pub fn push_noise(n: Noise) {
 
 /// A camera has had the player in view for a second: the guards near him are told, once a look.
 pub fn camera_tells(player_pos: DVec3) {
-    if on() {
+    if on() || rule!("bHardcoreAI1") {
         push_noise(Noise {
             pos: player_pos,
             volume: 1.0,

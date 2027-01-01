@@ -621,7 +621,7 @@ pub fn abilities_system(
         announce(classes, &ab.augs, t, &mut msg);
     }
     // Player.AmbientSound = LoopSound while any toggled aug is on (JC's SoundVolume 64, SoundRadius 9).
-    if ab.augs.num_active() > 0 {
+    if ab.augs.num_active() > 0 && !(their!("bQuietAugs")) {
         if let Some(a) = ab
             .augs
             .list

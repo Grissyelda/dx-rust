@@ -43,6 +43,7 @@ mod lasers;
 mod net;
 
 use cameras::*;
+pub use cameras::lying_system;
 use turrets::*;
 pub use lasers::*;
 use net::*;
@@ -503,6 +504,8 @@ pub struct Security {
     beam2_mat: Option<Handle<StandardMaterial>>,
     spot2_mat: Option<Handle<StandardMaterial>>,
     seed: u64,
+    /// What starts up again by itself (an overhaul's rule): its Tag, a camera or a turret, seconds left.
+    returns: Vec<(String, bool, f32)>,
     /// Joiner: the host's devices as he last sent them.
     net_view: Option<crate::netplay::SecNet>,
 }
@@ -520,6 +523,9 @@ pub struct SecuritySave {
     /// (actor, bTrackPlayersOnly, bTrackPawnsOnly): a mode picked at a security computer.
     #[serde(default)]
     pub turret_track: Vec<(usize, bool, bool)>,
+    /// What starts up again by itself: its Tag, a camera or a turret, seconds left.
+    #[serde(default)]
+    pub returns: Vec<(String, bool, f32)>,
 }
 
 impl Security {
@@ -537,9 +543,11 @@ impl Security {
                 .collect(),
             lasers: self.lasers.iter().map(|l| (l.actor, l.on, if l.gone { 0.0 } else { l.hp })).collect(),
             turret_track: self.turrets.iter().filter(|t| !t.gone).map(|t| (t.actor, t.players_only, t.pawns_only)).collect(),
+            returns: self.returns.clone(),
         }
     }
     pub fn restore(&mut self, s: &SecuritySave) {
+        self.returns.clone_from(&s.returns);
         for (a, active, rot, want) in &s.cams {
             if let Some(c) = self.cams.iter_mut().find(|c| c.actor == *a) {
                 c.active = *active;
@@ -875,6 +883,23 @@ pub fn security_system(
     // ---------------------------------------------------------------- cameras
     // A Modern deathmatch (living.rs): the level's cameras watch with the level on (Light / Full) and do nothing
     // with it Off; a hacked one goes back to the level when its hold runs out or its owner leaves.
+    let back: Vec<(String, bool)> = {
+        st.returns.iter_mut().for_each(|r| r.2 -= dt);
+        let (now, later) = std::mem::take(&mut st.returns).into_iter().partition(|r| r.2 <= 0.0);
+        st.returns = later;
+        let now: Vec<(String, bool, f32)> = now;
+        now.into_iter().map(|r| (r.0, r.1)).collect()
+    };
+    for (tag, camera) in back {
+        if camera {
+            control::set_camera(st, &tag, true);
+        } else if let Some(t) = st.turrets.iter_mut().find(|t| !t.gone && t.tag.eq_ignore_ascii_case(&tag)) {
+            // (As it was before it was shut down: watching, for whom it was set.)
+            t.disabled = false;
+            t.active = true;
+            t.hum = true;
+        }
+    }
     let modern = crate::living::modern_match();
     let living = crate::living::active() && !mp();
     let me_id = crate::deathmatch::my_id();
@@ -1469,6 +1494,20 @@ pub mod control {
                 cam_trigger(c, true);
             } else {
                 cam_untrigger(c, true);
+            }
+        }
+    }
+
+    /// Shut down by a hacker under an overhaul (or on again): it starts up by itself after a while, longer the better he is.
+    pub fn back_later(st: &mut Security, tag: &str, off: bool, class: &str, assets: &mut RuntimeAssets) {
+        st.returns.retain(|r| !r.0.eq_ignore_ascii_case(tag));
+        if off {
+            let d = assets.classes.defaults(class);
+            let n = |k: &str| crate::weapons::fp(&d, k, 0.0);
+            let level = (crate::abilities::skill_level("SkillComputer") as f32 - 1.0).max(0.0);
+            let secs = n("disableTimeBase") + n("disableTimeMult") * level;
+            if secs > 0.0 {
+                st.returns.push((tag.to_string(), class == "SecurityCamera", secs));
             }
         }
     }

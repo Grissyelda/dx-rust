@@ -181,7 +181,7 @@ pub(crate) fn add_combat_systems(app: &mut App) {
                     .after(ai::npc_system),
                 destruct::loose_physics,
                 hud::aim_system.before(weapons::weapon_system),
-                hud::crosshair_system.after(fly),
+                (hud::crosshair_system, hud::hit_mark_system).after(fly),
                 hud::scope_overlay_system.after(weapons::weapon_system),
                 weapons::fire_texture_system,
                 anim_tex::anim_tex_system,
@@ -250,7 +250,7 @@ pub(crate) fn add_combat_systems(app: &mut App) {
                 effects::gib_system.after(ai::npc_system),
                 destruct::weapon_drop_system.after(ai::npc_system),
                 (gear::gear_system, charged::charged_system).chain().after(fly),
-                second::second_system.before(weapons::weapon_system),
+                (second::second_system, hands::hands_system).before(weapons::weapon_system),
                 spawnmenu::spawn_menu_system
                     .before(cursor_grab)
                     .before(destruct::weapon_drop_system),
@@ -318,6 +318,7 @@ pub(crate) fn add_mission_systems(app: &mut App) {
         .add_systems(First, tnmmode::speed_system)
         .add_systems(Update, tnmban::ban_system.after(ai::npc_system).run_if(tnmmode::active))
         .add_systems(Update, tnmworld::decal_spawner_system.before(impacts::impacts_system).run_if(tnmmode::active))
+        .add_systems(Update, security::lying_system.run_if(overhaul::active))
         .add_systems(Update, tnmworld::trip_system.after(security::security_system).before(ai::npc_system).run_if(tnmmode::active))
         .add_systems(Update, tnmach::inventory_system.run_if(tnmmode::active))
         .add_systems(Update, staring::staring_system.before(movers::tick_movers).run_if(tnmmode::active))

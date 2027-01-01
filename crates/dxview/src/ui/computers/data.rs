@@ -73,6 +73,9 @@ pub(super) struct CompData {
     pub(super) lockout_delay: f32,
     pub(super) msg_locked_out: String,
     pub(super) locked_out: bool,
+    /// How often it has been hacked, and whether that can shut it for good (an overhaul's).
+    pub(super) times_hacked: u32,
+    pub(super) shuts: bool,
     pub(super) lockout_time: f64,
     pub(super) last_hack_time: f64,
     /// Computers.BeginAlarm time (0 = quiet).
@@ -173,6 +176,16 @@ pub fn node_name_logo(lvl: &dx_level::Level, actor: usize, assets: &mut RuntimeA
     }
     let n = node_of(&a.class, &a.props, assets);
     (n.name, n.texture)
+}
+
+/// A terminal or cash machine whose login is among the player's notes.
+pub(crate) fn login_noted(a: &dx_level::actors::ActorInfo) -> bool {
+    use crate::menus::noted;
+    structs(&a.props, "userList").iter().any(|(_, b)| {
+        let mut r = Reader::new(b, 0);
+        let (name, word) = (fstr(&mut r), fstr(&mut r));
+        noted(&name) && noted(&word)
+    })
 }
 
 impl CompData {
@@ -287,6 +300,8 @@ impl CompData {
             lockout_delay: pfloat(p, "lockoutDelay", 30.0),
             msg_locked_out: pstr(p, "msgLockedOut", "Terminal is locked out for %d more seconds"),
             locked_out: false,
+            times_hacked: 0,
+            shuts: matches!(find(p, "allowHackingLockout"), Some(Value::Bool(true))),
             lockout_time: 0.0,
             last_hack_time: pfloat(p, "lastHackTime", -9999.0) as f64,
             last_alarm_time: 0.0,

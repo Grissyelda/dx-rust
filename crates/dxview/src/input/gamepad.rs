@@ -597,6 +597,8 @@ pub fn outputs(key_map: &[Input], dt: f32, ui: bool, snap_ok: bool) -> PadOut {
     PAD_NOTES.store(false, std::sync::atomic::Ordering::Relaxed);
     PAD_LT.store(false, std::sync::atomic::Ordering::Relaxed);
     if !f.connected {
+        // (The aug wheel from the keyboard.)
+        out.inputs.extend(crate::augwheel::hotkey_presses(&f).into_iter().filter_map(|a| bound(key_map, a)));
         return out;
     }
     let mut g = HOLD.lock().unwrap_or_else(|e| e.into_inner());

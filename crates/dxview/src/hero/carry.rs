@@ -97,7 +97,7 @@ pub fn carry_system(
     level: Res<LevelRes>,
     mut blockers: ResMut<Blockers>,
     mv: Res<Movers>,
-    weapons: Res<Weapons>,
+    mut weapons: ResMut<Weapons>,
     frob_req: Res<crate::pickups::FrobRequest>,
     (mut hud, mut carrying_res): (ResMut<HudMessage>, ResMut<Carrying>),
     (mut decos, items, children, mut mats): (
@@ -221,7 +221,11 @@ pub fn carry_system(
     }
 
     // Grab: use with empty hands on a pushable decoration within reach.
-    if !use_pressed || weapons.held.is_some() {
+    // (An overhaul may have what is in hand put away for it: lifted as soon as the hands are free.)
+    static THEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let now = weapons.held.is_none() && THEN.swap(false, std::sync::atomic::Ordering::Relaxed);
+    let holding = weapons.held.is_some();
+    if (!use_pressed && !now) || (holding && setting!("their:iAutoHolster") < 1.5) {
         return;
     }
     let world = World {
@@ -264,6 +268,14 @@ pub fn carry_system(
     if crate::scripts::takes(blockers.list[b].actor, crate::scripts::Ev::Frob) {
         return;
     }
+    if holding {
+        if d.pushable && d.mass <= max_lift() {
+            carrying.consumed = true;
+            crate::weapons::put_away(&mut weapons);
+            THEN.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        return;
+    }
     carrying.consumed = true;
     // DeusExPlayer.CanBeLifted: nothing is lifted while something stands on it (StandingCount > 0) - a chair with
     // someone sitting in it (Sitting = SetBase(SeatActor)) is "too heavy to lift".
@@ -280,7 +292,8 @@ pub fn carry_system(
     }
     // Translucent and unlit while carried.
     let mut saved = Vec::new();
-    if let Ok(ch) = children.get(e) {
+    // (An overhaul may leave it solid.)
+    if let (Ok(ch), false) = (children.get(e), their!("bNoTranslucency")) {
         for c in ch.iter() {
             if let Ok(mut mm) = mats.get_mut(c) {
                 saved.push((c, mm.0.clone()));

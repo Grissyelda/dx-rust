@@ -102,6 +102,7 @@ pub enum PB {
     ShowCompleted,
     AddNote,
     DeleteNote,
+    PinNote,
     Note(usize),
     /// "Confirm Note Deletion" checkbox, and the Yes / No of the "Delete Note?" box.
     ConfirmNotes,

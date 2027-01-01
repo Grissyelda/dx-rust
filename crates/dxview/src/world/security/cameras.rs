@@ -2,6 +2,24 @@
 
 use super::*;
 
+/// Bodies a camera would mind, while an overhaul has them do so.
+static BODIES: std::sync::Mutex<Vec<DVec3>> = std::sync::Mutex::new(Vec::new());
+
+pub fn lying_system(time: Res<Time>, npcs: Query<(&crate::ai::Npc, &Deco)>, mut wait: Local<f32>) {
+    *wait -= time.delta_secs();
+    if *wait > 0.0 {
+        return;
+    }
+    *wait = 0.5;
+    let Ok(mut b) = BODIES.lock() else { return };
+    b.clear();
+    if rule!("bCameraSensors") {
+        let out_too = their!("bCameraDetectUnconscious");
+        let minds = |n: &crate::ai::Npc| n.state == crate::ai::NpcState::Dead && !n.carried && !n.animal && !n.hp_body.robot && (!n.knocked_out || out_too);
+        b.extend(npcs.iter().filter(|(n, _)| minds(n)).map(|(_, d)| d.body.location));
+    }
+}
+
 /// SecurityCamera.Tick: destroyed check, state (off / EMP'd / watching), turning, lens, light, hum, alarm.
 /// uc: SecurityCamera.Tick
 pub(super) fn camera_tick(
@@ -38,7 +56,7 @@ pub(super) fn camera_tick(
     let mut sound: Option<(&'static str, f32, f32, f32)> = None;
     if !c.active {
         lens = BLACK;
-        if c.hum {
+        if c.hum && !(rule!("bRemoveCameraHum")) {
             sound = Some(("DeusExSounds.Generic.CameraHum", 192.0 / 255.0, 25.0 * 49.0, 1.0));
         }
     } else if c.confused {
@@ -179,6 +197,17 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
             } else {
                 None
             };
+            // (An overhaul's cameras mind bodies too.)
+            let seen_at = seen_at.or_else(|| {
+                let lying = BODIES.lock().ok()?;
+                lying.iter().copied().find(|p| {
+                    let (rp, ry) = rotator(*p - c.pos);
+                    p.distance(c.pos) <= c.range
+                        && wrap(c.rot.1 - ry).abs() < c.fov
+                        && wrap(c.rot.0 - rp).abs() < c.fov
+                        && cx.lvl.collision.trace(c.pos, *p + DVec3::Z * 8.0, DVec3::ZERO).fraction >= 0.99
+                })
+            });
             if let Some(me) = seen_at {
                 let (rp, ry) = rotator(me - c.pos);
                 let yaw = wrap(c.rot.1 - ry).abs();
@@ -235,6 +264,9 @@ pub(super) fn camera_watch(c: &mut Cam, cx: &mut DevCx) -> (&'static str, Option
             let ang = std::f64::consts::TAU * c.swing_t as f64 / c.swing_period;
             c.want = (c.orig.0, c.orig.1 + ang.sin() * c.swing_angle);
         }
+    }
+    if rule!("bRemoveCameraHum") {
+        sound = None;
     }
     if c.triggered {
         sound = Some(("Ambient.Ambient.Klaxon2", 128.0 / 255.0, 25.0 * 65.0, 1.0));

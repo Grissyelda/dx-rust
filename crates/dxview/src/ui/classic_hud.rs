@@ -41,6 +41,7 @@ use active::*;
 use messages::*;
 use body::*;
 use belt::*;
+pub(crate) use belt::{belt_name, long_border};
 use extras::*;
 
 // Default HUD colour theme (ColorThemeHUD_Default) and the windows' own colours.
@@ -163,6 +164,8 @@ enum Win {
     Net,
     /// Accessibility: Sound Captions (access.rs).
     Captions,
+    /// Goals and pinned notes kept in sight (an overhaul's options).
+    Goals,
     /// The Nameless Mod's Radish Adventure (RadishHUD): lives, health radishes, the radish count, breath.
     Radish,
     /// The Nameless Mod's challenge timer (TNMTimerDisplay): time, limit and par, bottom right above the belt.
@@ -235,7 +238,7 @@ pub fn quote_text(lines: &[String], secs: f32) {
 }
 
 impl Win {
-    const ALL: [Win; 26] = [
+    const ALL: [Win; 27] = [
         Win::Hit,
         Win::Compass,
         Win::Ammo,
@@ -258,6 +261,7 @@ impl Win {
         Win::Debug,
         Win::Net,
         Win::Captions,
+        Win::Goals,
         Win::Radish,
         Win::ChallengeTimer,
         Win::Invader,
@@ -271,7 +275,7 @@ impl Win {
             Win::Compass => (73, 40),
             Win::Ammo => (95, 77),
             // The Nameless Mod's Enlarged Belt: 12 slots, 645 wide (tnmHUDObjectBelt.InitWindow).
-            Win::Belt => (if crate::tnmmode::option("bEnlargedBelt") { 645 } else { 541 }, 69),
+            Win::Belt => (if crate::tnmmode::option("bEnlargedBelt") || their!("bBiggerBelt") { 645 } else { 541 }, 69),
             Win::Log
             | Win::Received
             | Win::Active
@@ -285,7 +289,8 @@ impl Win {
             | Win::Fps
             | Win::Debug
             | Win::Net
-            | Win::Captions => (0, 0),
+            | Win::Captions
+            | Win::Goals => (0, 0),
             Win::ConCursor | Win::InfoLinkFace => (64, 64),
             // RadishHUD's children: the counters reach x 74 + 128, the breath gauge y 256 + 64.
             Win::Radish => (210, 330),
@@ -334,6 +339,13 @@ pub fn received(class: &str) {
     if let Ok(mut r) = RECEIVED.lock() {
         r.push(class.to_string());
     }
+}
+
+static CLEAR_RECEIVED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What was received before goes from the window; what comes next starts it again.
+pub fn clear_received() {
+    CLEAR_RECEIVED.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// HUDReceivedDisplay: displayLength 3 s, topMargin 5, tile margins 10, spacing 4.
@@ -739,9 +751,10 @@ pub fn classic_hud_system(
         ResMut<Assets<HudLayer>>,
     ),
     (mut swim_clock, mut snap_keep): (Local<f32>, Local<Snapshot>),
-    (mut msg, charged): (
+    (mut msg, charged, player): (
         ResMut<crate::movers::HudMessage>,
         Res<crate::charged::ActiveCharged>,
+        Res<crate::Player>,
     ),
 ) {
     let _prof = crate::prof::scope("classic_hud::classic_hud_system");
@@ -781,7 +794,7 @@ pub fn classic_hud_system(
     if ph.breath.is_some() {
         *swim_clock += dt;
     }
-    gather_snapshot(&mut snap_keep, &ph, &weapons, &clips, lock.0, lock.1, &charged, yaw, *swim_clock);
+    gather_snapshot(&mut snap_keep, &ph, &weapons, &clips, lock.0, lock.1, &charged, &player, yaw, *swim_clock);
     let eye = cam.translation / dx_level::METERS_PER_UNIT;
     snap_keep.at = glam::DVec3::new(eye.x as f64, eye.z as f64, eye.y as f64);
     let snap = &*snap_keep;
@@ -832,6 +845,7 @@ pub fn classic_hud_system(
             Win::Debug => "hud::Debug",
             Win::Net => "hud::Net",
             Win::Captions => "hud::Captions",
+            Win::Goals => "hud::Goals",
             Win::Radish => "hud::Radish",
             Win::ChallengeTimer => "hud::ChallengeTimer",
             Win::Invader => "hud::Invader",
@@ -923,7 +937,7 @@ impl HudFrame {
             debug_w,
             debug_h,
             ref net_lines, ref cap_lines,
-            net_w, cap_w, cap_h,
+            net_w, cap_w, cap_h, goal_w, goal_h, ref goal_lines,
             net_h,
             msg_w,
             msg_h,
@@ -1021,6 +1035,8 @@ impl HudFrame {
             Win::Net => (sw / 2 - net_w / 2, 8, net_w.max(1), net_h.max(1), !net_lines.is_empty()),
             // Above the ammo display's corner, clear of the belt and the InfoLink.
             Win::Captions => (12, sh * 60 / 100 - cap_h / 2, cap_w.max(1), cap_h.max(1), !cap_lines.is_empty() && !menu),
+            // Under the compass, out of the way of the active items beside it.
+            Win::Goals => (12, Win::Hit.size().1 + 44, goal_w.max(1), goal_h.max(1), !goal_lines.is_empty() && !menu && !snap.dead && !third),
             Win::Radish => (0, 0, ww, wh, crate::radish::active() && !menu),
             // TNMHUD: right edge, above the belt.
             Win::ChallengeTimer => (sw - 100, sh - 108 - Win::Belt.size().1 - 10, 100, 108, crate::tnmbonus::timer().is_some() && !menu),

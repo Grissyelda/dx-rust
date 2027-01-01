@@ -22,6 +22,9 @@ struct WheelState {
     held_t: f32,
     sel: Option<usize>,
     page: usize,
+    /// Opened from the keyboard, and where the mouse has moved since (up is +y).
+    by_key: bool,
+    at: Vec2,
     /// Aug F-key actions to tap (drained by gamepad::outputs).
     taps: Vec<&'static str>,
 }
@@ -116,29 +119,33 @@ pub fn augwheel_system(
     mut node: Query<(Entity, &mut Node, &mut Visibility), With<WheelNode>>,
     mut img: Local<Option<Handle<Image>>>,
     mut last: Local<u64>,
+    (keys, motion): (Res<ButtonInput<KeyCode>>, Res<bevy::input::mouse::AccumulatedMouseMotion>),
 ) {
     let f = crate::gamepad::frame();
     let dt = time.delta_secs().min(0.1);
     let wheel_btn = crate::gamepad::button_for("Augmentation wheel (hold)");
     let busy = crate::inventory_screen::screen_open() || crate::consys::third_person() || crate::cinematic::active();
     let list = augs();
-    let held = wheel_btn.is_some_and(|b| f.held.contains(&b)) && !busy && f.connected;
+    let key = keys.pressed(KeyCode::KeyG) && !busy && !crate::keybinds::UI_MODE.load(std::sync::atomic::Ordering::Relaxed) && !crate::menus::open();
+    let held = key || wheel_btn.is_some_and(|b| f.held.contains(&b)) && !busy && f.connected;
     let pages = pages_mode();
     let npages = list.len().div_ceil(3).max(1);
     with(|s| {
         if held {
             s.held_t += dt;
             // In pages mode a tap turns the page, so the wheel waits a moment.
-            if !s.open && (!pages || s.held_t > 0.25) && !list.is_empty() {
+            if !s.open && (!pages || key || s.held_t > 0.25) && !list.is_empty() {
                 s.open = true;
                 s.sel = None;
+                s.by_key = key;
+                s.at = Vec2::ZERO;
             }
         } else {
             if s.open {
                 if let Some(a) = s.sel.and_then(|i| list.get(i)).and_then(|a| action_for(a.0)) {
                     s.taps.push(a);
                 }
-            } else if pages && s.held_t > 0.0 && s.held_t <= 0.25 {
+            } else if pages && !s.by_key && s.held_t > 0.0 && s.held_t <= 0.25 {
                 s.page = (s.page + 1) % npages;
             }
             s.open = false;
@@ -147,9 +154,16 @@ pub fn augwheel_system(
         if s.page >= npages {
             s.page = 0;
         }
-        if s.open && f.rs.length() > 0.5 && !list.is_empty() {
+        // The mouse points from the middle of the ring; the right stick as it is.
+        let to = if s.by_key {
+            s.at = (s.at + Vec2::new(motion.delta.x, -motion.delta.y) / 60.0).clamp_length_max(1.0);
+            s.at
+        } else {
+            f.rs
+        };
+        if s.open && to.length() > 0.5 && !list.is_empty() {
             // Clockwise from the top.
-            let ang = f.rs.x.atan2(f.rs.y).rem_euclid(std::f32::consts::TAU);
+            let ang = to.x.atan2(to.y).rem_euclid(std::f32::consts::TAU);
             let n = list.len();
             s.sel = Some(((ang / std::f32::consts::TAU * n as f32 + 0.5) as usize) % n);
         }

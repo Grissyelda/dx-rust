@@ -20,7 +20,12 @@ pub(super) struct KeypadWin {
 pub(crate) fn in_notes(code: &str) -> bool {
     // (The Nameless Mod's Password Manager / Keycode Manager options do the same.)
     let tnm = crate::tnmmode::option("bKeycodeManager") || crate::tnmmode::option("bPasswordManager");
-    if code.is_empty() || (setting!("NotesAutofill") < 0.5 && !tnm) {
+    (setting!("NotesAutofill") > 0.5 || tnm) && noted(code)
+}
+
+/// The same, whether or not notes are to be offered.
+pub(crate) fn noted(code: &str) -> bool {
+    if code.is_empty() {
         return false;
     }
     let Some(st) = crate::consys::lock().as_ref().map(|s| s.notes.clone()) else { return false };
@@ -97,7 +102,7 @@ pub fn take_keypad_results() -> Vec<(usize, bool)> {
 /// Where button i (0..8 = 1..9, 9 = *, 10 = 0, 11 = #) sits on the pad (x + 3 y). The Nameless Mod's Alternative
 /// Keypad option (bAltKeypad) lays the digits out like a calculator: 7 8 9 on top, 1 2 3 above * 0 #.
 pub(super) fn keypad_slot(i: usize) -> usize {
-    if crate::tnmmode::option("bAltKeypad") && i < 9 {
+    if (crate::tnmmode::option("bAltKeypad") || their!("bNumberPadStyle")) && i < 9 {
         (2 - i / 3) * 3 + i % 3
     } else {
         i
@@ -112,6 +117,34 @@ pub(super) fn key_char(i: usize) -> char {
         11 => '#',
         n => char::from(b'1' + n as u8),
     }
+}
+
+/// Whether * and # are a Clear and a Backspace button (an overhaul's option), on a code without them.
+fn edits(k: &KeypadWin) -> bool {
+    their!("bReplaceSymbols") && !k.valid.contains(['*', '#'])
+}
+
+/// What is written on a button.
+fn face(k: &KeypadWin, i: usize) -> char {
+    match i {
+        9 if edits(k) => 'C',
+        11 if edits(k) => '<',
+        _ => key_char(i),
+    }
+}
+
+/// A button clicked.
+pub(super) fn keypad_click(k: &mut KeypadWin, i: usize) {
+    if edits(k) && k.wait.is_none() && (i == 9 || i == 11) {
+        if i == 9 {
+            k.input.clear();
+        } else {
+            k.input.pop();
+        }
+        crate::sound::play_player("DeusExSounds.Special.Touchtone10", 1.0, 0.0);
+        return;
+    }
+    keypad_press(k, i);
 }
 
 /// HUDKeypadWindow.PressButton: add the digit (Touchtone), check once the code is as long as the right one.
@@ -144,7 +177,8 @@ pub(super) fn keypad_press(k: &mut KeypadWin, i: usize) {
 }
 
 pub(super) fn keypad_validate(k: &mut KeypadWin) {
-    let ok = k.input == k.valid;
+    // (An overhaul may take only codes its player has found.)
+    let ok = k.input == k.valid && (setting!("their:iNoKeypadCheese") < 0.5 || noted(&k.valid));
     if let Ok(mut r) = KEYPAD_RESULTS.lock() {
         r.push((k.blocker, ok));
     }
@@ -173,7 +207,8 @@ pub(super) fn draw_keypad(u: &mut Ui<W>, k: &KeypadWin, fonts: &Fonts) {
             let x0 = 17 + (75 - cw * n as i32) / 2;
             for i in 0..n {
                 let col = if i < typed { h_col(7) } else { [64, 64, 64] };
-                u.text(&small, x0 + i as i32 * cw, 21, cw, 11, HAlign::Left, VAlign::Center, col, "~");
+                let shown = k.input.chars().nth(i).filter(|_| their!("bDigitDisplay")).map_or("~".to_string(), |c| c.to_string());
+                u.text(&small, x0 + i as i32 * cw, 21, cw, 11, HAlign::Left, VAlign::Center, col, &shown);
             }
         }
     }
@@ -187,7 +222,7 @@ pub(super) fn draw_keypad(u: &mut Ui<W>, k: &KeypadWin, fonts: &Fonts) {
         u.draw(tex, x, y, 25, 27, bg_style, h_col(0));
         let (ox, oy) = if down { (1, 3) } else { (0, 2) };
         let col = if k.wait.is_some() { [64, 64, 64] } else { [255, 255, 255] };
-        u.text(&big, x + ox, y + oy, 25, 27, HAlign::Center, VAlign::Center, col, &key_char(i).to_string());
+        u.text(&big, x + ox, y + oy, 25, 27, HAlign::Center, VAlign::Center, col, &face(k, i).to_string());
         u.hit(w, (x, y, 25, 27), true);
     }
     if k.noted && k.wait.is_none() {

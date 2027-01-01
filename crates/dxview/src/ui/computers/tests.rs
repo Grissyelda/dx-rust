@@ -59,6 +59,8 @@ fn atm_balances_sync_and_hack_sum() {
         lockout_delay: 60.0,
         msg_locked_out: String::new(),
         locked_out: false,
+        times_hacked: 0,
+        shuts: false,
         lockout_time: 0.0,
         last_hack_time: -9999.0,
         last_alarm_time: 0.0,

@@ -90,6 +90,10 @@ impl View<'_> {
             .find(|(_, i)| i.key() == key)
     }
     /// The ammo a weapon has loaded (AmmoName, or what CycleAmmo picked).
+    /// Mods are on it.
+    pub(super) fn modded(&self, class: &str) -> bool {
+        self.weapons.mods.contains_key(class)
+    }
     pub(super) fn loaded_ammo(&self, class: &str, d: &[Property]) -> Option<String> {
         self.weapons
             .loaded_ammo

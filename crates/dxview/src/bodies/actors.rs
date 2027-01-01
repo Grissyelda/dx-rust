@@ -384,7 +384,7 @@ pub fn update_face(f: &mut Face, mesh: &dx_level::actors::AnimMesh, dt: f32) -> 
             f.mouth = None;
         }
     }
-    if f.talking {
+    if f.talking && !(crate::overhaul::active() && setting!("their:bEnableBlinking") < 0.5) {
         f.blink_timer += dt;
         if f.blink_timer > blink_every {
             f.blink_timer = 0.0;
@@ -939,6 +939,10 @@ pub fn deco_physics(
             let m = d.body.tick(&world, DVec3::new(0.0, 0.0, g), 8.0, h);
             moved |= m;
             if let Some(vz) = d.body.landed_vz {
+                // (An overhaul has the unconscious die of a hard fall.)
+                if d.thrown_by_player && vz < -600.0 && rule!("bUnconsciousFallDamage") {
+                    crate::optfixes::body_fell(d.body.location);
+                }
                 landed = Some(vz);
                 landed_flat = before.truncate();
                 if let Some(z) = d.rest_z.take() {

@@ -891,7 +891,7 @@ pub(super) fn reload_or_fire(
     // (NormalFire's Begin with bAutoReload), or on the next pull.
     // uc: DeusExWeapon.NormalFire:Begin (deviation: no switch back to the first ammo type when the loaded one runs out)
     let can_reload =
-        h.stats.reload_count > 0 && (loaded < h.stats.reload_count || crate::tnmmode::option("bParanoidReload")) && pool.unwrap_or(0) > 0;
+        h.stats.reload_count > 0 && (loaded < h.stats.reload_count || crate::tnmmode::option("bParanoidReload") || rule!("bTrickReloading")) && pool.unwrap_or(0) > 0;
     if h.state == WState::Reloading && h.phase == OWN_RELOAD && locked && pulled && loaded > 0 {
         crate::scripts::arms::leave_off();
     }

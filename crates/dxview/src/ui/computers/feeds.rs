@@ -127,7 +127,9 @@ pub(super) fn draw_feeds(
             let views = data.get(&t.actor).unwrap().views.clone();
             for j in 0..3 {
                 let tag = &views[j].camera;
-                let view = control::camera_view(sec, tag);
+                // (An overhaul may show nothing from a camera that is off.)
+                let off = rule!("bCameraStatic") && control::camera(sec, tag) == Some(false);
+                let view = control::camera_view(sec, tag).filter(|_| !off);
                 let img = match view {
                     Some((cp, pitch, yaw)) => {
                         if feeds[j].as_ref().is_some_and(|f| f.scale != s) {

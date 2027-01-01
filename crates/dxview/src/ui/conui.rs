@@ -458,8 +458,9 @@ pub fn draw_lower(
     };
     // The Nameless Mod (tnmconplay.SetupEventChoice / SetupEventAddCredits: TNMConWindowActive's creditsWindow):
     // the player's credits, top right, while he chooses.
-    if crate::tnmmode::active() && !p.choices.is_empty() {
-        let label = format!("{} {}", crate::tnmmode::credits_text(), crate::consys::player_credits());
+    if (crate::tnmmode::active() || their!("bCreditsInDialog")) && !p.choices.is_empty() {
+        let word = if crate::tnmmode::active() { crate::tnmmode::credits_text() } else { "Credits:".into() };
+        let label = format!("{word} {}", crate::consys::player_credits());
         let lw = sf.width(&label);
         c.text(&sf, w - lw - 6, 2, lw + 4, sf.height, HAlign::Right, VAlign::Top, COL_NAME, &label);
     }

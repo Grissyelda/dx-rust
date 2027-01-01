@@ -38,7 +38,13 @@ pub(super) fn draw_ammo(
             VAlign::Top,
             crate::menuui::h_col(8),
             // Setting AmmoTotal: the rounds left instead of the clips.
-            if setting!("AmmoTotal") > 0.5 { "TOTAL" } else { "CLIPS" },
+            if setting!("AmmoTotal") > 0.5 {
+                "TOTAL"
+            } else if crate::overhaul::active() && setting!("their:bDisplayClips") < 0.5 {
+                "MAGS"
+            } else {
+                "CLIPS"
+            },
         );
     }
     if let Some(t) = hud.ui(assets, "HUDAmmoDisplayBorder_1") {
@@ -186,7 +192,49 @@ pub(super) fn draw_ammo(
             snap.lock_color,
             &snap.lock_text,
         );
+    } else if setting!("their:bShowAmmoTypeInAmmoHUD") > 0.5 && h.reload_count > 0 {
+        // What is loaded.
+        if let Some(a) = h.ammo_class.clone() {
+            let name = hud.str_default(assets, &a, "beltDescription").unwrap_or_default();
+            let tint = ammo_tint(hud, assets, &a).unwrap_or(COL_AMMO);
+            c.text(f, 25, 56, 65, 8, HAlign::Center, VAlign::Center, tint, &name);
+        }
     }
+    if setting!("their:bDrawAddonsOnAmmoDisplay") > 0.5 {
+        if let Some(m) = snap.mods.get(&class) {
+            let on = [(m.laser, "L"), (m.scope, "S"), (m.silencer, "Q")];
+            for (i, (_, t)) in on.iter().filter(|o| o.0).enumerate() {
+                c.text(f, 16, 47 - 7 * i as i32, 8, 8, HAlign::Left, VAlign::Top, COL_AMMO, t);
+            }
+        }
+    }
+}
+
+/// The colour an overhaul gives a kind of ammo, while its kinds are told apart by colour.
+fn ammo_tint(hud: &mut ClassicHud, assets: &mut RuntimeAssets, ammo: &str) -> Option<Rgb> {
+    if setting!("their:bColorCodedAmmo") < 0.5 {
+        return None;
+    }
+    match find(hud.defaults(assets, ammo), "ammoHUDColor") {
+        Some(Value::Struct(_, b)) if b.len() >= 3 && b[..3] != [0, 0, 0] => Some([b[0], b[1], b[2]]),
+        _ => None,
+    }
+}
+
+/// The long belt's own border pictures, from left to right: where, how wide, which.
+pub(crate) fn long_border(assets: &mut RuntimeAssets) -> Vec<(i32, i32, String)> {
+    let path = |v: &Value| if let Value::Path(p) = v { Some(p.clone()) } else { None };
+    let d = assets.classes.defaults(if crate::tnmmode::active() { "tnmHUDObjectBelt" } else { "HUDObjectBelt" });
+    if !crate::tnmmode::active() {
+        let big = find(&d, "texBorderBig").and_then(path);
+        let ui = |n: &str| format!("DeusExUI.UserInterface.HUDObjectBeltBorder_{n}");
+        return [Some((0, 256, ui("1"))), big.map(|b| (256, 512, b)), Some((612, 29, ui("3")))].into_iter().flatten().collect();
+    }
+    [(0, 256), (256, 256), (512, 133)]
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, (x, w))| d.iter().find(|p| p.name.eq_ignore_ascii_case("ExtraTexBorder") && p.index as usize == i).and_then(|p| path(&p.value)).map(|p| (x, w, p)))
+        .collect()
 }
 
 // uc: DeusExWeapon.AmmoLeftInClip
@@ -237,13 +285,8 @@ pub(super) fn draw_belt(
         c.texture(if big { 616 } else { 514 }, 6, 8, 54, 0, 0, &t, crate::menuui::bg_style(), crate::menuui::h_col(0));
     }
     if big {
-        let d = hud.defaults(assets, "tnmHUDObjectBelt").to_vec();
-        for (i, (x, w)) in [(0, 256), (256, 256), (512, 133)].into_iter().enumerate() {
-            let path = d.iter().find(|p| p.name.eq_ignore_ascii_case("ExtraTexBorder") && p.index as usize == i).and_then(|p| match &p.value {
-                Value::Path(p) => Some(p.clone()),
-                _ => None,
-            });
-            if let Some(t) = path.and_then(|p| hud.tex(assets, &p)) {
+        for (x, w, path) in long_border(assets) {
+            if let Some(t) = hud.tex(assets, &path) {
                 c.texture(x, 0, w, 69, 0, 0, &t, crate::menuui::border_style(), crate::menuui::border_col());
             }
         }
@@ -281,7 +324,7 @@ pub(super) fn draw_belt(
                 let text = slot_text(hud, assets, it, snap, inv);
                 (
                     Some(it.def.class.clone()),
-                    it.def.belt_name.clone(),
+                    belt_name(it, snap.mods.contains_key(&it.def.class)),
                     it.def.icon.clone(),
                     text,
                 )
@@ -295,6 +338,14 @@ pub(super) fn draw_belt(
             ),
             None => (None, String::new(), None, String::new()),
         };
+        // (An overhaul's kinds of ammo by colour.)
+        let loaded = class.as_ref().filter(|_| !text.is_empty() && crate::overhaul::active()).and_then(|c| {
+            snap.loaded_ammo.get(c).cloned().or_else(|| match find(hud.defaults(assets, c), "AmmoName") {
+                Some(Value::Path(p)) => p.rsplit('.').next().map(str::to_string),
+                _ => None,
+            })
+        });
+        let tint = loaded.and_then(|a| ammo_tint(hud, assets, &a));
         hud.slot_texts.push(text.clone());
         let selected = class.is_some() && class == held_class;
         let pending = snap.pending == Some(slot);
@@ -330,7 +381,7 @@ pub(super) fn draw_belt(
                         8,
                         HAlign::Center,
                         VAlign::Center,
-                        COL_SLOT_TEXT,
+                        tint.unwrap_or(COL_SLOT_TEXT),
                         &text,
                     );
                 }
@@ -357,10 +408,19 @@ pub(super) fn draw_belt(
                 HAlign::Right,
                 VAlign::Center,
                 COL_SLOT_TEXT,
-                &slot.to_string(),
+                &match slot {
+                    10 if !crate::tnmmode::active() => "-".to_string(),
+                    11 if !crate::tnmmode::active() => "=".to_string(),
+                    n => n.to_string(),
+                },
             );
         }
     }
+}
+
+/// A name on the belt, marked when the weapon has mods on it.
+pub(crate) fn belt_name(it: &imsim_core::inventory::Item, modded: bool) -> String {
+    if modded && setting!("their:bBeltShowModified") > 0.5 { format!("{}+", it.def.belt_name) } else { it.def.belt_name.clone() }
 }
 
 /// HUDObjectSlot.UpdateItemText.

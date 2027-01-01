@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 
 static VALUES: RwLock<Option<Arc<BTreeMap<String, f32>>>> = RwLock::new(None);
+/// What an overhaul's own options decide while it is played, in place of ours (scripts/options.rs).
+static DECIDED: RwLock<BTreeMap<String, f32>> = RwLock::new(BTreeMap::new());
 /// Bumped on every change so systems can re-apply cheaply.
 static GENERATION: AtomicU64 = AtomicU64::new(1);
 
@@ -341,6 +343,11 @@ pub fn get(key: &str) -> f32 {
             if s.0 != gen || s.1.is_none() {
                 ensure();
                 s.1 = VALUES.read().ok().and_then(|v| v.clone());
+                if let (Some(m), Ok(d)) = (&mut s.1, DECIDED.read()) {
+                    if !d.is_empty() {
+                        Arc::make_mut(m).extend(d.iter().map(|(k, v)| (k.clone(), *v)));
+                    }
+                }
                 s.0 = gen;
             }
             s.1.as_ref().and_then(|m| m.get(key).copied())
@@ -458,6 +465,21 @@ pub fn set(key: &str, v: f32) {
             }
         }
     }
+}
+
+/// An overhaul's options changed: all it decides from now on.
+pub fn decide(all: BTreeMap<String, f32>) {
+    if let Ok(mut d) = DECIDED.write() {
+        if *d != all {
+            *d = all;
+            GENERATION.fetch_add(1, Ordering::Release);
+        }
+    }
+}
+
+/// The overhaul being played has its own say in this setting.
+pub fn decided(key: &str) -> bool {
+    DECIDED.read().is_ok_and(|d| d.contains_key(key))
 }
 
 pub fn generation() -> u64 {

@@ -19,7 +19,7 @@ pub(crate) fn inside(p: (i32, i32), r: (i32, i32, i32, i32)) -> bool {
 
 /// How many belt slots: 12 with The Nameless Mod's Enlarged Belt (tnmPersonaInventoryObjectBelt), else 10.
 pub(super) fn belt_n() -> usize {
-    if crate::tnmmode::option("bEnlargedBelt") {
+    if crate::tnmmode::option("bEnlargedBelt") || setting!("their:bBiggerBelt") > 0.5 {
         12
     } else {
         10

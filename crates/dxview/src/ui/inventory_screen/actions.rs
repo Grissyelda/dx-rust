@@ -33,7 +33,8 @@ pub(super) fn run_action(cx: &mut InvCx, action: Option<Btn>, sel_class: &Option
                     // Setting DropStacks: Shift + Drop drops the whole stack.
                     DROP_STACK.store(
                         setting!("DropStacks") > 0.5
-                            && (binds.keys.pressed(KeyCode::ShiftLeft) || binds.keys.pressed(KeyCode::ShiftRight)),
+                            && (binds.keys.pressed(KeyCode::ShiftLeft) || binds.keys.pressed(KeyCode::ShiftRight))
+                                != (setting!("their:iDropStacks") > 1.5),
                         std::sync::atomic::Ordering::Relaxed,
                     );
                     if let Some(c) = sel_class.clone() {
@@ -180,7 +181,7 @@ pub(super) fn finish_drag(
                 return;
             };
             match hit {
-                Hit::Belt(slot) if *slot != 0 => {
+                Hit::Belt(slot) if *slot != 0 || setting!("their:iSmartKeyring") > 0.5 => {
                     inv.0.belt_assign(idx, *slot);
                     st.belt_sel = Some(*slot);
                 }

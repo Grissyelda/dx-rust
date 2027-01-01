@@ -905,6 +905,10 @@ fn persona_act(
             }
             crate::augcan::remove(inv, i);
             crate::sound::play_player("DeusExSounds.Generic.MedicalHiss", 1.0, 256.0);
+            // (The last one in: an overhaul may go on to the wounds.)
+            if their!("bMedbotAutoswitch") && crate::augcan::list(inv).is_empty() {
+                st.screen = crate::persona::SCREEN_HEALTH;
+            }
         }
         None => {}
     }

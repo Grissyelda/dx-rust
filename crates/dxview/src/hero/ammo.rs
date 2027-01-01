@@ -48,6 +48,12 @@ pub fn carried(inv: &Inventory, weapons: &Weapons, clips: &Clips, assets: &mut R
 /// What he has of each kind, as `limit_system` last counted it.
 static HAS: std::sync::Mutex<Vec<(String, u32)>> = std::sync::Mutex::new(Vec::new());
 
+/// How many more of a kind he can carry.
+pub fn room(assets: &mut RuntimeAssets, class: &str) -> u32 {
+    let has = HAS.lock().ok().and_then(|h| h.iter().find(|h| h.0 == class).map(|h| h.1)).unwrap_or(0);
+    most(assets, class).saturating_sub(has)
+}
+
 /// Something on the floor he has no more room for, as he tries to take it: what he is told.
 // uc: DeusExPlayer.HandleItemPickup
 pub fn refused(inv: &Inventory, assets: &mut RuntimeAssets, class: &str) -> Option<String> {

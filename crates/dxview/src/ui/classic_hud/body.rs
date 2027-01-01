@@ -156,6 +156,9 @@ pub(super) fn draw_hit(
         c.fill(x, 20 + 55 - size, 5, size, Style::Normal, color_scaled(pct));
     };
     bar(c, 15, energy_pct);
+    if let (false, Some(f)) = (snap.stance.is_empty(), font) {
+        c.text(f, 11, 90, 60, 8, HAlign::Center, VAlign::Top, crate::menuui::h_col(7), snap.stance);
+    }
     if let Some(b) = breath_pct.or(stamina_pct) {
         bar(c, 61, b);
     }

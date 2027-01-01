@@ -37,6 +37,10 @@ pub struct Snapshot {
     pub(super) lock_color: Rgb,
     /// Installed toggleable augs by hotkey: (hotkey, small icon, active).
     pub(super) augs: Vec<(i32, String, bool)>,
+    /// How the player stands, in a word (an overhaul's option).
+    pub(super) stance: &'static str,
+    /// Weapons with mods on them, under an overhaul.
+    pub(super) mods: HashMap<String, crate::weapons::ModState>,
     /// Running charged pickups: (class, charge fraction).
     pub(super) items: Vec<(String, f32)>,
 }
@@ -87,6 +91,10 @@ pub(super) struct HudFrame {
     /// Sound Captions (access.rs).
     pub(super) cap_lines: Vec<(String, [u8; 3])>,
     pub(super) net_w: i32,
+    /// Goals and pinned notes: a line, and whether it starts one.
+    pub(super) goal_lines: Vec<(String, bool)>,
+    pub(super) goal_w: i32,
+    pub(super) goal_h: i32,
     pub(super) cap_w: i32,
     pub(super) cap_h: i32,
     pub(super) net_h: i32,
@@ -102,6 +110,55 @@ pub(super) struct HudFrame {
     pub(super) face_split: bool,
 }
 
+/// The goals still open and the notes pinned, as the overhaul's options have them on the screen.
+fn goals_in_sight(f: &UiFont, width: i32) -> Vec<(String, bool)> {
+    let (goals, pins) = (their!("bShowGoalsOnScreen"), their!("bShowPinnedNotesOnScreen"));
+    if !goals && !pins {
+        return Vec::new();
+    }
+    let g = crate::consys::lock();
+    let Some(st) = g.as_ref() else { return Vec::new() };
+    let mut out: Vec<(String, bool)> = Vec::new();
+    let mut put = |text: &str| out.extend(crate::uicanvas::wrap(f, text, width).into_iter().enumerate().map(|(i, l)| (l, i == 0)));
+    for primary in [true, false] {
+        for x in st.goals.iter().filter(|x| goals && !x.completed && x.primary == primary) {
+            put(&format!("- {}", x.text));
+        }
+    }
+    for n in st.pinned.iter().filter(|_| pins) {
+        put(&format!("* {n}"));
+    }
+    out.truncate(24);
+    out
+}
+
+/// How he stands, as far as it is to be shown (1: only walking or running; 2: only what isn't usual).
+fn stance(p: &crate::Player) -> &'static str {
+    let how = setting!("their:iStanceHud") as i32;
+    if how == 0 {
+        return "";
+    }
+    let walks = crate::player::walking();
+    let pace = if walks { "Walking" } else { "Running" };
+    let special = if p.swimming {
+        "Swimming"
+    } else if p.lean.abs() > 1.0 {
+        "Leaning"
+    } else if crate::mantle::active() {
+        "Climbing"
+    } else if p.crouched {
+        "Crouching"
+    } else {
+        ""
+    };
+    match (special, how) {
+        ("", 2) if walks != crate::settings::always_run() => "",
+        ("", _) => pace,
+        (_, 1) => "",
+        (s, _) => s,
+    }
+}
+
 /// The snapshot the windows draw from: health, energy, breath, the weapon in hand, the lock line, augs and charged
 /// items.
 #[allow(clippy::too_many_arguments)]
@@ -113,6 +170,7 @@ pub(super) fn gather_snapshot(
     lock_text: &Text,
     lock_color: &TextColor,
     charged: &crate::charged::ActiveCharged,
+    player: &crate::Player,
     yaw: i32,
     swim_time: f32,
 ) {
@@ -144,6 +202,10 @@ pub(super) fn gather_snapshot(
         None => snap.held = None,
     }
     snap.pending = weapons.pending;
+    snap.stance = stance(player);
+    if crate::overhaul::active() && snap.mods != weapons.mods {
+        snap.mods.clone_from(&weapons.mods);
+    }
     if snap.loaded_ammo != weapons.loaded_ammo {
         snap.loaded_ammo.clone_from(&weapons.loaded_ammo);
     }
@@ -232,6 +294,9 @@ pub(super) fn take_messages(
     }
     for d in hud.damage.iter_mut().filter(|d| d.active) {
         d.age += dt;
+    }
+    if CLEAR_RECEIVED.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        hud.received.clear();
     }
     for class in RECEIVED
         .lock()
@@ -336,6 +401,12 @@ pub(super) fn hud_frame(
         Some(f) if !cap_lines.is_empty() => (cap_lines.iter().map(|(l, _)| f.width(l)).max().unwrap_or(1) + 16, cap_lines.len() as i32 * (f.height + 1) + 8),
         _ => (1, 1),
     };
+    let goal_font = hud.font(assets, crate::access::reading_font("FontMenuSmall_DS"));
+    let goal_lines = goal_font.as_ref().map(|f| goals_in_sight(f, (sw / 4).clamp(120, 220))).unwrap_or_default();
+    let (goal_w, goal_h) = match &goal_font {
+        Some(f) if !goal_lines.is_empty() => (goal_lines.iter().map(|(l, _)| f.width(l)).max().unwrap_or(1) + 12, goal_lines.len() as i32 * f.height + 8),
+        _ => (1, 1),
+    };
     let (msg_w, msg_h) = match (&stay_msg, &msg_font) {
         (Some(t), Some(f)) => (f.width(t) + 2, f.height + 2),
         _ => (1, 1),
@@ -351,7 +422,9 @@ pub(super) fn hud_frame(
     let line_h = log_font.as_ref().map_or(11, |f| f.height);
     let log_h =
         (LOG_TOP + line_h * log_lines.len().max(LOG_LINES) as i32 + LOG_MARGIN).max(LOG_MIN_HEIGHT);
-    let log_visible = !hud.log.is_empty() && hud.since_log <= log_timeout() && !snap.dead;
+    // (An overhaul may keep the log away while somebody is on the infolink.)
+    let hushed = crate::overhaul::active() && setting!("their:bShowSmallLog") < 0.5 && con.link.is_some();
+    let log_visible = !hud.log.is_empty() && hud.since_log <= log_timeout() && !snap.dead && !hushed;
     let damage_visible = hud.damage.iter().any(|d| d.active) && !snap.dead;
     // Lean Updates: the InfoLink's portrait and its interference on a window of their own (Win::InfoLinkFace), laid
     // over the InfoLink, so the rest of it is redrawn when its text changes instead of every frame. Only with a
@@ -403,7 +476,7 @@ pub(super) fn hud_frame(
         debug_h,
         net_lines,
         cap_lines,
-        net_w, cap_w, cap_h,
+        net_w, cap_w, cap_h, goal_lines, goal_w, goal_h,
         net_h,
         msg_w,
         msg_h,

@@ -209,6 +209,51 @@ pub fn aim_system(
     aim.accuracy = crate::aimmode::accuracy(acc.max(0.0));
 }
 
+/// Seconds since start at which the player last did some damage.
+static HIT_AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const HIT_SECS: f32 = 0.25;
+
+/// One of his blows told (an overhaul's hit markers).
+pub fn hit_told(now: f32) {
+    HIT_AT.store(now.max(0.01).to_bits(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The marker over the crosshair.
+#[derive(Component)]
+pub struct HitMark;
+
+/// Four short strokes pointing at the middle.
+fn hit_mark() -> Vec<u8> {
+    const N: i32 = 15;
+    let mut px = vec![0; (N * N * 4) as usize];
+    for y in 0..N {
+        for x in 0..N {
+            let (dx, dy) = ((x - N / 2).abs(), (y - N / 2).abs());
+            if (3..=6).contains(&dx) && dx == dy {
+                let i = ((y * N + x) * 4) as usize;
+                px[i..i + 4].copy_from_slice(&[255; 4]);
+            }
+        }
+    }
+    px
+}
+
+pub fn hit_mark_system(time: Res<Time>, windows: Query<&Window>, mut mark: Query<(&mut ImageNode, &mut Node, &mut Visibility), With<HitMark>>) {
+    let Some(win) = windows.iter().next() else { return };
+    let at = f32::from_bits(HIT_AT.load(std::sync::atomic::Ordering::Relaxed));
+    let left = 1.0 - (time.elapsed_secs() - at) / HIT_SECS;
+    let show = at > 0.0 && (0.0..=1.0).contains(&left) && setting!("their:bHitmarkerOn") > 0.5;
+    for (mut img, mut node, mut vis) in &mut mark {
+        vis.set_if_neq(if show { Visibility::Inherited } else { Visibility::Hidden });
+        if show {
+            let px = ui_scale(win) / win.scale_factor();
+            let size = 15.0 * px;
+            crate::uinode::set_rect(&mut node, (win.width() - size) * 0.5, (win.height() - size) * 0.5, size, size);
+            img.color = Color::WHITE.with_alpha(left);
+        }
+    }
+}
+
 pub fn spawn_crosshair(
     commands: &mut Commands,
     assets: &mut RuntimeAssets,
@@ -232,6 +277,8 @@ pub fn spawn_crosshair(
             img.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor::nearest());
             (images.add(img), t.width as f32, t.height as f32)
         });
+    let mark = ui_image(images, 15, 15, hit_mark());
+    commands.spawn((ImageNode::new(mark), Node { position_type: PositionType::Absolute, ..default() }, Visibility::Hidden, HitMark));
     if let Some((h, w, ht)) = tex {
         commands.spawn((
             ImageNode::new(h),
@@ -358,6 +405,14 @@ pub fn crosshair_system(
             };
         }
     }
+    // An overhaul may show where a grenade in hand would stick, and a device in the multitool's far reach, in blue.
+    if setting!("their:bWallPlacementCrosshair") > 0.5 && weapons.held.as_ref().is_some_and(|hd| hd.stats.thrown()) {
+        // (As it is placed: weapons/shots.rs.)
+        let bare = World { level: &level.0, blockers: &[], ignore: None, pushable: None, movers: Some(&mv.rt) };
+        if bare.trace(eye, eye + dir * 32.0, DVec3::ZERO).fraction < 1.0 {
+            color = Color::srgb(0.15, 0.5, 1.0);
+        }
+    }
     // Controller Aim Assist's pull: the nearest enemy in the cone he can see.
     if crate::access::pull_on() {
         let right = DVec3::new(-dir.y, dir.x, 0.0).normalize_or_zero();
@@ -420,8 +475,11 @@ pub fn crosshair_system(
                 (Some(hd), Some(d)) => {
                     !hd.stats.hand_to_hand && !hd.stats.item && hd.stats.max_range as f64 >= d
                 }
+                (Some(hd), None) => setting!("their:bAlwaysShowBloom") > 0.5 && !hd.stats.hand_to_hand && !hd.stats.item,
                 _ => false,
             });
+    // (An overhaul may leave them out once the aim is perfect.)
+    let show = show && !(crate::overhaul::active() && setting!("their:bFullAccuracyCrosshair") < 0.5 && aim.accuracy <= 0.01);
     let acc = if scoped { aim.sway } else { aim.accuracy };
     let mut mult = (acc * 80.0 * (w / 640.0)).clamp(CORNER, 80.0);
     mult = mult.max(CORNER + 4.0);

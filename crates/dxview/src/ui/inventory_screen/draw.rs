@@ -891,7 +891,10 @@ pub(super) fn draw_info(
                     let tcol = if *has { crate::menuui::h_col(7) } else { [128, 128, 128] };
                     let th = f.tiny.height;
                     if *has && *rounds > 0 {
-                        let rs = if *rounds == 1 {
+                        let most = if their!("bInventoryAmmoShowsMax") { crate::ammo::most(assets, a) } else { u32::MAX };
+                        let rs = if most < u32::MAX {
+                            format!("{rounds}/{most}")
+                        } else if *rounds == 1 {
                             format!("{rounds} Round")
                         } else {
                             format!("{rounds} Rounds")
@@ -1146,13 +1149,8 @@ pub(super) fn draw_belt(
     }
     // The enlarged belt's border (tnmHUDObjectBelt ExtraTexBorder: 256 + 256 + 133).
     if belt_n() > 10 {
-        let d = assets.classes.defaults("tnmHUDObjectBelt");
-        for (i, (x, w)) in [(0, 256), (256, 256), (512, 133)].into_iter().enumerate() {
-            let path = d.iter().find(|p| p.name.eq_ignore_ascii_case("ExtraTexBorder") && p.index as usize == i).and_then(|p| match &p.value {
-                Value::Path(p) => Some(p.clone()),
-                _ => None,
-            });
-            if let Some(t) = path.and_then(|p| hud.tex(assets, &p)) {
+        for (x, w, path) in crate::classic_hud::long_border(assets) {
+            if let Some(t) = hud.tex(assets, &path) {
                 c.texture(bx + x, by, w, 69, 0, 0, &t, Style::Translucent, crate::menuui::h_col(1));
             }
         }
@@ -1211,7 +1209,7 @@ pub(super) fn draw_belt(
                         }
                     }
                 }
-                (it.def.belt_name.clone(), it.def.icon.clone(), text)
+                (crate::classic_hud::belt_name(it, view.modded(&it.def.class)), it.def.icon.clone(), text)
             }
             None if slot == 0 => {
                 let d = assets.classes.defaults("NanoKeyRing");

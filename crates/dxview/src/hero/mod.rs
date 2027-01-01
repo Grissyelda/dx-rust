@@ -11,6 +11,7 @@ pub(crate) mod drug;
 pub(crate) mod elements;
 pub(crate) mod gear;
 pub(crate) mod guided;
+pub(crate) mod hands;
 pub(crate) mod keys;
 pub(crate) mod mantle;
 pub(crate) mod perks;

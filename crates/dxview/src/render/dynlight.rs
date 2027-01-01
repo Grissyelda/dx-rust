@@ -991,7 +991,7 @@ pub fn brightness_key_system(
             }
         }
     }
-    if !keys.just_pressed(KeyCode::Minus) {
+    if !keys.just_pressed(KeyCode::Minus) || setting!("their:bBiggerBelt") > 0.5 {
         return;
     }
     const STEPS: [f32; 6] = [1.0, 1.15, 1.35, 1.55, 1.75, 2.0];

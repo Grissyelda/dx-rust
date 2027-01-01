@@ -193,6 +193,9 @@ pub(super) fn goals_hits(
         (cx + 10 + 90, cy + 411, 89, 16),
         ui.note_sel.is_some(),
     ));
+    if their!("bShowPinnedNotesOnScreen") {
+        hits.push((PB::PinNote, (cx + 10 + 180, cy + 411, 89, 16), ui.note_sel.is_some()));
+    }
     if crate::tnmmode::active() {
         let full = notes_full();
         let dy = if full { -205 } else { 0 };
@@ -440,6 +443,10 @@ pub(super) fn draw_goals(
         state(PB::DeleteNote),
         true,
     );
+    if their!("bShowPinnedNotesOnScreen") {
+        let pinned = ui.note_sel.is_some_and(|i| crate::consys::lock().as_ref().is_some_and(|s| s.notes.get(i).is_some_and(|n| s.pinned.contains(n))));
+        draw_button(c, ctx.hud, ctx.assets, &f.headers, cx + 190, cy + 411, 89, if pinned { "Unpin Note" } else { "Pin Note" }, state(PB::PinNote), true);
+    }
     let conf = s_default(
         ctx,
         "PersonaScreenGoals",
@@ -460,7 +467,8 @@ pub(super) fn delete_selected_note(ui: &mut PersonaUi) {
     if let Some(i) = ui.note_sel.take() {
         if let Some(st) = crate::consys::lock().as_mut() {
             if i < st.notes.len() {
-                st.notes.remove(i);
+                let n = st.notes.remove(i);
+                st.pinned.retain(|p| *p != n);
             }
         }
     }

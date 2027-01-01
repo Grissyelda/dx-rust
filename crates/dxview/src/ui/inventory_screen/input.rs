@@ -240,6 +240,11 @@ pub(super) fn release_input(cx: &mut InvCx, fr: &InvFrame, hit: &Hit, action: &m
             }
         }
         match st.drag.take() {
+            // (An overhaul may have things dragged off the grid dropped.)
+            Some(Drag { src: DragSrc::Item(c), active: true, .. }) if *hit == Hit::None && !inside(mouse, (ITEMS.0, ITEMS.1, INV_BUTTON * INV_COLS as i32, INV_BUTTON * INV_ROWS as i32)) && their!("bDragAndDropOffInventory") => {
+                st.sel = Some(Sel::Item(c));
+                *action = Some(Btn::Drop);
+            }
             Some(d) if d.active => {
                 finish_drag(st, &d, hit, mouse, inv, weapons, assets)
             }

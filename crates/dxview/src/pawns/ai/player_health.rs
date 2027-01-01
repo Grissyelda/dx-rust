@@ -703,6 +703,11 @@ pub fn player_health_ui(
     }
     let pad_confirm = crate::gamepad::frame().pad_last && keys.just_pressed(KeyCode::Space);
     if ph.dead && !versus && !crate::menus::open() && (keys.just_pressed(KeyCode::Enter) || pad_confirm) {
+        // (An overhaul may have death lead back to the title, as the original's menu does.)
+        if their!("bMenuAfterDeath") {
+            crate::loader::request("DX.dx", crate::loader::Goal::Title);
+            return;
+        }
         // The most recent save (manual, quick or auto) is loaded; with none, the map is rebuilt from scratch in
         // place (loader.rs) with the same character: every pawn, door, item and flag back to how the map starts.
         if let Some(last) = crate::save::latest() {

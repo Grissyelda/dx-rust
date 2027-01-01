@@ -282,6 +282,9 @@ pub struct Global {
     /// The player's open wounds (marks.rs).
     #[serde(default)]
     pub marks: Vec<crate::marks::Mark>,
+    /// What the player has read (info.rs).
+    #[serde(default)]
+    pub read: Vec<String>,
     /// An overhaul's lasting state of the player's body (scripts/vitals.rs).
     #[serde(default)]
     pub vitals: crate::scripts::vitals::VitalsSave,
@@ -937,6 +940,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
         g.tnm_atm = crate::computers::tnm_accounts_save();
     g.trestkon = crate::trestkon::save();
     g.marks = crate::marks::save();
+    g.read = crate::info::read_so_far();
     g.vitals = crate::scripts::vitals::save();
     g.second = crate::second::get();
     }

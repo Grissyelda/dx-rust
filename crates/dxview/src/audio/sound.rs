@@ -1311,7 +1311,9 @@ fn music_tick(
     // Setting RestrictedCombatMusic: two or more attackers, so one
     // distant guard doesn't start the combat track.
     crate::hudfade::ATTACKERS.store(attackers as u32, std::sync::atomic::Ordering::Relaxed);
-    let combat = attackers >= if setting!("RestrictedCombatMusic") > 0.5 { 2 } else { 1 };
+    // (An overhaul may have none at all.)
+    let none = crate::overhaul::active() && setting!("their:iAllowCombatMusic") < 0.5;
+    let combat = !none && attackers >= if setting!("RestrictedCombatMusic") > 0.5 { 2 } else { 1 };
     if combat {
         st.change_timer = 0.0;
         if st.mode != MusicMode::Combat {

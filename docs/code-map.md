@@ -34,7 +34,7 @@ sits (`crate::weapons`, not `crate::hero::weapons`), so files can move without b
 | `audio/` (2) | Sound and music. |
 | `bodies/` (9) | Bodies: models, skeletons, wounds, blood and ragdolls. |
 | `dev/` (5) | Test rigs and aids. |
-| `hero/` (22) | The player's side of play: moving, weapons, items, skills and augmentations. |
+| `hero/` (23) | The player's side of play: moving, weapons, items, skills and augmentations. |
 | `input/` (7) | Keyboard, mouse, controllers and touch. |
 | `modding/` (6) | Support for other people's mods, read from the player's own copies. |
 | `multi/` (21) | Multiplayer: the link, the rooms, deathmatch and its mechanics. |

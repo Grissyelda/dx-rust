@@ -297,14 +297,16 @@ fn second_of(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str)
 /// Skill points earned: how many count.
 pub fn earned(points: i32) -> Option<i32> {
     // (Health plays no part in it.)
-    with(&mut PlayerHealth::default(), |l, ph, p| {
-        let f = own(p, "SkillPointsAdd").filter(|f| f.changed)?;
-        l.on(ph, true, |vm, h| {
-            let total = Nm::new("SkillPointsTotal");
-            let was = vm.get(h, PLAYER, total).int();
-            vm.ask(h, PLAYER, &f, &mut [Val::Int(points)]);
-            Some(vm.get(h, PLAYER, total).int() - was)
-        })
+    with(&mut PlayerHealth::default(), |l, ph, p| count(l, ph, p, points))
+}
+
+fn count(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, points: i32) -> Option<i32> {
+    let f = own(p, "SkillPointsAdd").filter(|f| f.changed)?;
+    l.on(ph, true, |vm, h| {
+        let total = Nm::new("SkillPointsTotal");
+        let was = vm.get(h, PLAYER, total).int();
+        vm.ask(h, PLAYER, &f, &mut [Val::Int(points)]);
+        Some(vm.get(h, PLAYER, total).int() - was)
     })
 }
 
@@ -939,6 +941,8 @@ impl uvm::Host for Body<'_> {
                 Val::None
             }
             "trace" | "fasttrace" => return Some(self.look_ahead(name, args)),
+            // (What he carries isn't on the bench.)
+            "findinventorytype" => Val::None,
             "clientmessage" => {
                 let t = arg(0).text();
                 if !t.is_empty() {
@@ -1124,6 +1128,14 @@ pub(crate) fn try_body(p: &Arc<Program>, work: impl FnOnce(&mut dyn FnMut(&mut P
     );
     let l = life.borrow();
     println!("  made {:?}", l.made.iter().map(|m| m.1.to_string()).collect::<Vec<_>>());
+}
+
+/// How many of so many skill points count.
+#[cfg(test)]
+pub(crate) fn earned_by(p: &Arc<Program>, points: i32) -> Option<i32> {
+    let mut ph = PlayerHealth::default();
+    let mut l = Life::new(p, &mut ph);
+    count(&mut l, &mut ph, p, points)
 }
 
 /// Worn gear, a secondary item and how many of a thing there can be, by the overhaul's scripts.

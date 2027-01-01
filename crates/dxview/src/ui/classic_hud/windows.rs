@@ -169,7 +169,7 @@ pub(super) fn window_key(
     y: i32,
     dt: f32,
 ) -> Option<u64> {
-    let HudFrame { s, sw, face_split, ref con, info_id, ref stay_msg, ref fps_text, ref debug_lines, ref net_lines, ref cap_lines, ref log_lines, .. } = *f;
+    let HudFrame { s, sw, face_split, ref con, info_id, ref stay_msg, ref fps_text, ref debug_lines, ref net_lines, ref cap_lines, ref goal_lines, ref log_lines, .. } = *f;
     match w {
         // With the portrait on a window of its own, the InfoLink changes only with its text.
         Win::InfoLink if face_split => con.link.as_ref().map(|l| {
@@ -190,6 +190,8 @@ pub(super) fn window_key(
             let mut h = std::collections::hash_map::DefaultHasher::new();
             inv.0.belt.hash(&mut h);
             inv.0.big_belt.hash(&mut h);
+            snap.mods.len().hash(&mut h);
+            crate::settings::generation().hash(&mut h);
             for &i in inv.0.belt.iter().flatten() {
                 if let Some(it) = inv.0.items.get(i) {
                     (&it.def.class, &it.def.name, &it.def.belt_name, &it.def.icon, it.count, it.uid, &it.data).hash(&mut h);
@@ -210,6 +212,7 @@ pub(super) fn window_key(
         Win::Debug => Some(hkey(&(debug_lines, ww, wh, s))),
         Win::Net => Some(hkey(&(net_lines, ww, wh, s))),
         Win::Captions => Some(hkey(&(cap_lines, ww, wh, s))),
+        Win::Goals => Some(hkey(&(goal_lines, crate::menuui::h_col(7), ww, wh, s))),
         Win::Radish => Some(hkey(&(crate::radish::hud_state(snap.breath), ww, wh, s))),
         Win::ChallengeTimer => Some(hkey(&(
             crate::tnmbonus::timer().map(|t| (t.0 as i32, t.1 as i32, t.2 as i32, t.3 && (crate::tnmbonus::clock() % 1.0) >= 0.75)),
@@ -329,7 +332,7 @@ pub(super) fn draw_window(
         ref msg_font,
         ref fps_text,
         ref debug_lines,
-        ref net_lines, ref cap_lines,
+        ref net_lines, ref cap_lines, ref goal_lines,
         ref log_font,
         ref log_lines,
         ..
@@ -420,6 +423,14 @@ pub(super) fn draw_window(
             if let Some(f) = hud.font(assets, crate::access::subtitle_font("FontMenuSmall_DS")) {
                 for (i, (l, c)) in cap_lines.iter().enumerate() {
                     canvas.text(&f, 8, 4 + i as i32 * (f.height + 1), ww, f.height, HAlign::Left, VAlign::Top, *c, l);
+                }
+            }
+        }
+        Win::Goals => {
+            canvas.shade(0, 0, ww, wh, 0.4);
+            if let Some(f) = hud.font(assets, crate::access::reading_font("FontMenuSmall_DS")) {
+                for (i, (l, _)) in goal_lines.iter().enumerate() {
+                    canvas.text(&f, 6, 4 + i as i32 * f.height, ww, f.height, HAlign::Left, VAlign::Top, crate::menuui::h_col(7), l);
                 }
             }
         }

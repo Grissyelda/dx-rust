@@ -125,6 +125,26 @@ pub fn weapon_pointing_system(
     }
 }
 
+/// Bodies that fell hard out of the player's hands, this frame.
+static FELL: std::sync::Mutex<Vec<glam::DVec3>> = std::sync::Mutex::new(Vec::new());
+
+pub fn body_fell(at: glam::DVec3) {
+    if let Ok(mut f) = FELL.lock() {
+        f.push(at);
+    }
+}
+
+/// Somebody knocked out who won't wake up again.
+fn dies(n: &mut crate::ai::Npc, flags: &mut crate::ai::GameFlags, why: &str) {
+    n.knocked_out = false;
+    n.emit_carcass = !n.hp_body.robot;
+    if n.important && !n.bind_name.is_empty() {
+        flags.0.set_bool(&format!("{}_Dead", n.bind_name), true);
+        flags.0.set_bool(&format!("{}_Unconscious", n.bind_name), false);
+    }
+    println!("BODY {} killed by {why}", n.bind_name);
+}
+
 /// Unconscious bodies (setting UnconsciousDeath; DeusExCarcass.TakeDamage while bNotDead): a blast,
 /// fire or gas that reaches a knocked-out body kills it - it is then a dead body (killed, `<BindName>_Dead`, no
 /// longer `_Unconscious`). (Bodies in water already never stay unconscious here.)
@@ -133,6 +153,12 @@ pub fn unconscious_death_system(
     mut flags: bevy::prelude::ResMut<crate::ai::GameFlags>,
     mut npcs: bevy::prelude::Query<(&mut crate::ai::Npc, &crate::actors::Deco)>,
 ) {
+    let fell = FELL.lock().map(|mut f| std::mem::take(&mut *f)).unwrap_or_default();
+    for at in fell {
+        if let Some((mut n, _)) = npcs.iter_mut().find(|(n, d)| n.state == crate::ai::NpcState::Dead && n.knocked_out && d.body.location.distance(at) < 8.0) {
+            dies(&mut n, &mut flags, "the fall");
+        }
+    }
     if !unconscious_death() || blasts.0.is_empty() {
         return;
     }
@@ -144,13 +170,7 @@ pub fn unconscious_death_system(
             if n.state != crate::ai::NpcState::Dead || !n.knocked_out || n.carried || d.body.location.distance(pos) > radius {
                 continue;
             }
-            n.knocked_out = false;
-            n.emit_carcass = !n.hp_body.robot;
-            if n.important && !n.bind_name.is_empty() {
-                flags.0.set_bool(&format!("{}_Dead", n.bind_name), true);
-                flags.0.set_bool(&format!("{}_Unconscious", n.bind_name), false);
-            }
-            println!("OPTFIX unconscious body {} killed by {kind}", n.bind_name);
+            dies(&mut n, &mut flags, kind);
         }
     }
 }

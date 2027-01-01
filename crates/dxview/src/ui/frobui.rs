@@ -14,10 +14,12 @@ use dx_level::{bevy_to_ue, ue_to_bevy};
 use glam::DVec3;
 use unreal_pkg::props::{find, Property, Value};
 
+mod outline;
+
 /// MaxFrobDistance.
 const FROB_DIST: f64 = 112.0;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Highlight {
     pub center: DVec3,
     /// Box half extents (CollisionRadius, CollisionRadius, CollisionHeight; 16 for doors).
@@ -30,6 +32,12 @@ pub struct Highlight {
     pub blocker: Option<usize>,
     /// FrobDisplayWindow's coloured strength bars (a locked door, a hackable device).
     pub bars: Option<Bars>,
+    /// Something lying about, when it is one.
+    pub item: Option<Entity>,
+    /// A body searched before.
+    pub searched: bool,
+    /// The tools it takes: fewer in hand (-1), just as many (0) or more (1).
+    pub tools: i8,
 }
 
 /// The strength bars FrobDisplayWindow draws right of the text, each with its tool count on it.
@@ -140,7 +148,7 @@ pub fn frob_target_system(
     blockers: Res<Blockers>,
     mv: Res<Movers>,
     carrying: Res<Carrying>,
-    items: Query<(&PickupItem, Option<&Deco>, Option<&crate::destruct::Loose>)>,
+    items: Query<(Entity, &PickupItem, Option<&Deco>, Option<&crate::destruct::Loose>)>,
     npcs: Query<(&Npc, &Deco)>,
     mut hl: ResMut<FrobHighlight>,
     hacking: Res<crate::devices::Hacking>,
@@ -150,8 +158,13 @@ pub fn frob_target_system(
     let _prof = crate::prof::scope("frobui::frob_target_system");
     // Setting ToolCounts: "owned/needed picks".
     let owned = |class: &str| inv.0.items.iter().filter(|i| i.def.class == class).map(|i| i.count).sum::<u32>();
+    let enough = |needed: i32, class: &str| (owned(class) as i32 - needed).signum() as i8;
     let tool_text = |needed: i32, class: &str, one: &str, many: &str| {
         if setting!("ToolCounts") > 0.5 {
+            // (An overhaul may have them the other way round.)
+            if setting!("their:iFrobDisplayStyle") > 1.5 {
+                return format!("{}/{} {}", needed, owned(class), many);
+            }
             format!("{}/{} {}", owned(class), needed, many)
         } else {
             format!("{} {}", needed, if needed == 1 { one } else { many })
@@ -214,6 +227,7 @@ pub fn frob_target_system(
                 // a colour bar for each strength and the number of picks it takes drawn on the lock's bar.
                 let brk = matches!(find(&a.props, "bBreakable"), Some(Value::Bool(true)));
                 let pct = |v: f64| format!("{}%", ((v * 100.0) + 0.5) as i32);
+                let mut tools = 1;
                 let (text, bars) = if rt.locked {
                     let pick = rt.pickable;
                     let text = format!(
@@ -223,6 +237,7 @@ pub fn frob_target_system(
                     );
                     let picks = pick.then(|| {
                         let n = ((rt.lock_strength / crate::movers::lockpick_skill()) + 0.99) as i32;
+                        tools = enough(n, "Lockpick");
                         tool_text(n, "Lockpick", "pick", "picks")
                     });
                     (text, Some(Bars::Door { lock: rt.lock_strength as f32, door: rt.door_strength as f32, picks }))
@@ -241,7 +256,8 @@ pub fn frob_target_system(
                         text,
                         mover_idx: Some(idx),
                         bars,
-                        blocker: None,
+                        tools,
+                        ..default()
                     },
                 ));
             }
@@ -286,6 +302,8 @@ pub fn frob_target_system(
                     text = crate::netplay::mate_label(id, owned("MedKit"));
                 }
                 let mut bars = None;
+                let mut short = 1;
+                text.push_str(&outline::details(&a.props));
                 // HackableDevices: "Bypass Str: NN%" with a bar and how many multitools it will take (untrained 0.1
                 // each) drawn on it, or "Bypassed" / "INF".
                 if crate::devices::is_hackable(&a.props) {
@@ -294,6 +312,7 @@ pub fn frob_target_system(
                     if s != 0.0 {
                         let tools = hackable.then(|| {
                             let n = ((s / crate::devices::tech_skill()) + 0.99) as i32;
+                            short = enough(n, "Multitool");
                             tool_text(n, "Multitool", "tool", "tools")
                         });
                         bars = Some(Bars::Hack { strength: s as f32, tools });
@@ -316,9 +335,10 @@ pub fn frob_target_system(
                         ext: DVec3::new(c.radius, c.radius, c.height),
                         mover: false,
                         text,
-                        mover_idx: None,
                         bars,
                         blocker: Some(b),
+                        tools: short,
+                        ..default()
                     },
                 ));
             }
@@ -343,9 +363,10 @@ pub fn frob_target_system(
                     ext: DVec3::new(c.radius, c.radius, c.height),
                     mover: false,
                     text,
-                    mover_idx: None,
                     bars,
                     blocker: Some(b),
+                    tools: enough(tools, "Multitool"),
+                    ..default()
                 },
             ));
         }
@@ -369,11 +390,8 @@ pub fn frob_target_system(
                     Highlight {
                         center: g.pos,
                         ext: DVec3::new(6.0, 6.0, 6.0),
-                        mover_idx: None,
-                        bars: None,
-                        blocker: None,
-                        mover: false,
                         text: name.to_string(),
+                        ..default()
                     },
                 ));
             }
@@ -382,10 +400,10 @@ pub fn frob_target_system(
     // Things of a mod's one walks through (scripts.rs).
     if let Some((u, t)) = crate::scripts::usable_on(eye, end).filter(|(_, t)| *t <= wall + 0.01) {
         let ext = DVec3::new(u.radius, u.radius, u.height);
-        hits.push((t, u.radius, false, false, Highlight { center: u.at, ext, mover: false, text: u.name, mover_idx: None, bars: None, blocker: None }));
+        hits.push((t, u.radius, false, false, Highlight { center: u.at, ext, text: u.name, ..default() }));
     }
     // Inventory items lying about.
-    for (it, deco, loose) in &items {
+    for (item, it, deco, loose) in &items {
         let center = match (deco, loose, it.actor) {
             (Some(d), _, _) => d.body.location,
             (_, Some(l), _) => l.pos,
@@ -420,6 +438,7 @@ pub fn frob_target_system(
                         name = format!("{name} (Duplicate)");
                     }
                 }
+                let text = if name.is_empty() { it.class.clone() } else { name };
                 hits.push((
                     t,
                     r,
@@ -428,15 +447,9 @@ pub fn frob_target_system(
                     Highlight {
                         center,
                         ext: DVec3::new(r, r, h),
-                        mover_idx: None,
-                        bars: None,
-                        blocker: None,
-                        mover: false,
-                        text: if name.is_empty() {
-                            it.class.clone()
-                        } else {
-                            name
-                        },
+                        text: outline::words_of_item(&it.class, &it.props, text),
+                        item: Some(item),
+                        ..default()
                     },
                 ));
             }
@@ -475,11 +488,9 @@ pub fn frob_target_system(
                     Highlight {
                         center: c,
                         ext: DVec3::new(r, r, 14.0),
-                        mover: false,
                         text,
-                        mover_idx: None,
-                        bars: None,
-                        blocker: None,
+                        searched: n.searched,
+                        ..default()
                     },
                 ));
             }
@@ -548,11 +559,8 @@ pub fn frob_target_system(
             best = Some(Highlight {
                 center: (lo + hi) * 0.5,
                 ext: ((hi - lo) * 0.5).max(DVec3::splat(4.0)),
-                mover: false,
                 text: format!("Climb Ladder [{key}]"),
-                mover_idx: None,
-                bars: None,
-                blocker: None,
+                ..default()
             });
         }
     }
@@ -614,6 +622,9 @@ pub fn frob_draw_system(
     mut images: ResMut<Assets<Image>>,
     mut layers: ResMut<Assets<crate::classic_hud::HudLayer>>,
     mut label_state: Local<(Option<Handle<Image>>, u64)>,
+    (inv, level, mv, mut info): (Res<crate::pickups::PlayerInventory>, Res<LevelRes>, Res<Movers>, ResMut<crate::info::InfoDisplay>),
+    (items, blockers, hacking): (Query<&PickupItem>, Res<Blockers>, Res<crate::devices::Hacking>),
+    mut told: Local<(f32, String, outline::Mark)>,
 ) {
     let _prof = crate::prof::scope("frobui::frob_draw_system");
     let Some(win) = windows.iter().next() else {
@@ -726,9 +737,42 @@ pub fn frob_draw_system(
         }
         return;
     }
-    crate::narrate::label(&t.text);
+    // An overhaul's window says more: the border, and what something to read is called. (Looked up now and then.)
+    let now = time.elapsed_secs();
+    if crate::overhaul::active() && (now >= told.0 || !told.1.starts_with(t.text.as_str())) {
+        let lvl = &level.0;
+        let mut text = t.text.clone();
+        let mut mark = outline::Mark::Plain;
+        if let Some(it) = t.item.and_then(|e| items.get(e).ok()) {
+            mark = outline::of_item(&it.class, &it.props, &inv, &mut assets);
+        } else if let Some(i) = t.mover_idx {
+            mark = outline::of_door(&lvl.actors[lvl.movers[i].actor].props, mv.rt[i].locked);
+        } else if let Some(b) = t.blocker {
+            let a = &lvl.actors[blockers.list[b].actor];
+            mark = outline::of_thing(a, hacking.strength.get(&b).copied());
+            let names = setting!("their:iToolWindowShowBookNames");
+            if find(&a.props, "textTag").is_some() && (names > 1.5 || (names > 0.5 && crate::info::was_read(&a.props))) {
+                let system = assets.lib.system_dir().to_path_buf();
+                if let Some(n) = info.title(&system, &a.props) {
+                    text = format!("{text}: {n}");
+                }
+            }
+        } else if t.searched && setting!("their:iSearchedCorpseText") > 1.5 {
+            mark = outline::Mark::Blue;
+        }
+        *told = (now + 0.25, text, mark);
+    }
+    let (said, mark) = if crate::overhaul::active() { (told.1.as_str(), told.2) } else { (t.text.as_str(), outline::Mark::Plain) };
+    // (Yellow when the tools just do, red when there aren't enough.)
+    let tint = match t.tools {
+        _ if setting!("their:bToolWindowShowQuantityColours") < 0.5 => None,
+        0 => Some([255, 230, 60]),
+        n if n < 0 => Some([255, 60, 40]),
+        _ => None,
+    };
+    crate::narrate::label(said);
     let Some(font) = hud.font(&mut assets, crate::access::reading_font("FontMenuSmall_DS")) else { return };
-    let lines: Vec<&str> = t.text.split('\n').collect();
+    let lines: Vec<&str> = said.split('\n').collect();
     const BAR_LEN: i32 = 50;
     let mut iw = lines.iter().map(|l| font.width(l)).max().unwrap_or(0) + 8;
     let ih = font.height * lines.len() as i32 + 8;
@@ -743,7 +787,7 @@ pub fn frob_draw_system(
     let key = {
         use std::hash::{Hash, Hasher};
         let mut hs = std::collections::hash_map::DefaultHasher::new();
-        t.text.hash(&mut hs);
+        (said, mark, tint).hash(&mut hs);
         format!("{:?}", t.bars).hash(&mut hs);
         (si, font.height).hash(&mut hs);
         (crate::menuui::h_col(0), crate::menuui::h_col(1), crate::menuui::h_col(7)).hash(&mut hs);
@@ -752,7 +796,7 @@ pub fn frob_draw_system(
     let pos = Vec2::new(ix.floor() * k, iy.floor() * k);
     if key != label_state.1 || label.is_empty() {
         label_state.1 = key;
-        let c = draw_info(&font, &lines, iw, ih, t.bars.as_ref(), si);
+        let c = draw_info(&font, &lines, iw, ih, t.bars.as_ref(), (mark.colour(), tint), si);
         crate::prompts::present::<FrobLabel, _>(
             &mut commands, &mut images, &mut layers, &mut label, &mut label_state.0, Some(&c), (iw, ih), si, pos, k,
         );
@@ -774,6 +818,7 @@ fn draw_info(
     iw: i32,
     ih: i32,
     bars: Option<&Bars>,
+    (edge, tint): (Option<[u8; 3]>, Option<[u8; 3]>),
     s: i32,
 ) -> crate::uicanvas::Canvas {
     use crate::uicanvas::{color_scaled, Canvas, HAlign, Style, VAlign};
@@ -808,8 +853,9 @@ fn draw_info(
         c.fill(x, y + 1, 1, h - 2, Style::Translucent, col);
         c.fill(x + w - 1, y + 1, 1, h - 2, Style::Translucent, col);
     };
-    outline(&mut c, 0, 0, iw, ih, crate::menuui::h_col(1));
-    outline(&mut c, 1, 1, iw - 2, ih - 2, crate::menuui::h_col(0));
+    outline(&mut c, 0, 0, iw, ih, edge.unwrap_or(crate::menuui::h_col(1)));
+    outline(&mut c, 1, 1, iw - 2, ih - 2, edge.unwrap_or(crate::menuui::h_col(0)));
+    let text = tint.unwrap_or(text);
     // The number of picks / tools on top of the bar.
     let tx = iw - BAR_LEN as i32 - 2;
     match bars {

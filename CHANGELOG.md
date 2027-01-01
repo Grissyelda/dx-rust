@@ -57,6 +57,14 @@
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.
+- **Most of GMDX's options now do what they say**: 109 of its 167 gameplay and quality-of-life options (28 before), and 22 of its
+  29 playthrough modifiers. Among them: the coloured borders, counts and titles on what you look at; the 12-slot belt
+  (- and = pick its last two), ammo in colours, MAGS, loaded ammo and how you stand on the HUD; hit markers; goals and
+  pinned notes on the screen; left click that takes out the tool a lock, device or crate needs; double clicks to put away and
+  draw; the ammo key going through grenades and blades; searching a body before lifting it; number pad and Clear /
+  Backspace on keypads; codes that only work once found; terminals that shut after too many hacks, cameras and turrets that
+  start up again, and cameras that mind bodies. Where one is the same as an Enhancement of ours, GMDX's decides.
+- **Augmentation wheel on the keyboard**: hold G, point with the mouse, let go. (A controller has had it on D-pad Up.)
 - **An overhaul's leaves, moss, stains and cracks** on the ground are drawn with their own pictures (they were black and
   red squares).
 - **An overhaul's perks** are on the Skills screen with its own names, texts, prices and needs. Those that do nothing in

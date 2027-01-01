@@ -593,6 +593,11 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
             });
             ui.note_click = None;
         }
+        (_, PB::PinNote) => {
+            if let Some(i) = ui.note_sel {
+                crate::consys::pin_note(i);
+            }
+        }
         (_, PB::DeleteNote) => {
             if ui.note_sel.is_some() {
                 if ui.no_confirm_notes {

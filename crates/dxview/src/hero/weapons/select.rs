@@ -42,6 +42,14 @@ pub fn select_system(
         (KeyCode::Digit0, 0),
     ];
     let mut injected = scripted.select.take();
+    // (An overhaul's longer belt has - and = for its last two.)
+    if inv.0.belt_slots() > 10 && !crate::tnmmode::active() {
+        for (k, slot) in [(KeyCode::Minus, 10), (KeyCode::Equal, 11)] {
+            if keys.just_pressed(k) {
+                injected = Some(slot);
+            }
+        }
+    }
     // DXVIEW_SELECT=<belt slot>: that belt item in hand once the map is up (screenshots).
     {
         static DONE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

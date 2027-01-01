@@ -110,6 +110,13 @@ pub(crate) struct TestIn {
     pub(crate) crouch: bool,
 }
 
+static WALKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// At the walking pace (bIsWalking).
+pub fn walking() -> bool {
+    WALKING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The walking branch's view axes and wanted move, built up step by step (walk_move).
 pub(crate) struct Walk {
     /// The view's forward / right in Bevy space (the free third-person camera's when it's on).
@@ -257,7 +264,7 @@ pub(crate) fn look_step(
         // The gamepad's right stick turns at a rate (gamepad.rs).
         let pad = gamepad::look_delta(time.delta_secs()) + touch::look_delta() + crate::onehand::look_delta(time.delta_secs());
         // (The desktop touch test: the mouse is a finger, so its motion isn't mouse look.)
-        let mouse = if touch::emulating() || crate::onehand::wheel_open() { Vec2::ZERO } else { motion.delta };
+        let mouse = if touch::emulating() || crate::onehand::wheel_open() || crate::augwheel::open() { Vec2::ZERO } else { motion.delta };
         let dyaw = mouse.x * k + pad.x;
         let dpitch = -inv * mouse.y * k + pad.y;
         looked = dyaw != 0.0 || dpitch != 0.0;
@@ -421,6 +428,7 @@ pub(crate) fn walk_move(
         let st = stance(player, &params, player.body.velocity);
         mantle::start_if(&world, player.body.location, &params, fwd, || scripts::vitals::climbs(ph, &st).unwrap_or(false));
     }
+    WALKING.store(params.walking, std::sync::atomic::Ordering::Relaxed);
     let (landed, jump, was_walking) = move_body(cx, &world, &w, player, &params, dt, jump, carried_mass, carry_limit);
     {
         let body = &mut player.body;
@@ -771,10 +779,13 @@ pub(crate) fn crouch_step(
     let mut duck_key = (keys.pressed(KeyCode::KeyC) && !drone) || test_crouch;
     // DeusExPlayer.HandleWalking with bToggleCrouch: a press latches crouching on, the next press-and-release
     // turns it off. Swimming clears it (PlayerSwimming.BeginState).
-    if player.swimming {
+    // (An overhaul may have the Walk key end it.)
+    let up = their!("bAutoUncrouch") && keys.just_pressed(KeyCode::ShiftLeft) && !crate::settings::always_run() && !drone;
+    if player.swimming || up {
         player.crouch_on = false;
         player.was_crouch_on = false;
         player.last_duck = false;
+        player.duck_btn &= !up;
     } else if crate::settings::toggle_crouch() {
         // Key events drive bDuck; between them it keeps its value (including the forced 1 below).
         if keys.just_pressed(KeyCode::KeyC) && !drone {

@@ -111,6 +111,8 @@ pub const ACTIONS: &[(&str, Input)] = &[
     ("Skill menu (multiplayer)", K(KeyCode::KeyB)),
     ("Kill details (multiplayer)", K(KeyCode::KeyL)),
     ("Player list (multiplayer)", K(KeyCode::KeyP)),
+    // Every aug on a ring, picked with the mouse (augwheel.rs).
+    ("Augmentation wheel (hold)", K(KeyCode::KeyG)),
     // Accessibility's Read Aloud (narrate.rs): the whole screen, or how JC is doing.
     (READ_KEY, K(KeyCode::Backslash)),
 ];

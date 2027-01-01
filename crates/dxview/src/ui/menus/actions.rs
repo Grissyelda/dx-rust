@@ -298,7 +298,9 @@ pub(super) fn apply_acts(
                 // Nameless Mod's intro is its TNMIntro map (its script's EndIntro starts the new game, Trestkon
                 // bStartNewGameAfterIntro / PostIntro).
                 let intro = crate::tnmmode::intro_map();
-                if root.0.join("Maps").join(intro).exists() || unreal_pkg::paths::exists(&root.0.join("Maps").join(intro)) {
+                if their!("bSkipNewGameIntro") {
+                    crate::loader::request(&map, crate::loader::Goal::NewGame(ng));
+                } else if root.0.join("Maps").join(intro).exists() || unreal_pkg::paths::exists(&root.0.join("Maps").join(intro)) {
                     crate::loader::request(intro, crate::loader::Goal::Intro(Some((ng, map))));
                 } else {
                     crate::loader::request(&map, crate::loader::Goal::NewGame(ng));
@@ -706,7 +708,7 @@ pub(super) fn activate(st: &mut Menus, top: usize, w: W, right: bool, hud: &mut 
             crate::sound::play_player("DeusExSounds.UserInterface.Menu_Press", 0.25, 0.0);
             mp_browse_filter(b, k as usize);
         }
-        (W::MenuBtn(i), Body::Keypad(k)) => keypad_press(k, i as usize),
+        (W::MenuBtn(i), Body::Keypad(k)) => keypad_click(k, i as usize),
         (W::Header(2), Body::SaveLoad(sl)) => {
             crate::sound::play_player("DeusExSounds.UserInterface.Menu_Press", 0.25, 0.0);
             sl.confirm_delete = !sl.confirm_delete;

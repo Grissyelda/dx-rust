@@ -108,7 +108,7 @@ pub struct ProjInfo {
 }
 
 /// Mods fitted to one of the player's weapons (DeusExWeapon.Mod* travel vars), applied whenever it's drawn.
-#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ModState {
     pub accuracy: f32,
     pub clip: f32,
@@ -538,7 +538,7 @@ pub(super) fn path_array(p: &[Property], n: &str) -> Vec<String> {
     v.into_iter().map(|x| x.1).collect()
 }
 
-pub(super) fn fp(p: &[Property], n: &str, d: f32) -> f32 {
+pub fn fp(p: &[Property], n: &str, d: f32) -> f32 {
     match find(p, n) {
         Some(Value::Float(v)) => *v,
         Some(Value::Int(v)) => *v as f32,

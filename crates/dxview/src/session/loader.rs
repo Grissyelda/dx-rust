@@ -323,6 +323,7 @@ pub fn loader_system(world: &mut World) {
                 crate::computers::tnm_accounts_restore(&s.global.tnm_atm);
                 crate::trestkon::restore(&s.global.trestkon);
                 crate::marks::restore(&s.global.marks);
+                crate::info::restore_read(&s.global.read);
                 crate::scripts::vitals::restore(&s.global.vitals);
                 crate::second::set(s.global.second.clone());
             }
@@ -494,6 +495,7 @@ fn swap(world: &mut World, map: String, goal: Goal, mut level: dx_level::Level, 
             crate::overhaul::new_game();
             crate::stamina::refill();
             crate::marks::restore(&[]);
+            crate::info::restore_read(&[]);
             crate::tnmpower::clear();
             crate::save::new_game();
             crate::travel::set_session(ng);

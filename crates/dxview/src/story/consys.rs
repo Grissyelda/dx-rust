@@ -248,6 +248,8 @@ pub struct ConState {
     pub notes: Vec<String>,
     pub images: Vec<String>,
     pub image_notes: HashMap<String, Vec<ImageNote>>,
+    /// Notes kept on the screen (an overhaul's).
+    pub pinned: Vec<String>,
     pub time: f32,
     last_first: Option<(Who, f32)>,
     last_third: Option<(Who, f32)>,
@@ -426,6 +428,8 @@ pub struct ConSave {
     /// DataVaultImage.firstNote chains, by image class.
     #[serde(default)]
     pub image_notes: std::collections::HashMap<String, Vec<ImageNote>>,
+    #[serde(default)]
+    pub pinned: Vec<String>,
     /// Ours: the infolink playing when the game was saved and those waiting behind it (conversation names); they
     /// start over on load.
     #[serde(default)]
@@ -494,6 +498,7 @@ impl ConState {
             images: self.images.clone(),
             history: self.history.clone(),
             image_notes: self.image_notes.clone(),
+            pinned: self.pinned.clone(),
             links: self
                 .link
                 .iter()
@@ -512,6 +517,7 @@ impl ConState {
         self.images = s.images.clone();
         self.history = s.history.clone();
         self.image_notes = s.image_notes.clone();
+        self.pinned.clone_from(&s.pinned);
         self.play = None;
         self.link = None;
         self.link_queue.clear();
@@ -580,6 +586,17 @@ pub fn start_datalink(flags: &FlagBase, name: &str, trigger: Option<usize>) -> b
 pub fn has_vault_note(text: &str) -> bool {
     let text = text.trim();
     lock().as_ref().is_some_and(|st| st.notes.iter().any(|n| n.trim() == text))
+}
+
+/// A note kept on the screen, or not any more.
+pub fn pin_note(i: usize) {
+    let mut g = lock();
+    let Some(st) = g.as_mut() else { return };
+    let Some(n) = st.notes.get(i).cloned() else { return };
+    match st.pinned.iter().position(|p| *p == n) {
+        Some(k) => drop(st.pinned.remove(k)),
+        None => st.pinned.push(n),
+    }
 }
 
 /// The player has this DataVaultImage (class, or a subclass named so).

@@ -217,10 +217,22 @@ pub(super) fn activate(t: &mut Term, w: Wid, right: bool, wx: &mut Wx) {
             // Optional Fixes: the turret choice's right click (ButtonActivatedRight) steps back.
             s.values[i] = if right && i == 3 && crate::optfixes::fixes() { (s.values[i] + n - 1) % n } else { (s.values[i] + 1) % n };
             let v = wx.data.get(&actor).unwrap().views[s.sel].clone();
+            // Under an overhaul each of these costs a hacker time, and what he shuts down starts up again by itself.
+            let hacking = t.hacked && t.hack.as_ref().is_some_and(|h| !h.soft.as_ref().is_some_and(|x| x.held > 0.0));
+            if hacking && rule!("bComputerActionsDrainHackTime") {
+                let cost = crate::weapons::fp(&wx.assets.classes.defaults("ComputerScreenSecurity"), "hackDrain", 0.0);
+                if let Some(h) = t.hack.as_mut() {
+                    h.detection -= cost;
+                }
+            }
+            let returns = t.hacked && rule!("bHackLockouts");
             match i {
                 0 => {
                     if let Some(on) = control::camera(wx.sec, &v.camera) {
                         control::set_camera(wx.sec, &v.camera, !on);
+                        if returns {
+                            control::back_later(wx.sec, &v.camera, on, "SecurityCamera", wx.assets);
+                        }
                     }
                 }
                 1 => {
@@ -234,7 +246,12 @@ pub(super) fn activate(t: &mut Term, w: Wid, right: bool, wx: &mut Wx) {
                         crate::movers::trigger(&wx.lvl.movers[m], &mut wx.movers.rt[m]);
                     }
                 }
-                _ => control::set_turret(wx.sec, &v.turret, s.values[3] as u8),
+                _ => {
+                    control::set_turret(wx.sec, &v.turret, s.values[3] as u8);
+                    if returns {
+                        control::back_later(wx.sec, &v.turret, s.values[3] == 0, "AutoTurret", wx.assets);
+                    }
+                }
             }
             let d = wx.data.get(&actor).unwrap();
             sync_choices(s, d, wx.sec, wx.lvl, wx.movers);

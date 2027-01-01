@@ -281,6 +281,9 @@ impl Term {
     /// NetworkTerminal.ComputerHacked.
     pub(super) fn computer_hacked(&mut self, wx: &mut Wx) {
         self.hacked = true;
+        if let Some(d) = wx.data.get_mut(&self.actor) {
+            d.times_hacked += 1;
+        }
         // tnmNetworkTerminalAIPuzzle.ComputerHacked: the puzzle counts as solved and the ICE Breaker goes.
         if self.kind == Kind::Puzzle {
             if let Some(Screen::Game(g)) = self.screen.as_mut() {
@@ -605,7 +608,9 @@ impl Term {
         let (u, p) = (user.get().to_uppercase(), pass.get().to_uppercase());
         let d = self.d(wx);
         let idx = d.users.iter().position(|x| x.name.to_uppercase() == u);
-        let ok = idx.is_some_and(|i| d.users[i].password.to_uppercase() == p);
+        // (An overhaul may take only logins its player has found.)
+        let found = setting!("their:iNoKeypadCheese") < 0.5 || crate::menus::noted(&p) && crate::menus::noted(&u);
+        let ok = found && idx.is_some_and(|i| d.users[i].password.to_uppercase() == p);
         if ok {
             let i = idx.unwrap();
             let access = d.users[i].access as i32;

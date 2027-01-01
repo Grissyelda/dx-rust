@@ -263,6 +263,8 @@ pub struct CompSave {
     pub specials: Vec<bool>,
     pub locked_out: bool,
     pub sucked_dry: bool,
+    #[serde(default)]
+    pub times_hacked: u32,
 }
 
 impl Computers {
@@ -278,6 +280,7 @@ impl Computers {
                 // stays locked until its next unlock check.
                 locked_out: d.locked_out,
                 sucked_dry: d.sucked_dry,
+                times_hacked: d.times_hacked,
             })
             .collect();
         // Terminals restored from the save but not opened since keep their saved state.
@@ -310,6 +313,7 @@ fn first_load(st: &mut Computers, lvl: &dx_level::Level, actor: usize, assets: &
             sp.triggered = *t;
         }
         d.locked_out = p.locked_out;
+        d.times_hacked = p.times_hacked;
         d.sucked_dry = p.sucked_dry;
     }
     if d.kind == Kind::Atm {
@@ -624,7 +628,12 @@ fn open_frobbed(cx: &mut CompCx) {
                     d.locked_out = false;
                 }
             }
-            if !d.locked_out {
+            // An overhaul's terminals shut for good when hacked more often than the skill allows.
+            let shut = d.shuts && d.times_hacked > crate::abilities::skill_level("SkillComputer") as u32 && rule!("bHackLockouts");
+            if shut {
+                crate::classic_hud::client_message("This terminal has been disabled by its security system");
+            }
+            if !d.locked_out && !shut {
                 let kind = d.kind;
                 let skill = crate::abilities::skill_level("SkillComputer") as i32;
                 // AIPuzzleWindow.SetNetworkTerminal: the packet consoles take the ICE Breaker from Advanced on (the

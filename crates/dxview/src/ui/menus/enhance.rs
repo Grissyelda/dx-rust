@@ -128,6 +128,8 @@ impl Enhance {
         if crate::platform::classic_only() {
             items.retain(|c| !crate::remaster::modern_only(&c.key));
         }
+        // (What the overhaul being played decides is on its own options screens.)
+        items.retain(|c| !crate::settings::decided(&c.key));
         Enhance {
             items,
             search: Edit::new(40),

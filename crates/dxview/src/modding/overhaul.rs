@@ -310,8 +310,12 @@ mod tests {
             println!("{screen}: {} options, {} work", l.len(), l.iter().filter(|o| o.works).count());
             for o in &l {
                 let n = p.starting(o.class, o.var);
-                println!("  {}{} {}.{} = {n:?} of {:?}, usually {}", if o.works { "" } else { "- " }, o.label, o.class, o.var, o.values.iter().map(|v| &v.0).collect::<Vec<_>>(), o.default);
+                println!("  {}{} {}.{} = {n:?} of {:?}, usually {} // {}", if o.works { "" } else { "- " }, o.label, o.class, o.var, o.values.iter().map(|v| &v.0).collect::<Vec<_>>(), o.default, o.help);
             }
+        }
+        for (name, on) in [("bHarderSkillRebalance", 1.0), ("bHarderSkillRebalance", 0.0)] {
+            options::put(&p, Nm::new("DeusExPlayer"), Nm::new(name), on);
+            println!("{name} {on}: 100 skill points count {:?}", crate::scripts::vitals::earned_by(&p, 100));
         }
         // (Quick reflexes: some attack at once on catching sight of you.)
         let calm = crate::scripts::wits::rash(&p, "MJ12Commando");

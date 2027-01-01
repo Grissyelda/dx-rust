@@ -41,6 +41,9 @@ pub(super) fn apply_hits(list: Vec<crate::damage::PawnHit>, npc: &mut Npc, deco:
         // The Nameless Mod's PawnHealth (TNMGameInfo.ReduceDamage): the player's damage times the difficulty's value.
         let pawn_health = crate::tnmmode::player_damage_mult();
         for mut h in list {
+            if h.attacker.is_none() && !h.world && h.damage > 0.0 {
+                crate::hud::hit_told(now);
+            }
             if toughness != 1.0 {
                 h.damage /= toughness;
             }
@@ -480,6 +483,15 @@ pub(super) fn pawn_died(npc: &mut Npc, deco: &mut Deco, an: &mut Animated, h: &c
         crate::dismember::death_blow(npc.blocker, h.hit_loc, h.hit_loc - h.attacker_pos, h.damage, h.damage_type);
     }
     npc.weapon_drawn = false;
+    // (An overhaul may have the dying let go of what they held.)
+    if their!("bDropWeaponsOnDeath") && !npc.hp_body.robot && !npc.animal {
+        if let Some(w) = npc.weapon.take() {
+            let fw = DVec3::new(npc.yaw.cos(), npc.yaw.sin(), 0.0);
+            cx.weapon_drops.0.push((w.class.clone(), center + fw * (npc.params.radius * 0.8)));
+            npc.arsenal.retain(|x| x.class != w.class);
+            npc.dropped.push(w.class.clone());
+        }
+    }
     // DeusExCarcass.InitFor: the body alerts others only if dead (not unconscious), not a robot.
     npc.killer_alliance = match h.attacker {
         None => "Player".to_string(),
