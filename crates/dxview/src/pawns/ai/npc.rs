@@ -447,6 +447,8 @@ pub struct Npc {
     pub switch_check: f32,
     /// ScriptedPawn.FireTimer: set to the weapon's AIFireDelay when it fires, counts down every tick.
     pub fire_timer: f32,
+    /// How long it has seen its enemy without a break.
+    pub seen_for: f32,
     /// Killed with no death animation: replace the pawn with its CarcassType's mesh (carcass_swap_system).
     pub swap_carcass: Option<String>,
     /// Robot.CrazedTimer: seconds of reversed alliances left (scramble grenade).
@@ -915,6 +917,7 @@ impl Npc {
             weapon_timer: 10.0,
             switch_check: 0.0,
             fire_timer: 0.0,
+            seen_for: 0.0,
             swap_carcass: None,
             crazed: 0.0,
             dominated: false,

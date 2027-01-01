@@ -57,8 +57,11 @@ pub fn reskin_system(
     };
     let lvl = &level.0;
     for (target, skins) in reqs {
-        let tex: Vec<(u32, Option<Handle<Image>>)> =
-            skins.iter().map(|(s, p)| (*s, crate::weapons::image_for(&mut assets, &mut images, p))).collect();
+        // Made ready for how the part is drawn: a leaf has holes. (A stain's material does its own doubling.)
+        let mut image = |path: &str, mode: AlphaMode| match mode {
+            AlphaMode::Mask(_) => crate::weapons::masked_image_for(&mut assets, &mut images, path),
+            _ => crate::weapons::image_for(&mut assets, &mut images, path),
+        };
         let wanted = |actor: usize| match &target {
             Target::Actor(a) => *a == actor,
             Target::Tag(t) => lvl.actors.get(actor).is_some_and(|x| crate::ai::actor_tag(x).eq_ignore_ascii_case(t)),
@@ -73,23 +76,25 @@ pub fn reskin_system(
             if !wanted(ma.actor) {
                 continue;
             }
+            if env_on!("DXVIEW_SCRIPTLOG") {
+                println!("RESKIN {} {skins:?} on slots {:?}", lvl.actors[ma.actor].name, ma.parts.iter().map(|p| (&p.slots, p.class, p.texture)).collect::<Vec<_>>());
+            }
             let mut changed = false;
             for c in kids.iter() {
                 let Ok((m3, sm, am)) = parts.get(c) else { continue };
                 let Some(pi) = handles.iter().find(|(h, _)| *h == m3.0).map(|(_, i)| *i) else { continue };
                 let Some(part) = ma.parts.get(pi) else { continue };
                 // The part's first slot decides (a part draws one texture).
-                let Some(img) = part.slots.iter().find_map(|s| tex.iter().find(|(t, _)| t == s)).and_then(|(_, h)| h.clone())
-                else {
-                    continue;
-                };
+                let Some((_, path)) = part.slots.iter().find_map(|s| skins.iter().find(|(t, _)| t == s)) else { continue };
                 if let Some(m) = sm.and_then(|h| std_mats.get(&h.0)).cloned() {
                     let mut m = m;
+                    let Some(img) = image(path, m.alpha_mode) else { continue };
                     m.base_color_texture = Some(img);
                     commands.entity(c).try_insert(MeshMaterial3d(std_mats.add(m)));
                     changed = true;
                 } else if let Some(m) = am.and_then(|h| anim_mats.get(&h.0)).cloned() {
                     let mut m = m;
+                    let Some(img) = image(path, m.base.alpha_mode) else { continue };
                     m.base.base_color_texture = Some(img);
                     commands.entity(c).try_insert(MeshMaterial3d(anim_mats.add(m)));
                     changed = true;

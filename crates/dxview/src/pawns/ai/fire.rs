@@ -44,6 +44,17 @@ pub(super) fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::
         && npc.shot_timer <= 0.0
         && !f.shoot_playing
         && npc.melee_wait.is_none();
+    // An overhaul decides for itself when the weapon is up and the enemy in view (its wait before firing starts over
+    // whenever there's no clear shot), and how well it aims.
+    let mut off = 0.0;
+    let waiting = f.fire_ok && in_reach && has_ammo && npc.shot_timer <= 0.0 && !f.shoot_playing && npc.melee_wait.is_none();
+    let mut ready = ready;
+    if f.classic && !strike_now && waiting && crate::scripts::wits::on() {
+        if let Some(s) = crate::scripts::wits::fire(&fighting(npc, cx, sighted)) {
+            ready &= s.go;
+            off = s.off as f64;
+        }
+    }
     if !strike_now && !ready {
         return;
     }
@@ -83,7 +94,7 @@ pub(super) fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::
         _ => 0.0,
     };
     let nightmare = if npc.nightmare { 0.125 } else { 0.0 };
-    let acc = ((w.base_accuracy + npc.base_accuracy) as f64 + player_mod - nightmare).max(0.0);
+    let acc = ((w.base_accuracy + npc.base_accuracy) as f64 + player_mod + off - nightmare).max(0.0);
     if let Some(class) = w.projectile_for(npc.ammo.as_deref()) {
         for _ in 0..w.shots_per_fire() {
             let dir = crate::projectiles::projectile_dir(fwd, acc, &mut npc.seed);

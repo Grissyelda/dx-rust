@@ -432,6 +432,7 @@ pub fn npc_system(
         // AICanSee: within SightRadius, inside the field of view (when checked), and a clear line from the eyes
         // to the head, middle or feet. Returns the distance.
         let senses = Senses {
+            class: &lvl.actors[npc.actor].class,
             world: &world,
             pawns,
             my_eye,

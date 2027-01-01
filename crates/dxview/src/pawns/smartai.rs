@@ -29,8 +29,9 @@ use glam::DVec3;
 use std::sync::Mutex;
 use unreal_pkg::props::{find, Property, Value};
 
+/// (Not under an overhaul that brings its own way of fighting.)
 pub fn on() -> bool {
-    setting!("SmarterAI") > 0.5
+    setting!("SmarterAI") > 0.5 && !crate::scripts::wits::on()
 }
 
 /// Alert indicators over guards' heads (setting AlertIndicators).

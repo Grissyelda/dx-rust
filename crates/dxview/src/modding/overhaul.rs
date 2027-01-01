@@ -263,6 +263,14 @@ mod tests {
                 crate::scripts::flesh::try_one(&p, class, what, 10.0, up, from, &[]);
             }
         }
+        // How they fight: a wait before firing, and a worse aim at someone running.
+        use crate::scripts::wits::try_all;
+        let (wait, still) = try_all(&p, "UNATCOTroop", "WeaponAssaultGun", 600.0, 0.0);
+        let (_, running) = try_all(&p, "UNATCOTroop", "WeaponAssaultGun", 600.0, 450.0);
+        assert!(wait > 0.0 && running.off > still.off);
+        for (class, gun) in [("Terrorist", "WeaponRifle"), ("Terrorist", "WeaponPistol"), ("ThugMale", "WeaponSawedOffShotgun"), ("MJ12Commando", "WeaponAssaultGun"), ("SecurityBot2", "WeaponRobotMachinegun")] {
+            try_all(&p, class, gun, 600.0, 0.0);
+        }
         // (A helmet stops a small round to the top of the head.)
         let helmet = [(6, "DeusExCharacters.Skins.UNATCOTroopTex3")];
         assert!(crate::scripts::flesh::try_one(&p, "UNATCOTroop", "Shot", 10.0, 46.0, 300.0, &helmet));

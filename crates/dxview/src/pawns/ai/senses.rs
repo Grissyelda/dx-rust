@@ -44,6 +44,12 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                         npc.alliances.agitate("Player", 1.0);
                         npc.potential_enemy = None;
                     }
+                    // (An overhaul: what the player has learned makes him harder to see.)
+                    let limit = if crate::scripts::wits::on() {
+                        crate::scripts::wits::threshold(&spotter(npc, senses, my_eye, Target::Player, player_center), npc.vis_threshold, player.crouched)
+                    } else {
+                        npc.vis_threshold
+                    };
                     let vis = crate::stealth::sight_visibility(
                         crate::smartai::player_vis(
                             crate::stealth::player_visibility(plight, player.body.velocity),
@@ -54,7 +60,7 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                         ),
                         d,
                         npc.sight_radius,
-                        npc.vis_threshold,
+                        limit,
                     );
                     if vis > 0.0 {
                         cand =
@@ -118,7 +124,10 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                         npc.begin_attack(t, pos, now);
                     } else if npc.readiness >= npc.sight_pct {
                         // HandleSighting.
-                        if npc.state == NpcState::Idle {
+                        if npc.state == NpcState::Idle && crate::scripts::wits::attacks_on_sight(&spotter(npc, senses, my_eye, t, pos)) == Some(true) {
+                            npc.reaction = 1.0;
+                            npc.begin_attack(t, pos, now);
+                        } else if npc.state == NpcState::Idle {
                             npc.set_seek_location(pos, SeekKind::Sight, false);
                             npc.enter_seeking();
                         } else if now - npc.last_seen > 2.0 {
@@ -156,6 +165,45 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                 }
             }
         }
+    }
+}
+
+/// This pawn as an overhaul's rules see it, watching `t` at `pos`.
+fn spotter<'a>(npc: &'a Npc, senses: &'a Senses, eye: DVec3, t: Target, pos: DVec3) -> crate::scripts::wits::Fighter<'a> {
+    let mut f = fighter(npc, senses.class, eye);
+    f.state = npc.state.script_name();
+    f.player = t == Target::Player;
+    f.enemy = pos;
+    f
+}
+
+/// This pawn as an overhaul's rules see it, with no enemy yet.
+pub(super) fn fighter<'a>(npc: &'a Npc, class: &'a str, center: DVec3) -> crate::scripts::wits::Fighter<'a> {
+    crate::scripts::wits::Fighter {
+        class,
+        actor: npc.actor,
+        center,
+        yaw: npc.yaw,
+        state: "Attacking",
+        weapon: npc.weapon.as_ref().map(|w| w.class.as_str()),
+        rounds: npc.weapon_ammo().map(|n| n as i32),
+        crouching: npc.crouching,
+        crouch_left: npc.crouch_timer,
+        can_crouch: npc.can_crouch,
+        in_water: false,
+        defend_home: npc.defend_home,
+        home_extent: npc.home_extent,
+        timeout: npc.enemy_timeout,
+        fire_timer: npc.fire_timer,
+        health: npc.hp_body.health,
+        parts: npc.hp_body.parts,
+        unseen: 0.0,
+        seen_for: npc.seen_for,
+        player: false,
+        enemy: npc.last_pos,
+        enemy_vel: DVec3::ZERO,
+        enemy_falling: false,
+        clear: false,
     }
 }
 
@@ -391,6 +439,8 @@ pub(super) struct Senses<'a> {
     pub(super) min_ang_tan: f64,
     pub(super) player_radius: f64,
     pub(super) player_dead: bool,
+    /// The class of the pawn whose senses they are.
+    pub(super) class: &'a str,
 }
 
 impl Senses<'_> {

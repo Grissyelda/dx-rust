@@ -29,12 +29,9 @@ pub(super) fn attack_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -> 
         npc.patrol_dest = None;
         npc.wander_dest = None;
         npc.orders_failed = false;
-    } else if npc.should_flee()
-        || npc.weapon.is_none()
-        || npc.should_drop_weapon() && npc.weapon.is_some() && !crate::optfixes::never_drops_weapon(&cx.lvl.actors[npc.actor].class)
-    {
+    } else if npc.should_flee() || npc.weapon.is_none() || drops_weapon(npc, cx) {
         attack_disarmed(npc, cx);
-    } else if now - npc.last_seen > npc.enemy_timeout {
+    } else if gives_up(npc, cx) {
         // HasEnemyTimedOut: someone else to fight within sight, else search where they are now (SEEKTYPE_Guess,
         // post-combat).
         let old = npc.target.unwrap_or(Target::Player);
@@ -61,6 +58,51 @@ pub(super) fn attack_state(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) -> 
     (DVec3::ZERO, false, false)
 }
 
+/// An arm is gone: the gun goes (an overhaul has its own idea of who lets go).
+fn drops_weapon(npc: &Npc, cx: &ActCx) -> bool {
+    if npc.weapon.is_none() || !npc.should_drop_weapon() {
+        return false;
+    }
+    let class = &cx.lvl.actors[npc.actor].class;
+    crate::scripts::wits::drops_weapon(&fighter(npc, class, cx.me.center)).unwrap_or(true) && !crate::optfixes::never_drops_weapon(class)
+}
+
+/// uc: ScriptedPawn.HasEnemyTimedOut
+fn gives_up(npc: &mut Npc, cx: &ActCx) -> bool {
+    let unseen = cx.now - npc.last_seen;
+    let out = unseen > npc.enemy_timeout;
+    if !out || !crate::scripts::wits::on() {
+        return out;
+    }
+    let mut f = fighter(npc, &cx.lvl.actors[npc.actor].class, cx.me.center);
+    f.unseen = unseen;
+    let Some(g) = crate::scripts::wits::gives_up(&f) else { return out };
+    npc.defend_home = g.defend_home;
+    npc.last_seen = cx.now - g.unseen;
+    g.yes
+}
+
+/// This pawn in its fight, as an overhaul's rules see it.
+pub(super) fn fighting<'a>(npc: &'a Npc, cx: &ActCx<'a>, clear: bool) -> crate::scripts::wits::Fighter<'a> {
+    let mut f = fighter(npc, &cx.lvl.actors[npc.actor].class, cx.me.center);
+    f.in_water = crate::actors::water_at(cx.lvl, cx.me.center).is_some();
+    f.unseen = cx.now - npc.last_seen;
+    f.clear = clear;
+    match npc.target {
+        Some(Target::Player) => {
+            let b = &cx.player.body;
+            (f.player, f.enemy, f.enemy_vel, f.enemy_falling) = (true, cx.player_center, b.velocity, b.physics == Physics::Falling);
+        }
+        Some(Target::Pawn(b)) => {
+            if let (Some(c), Some(p)) = (cx.blockers.list.get(b), cx.senses.snap_of(b)) {
+                (f.enemy, f.enemy_vel, f.enemy_falling) = (c.center, p.vel, !p.on_ground);
+            }
+        }
+        None => {}
+    }
+    f
+}
+
 /// HandleEnemy for a pawn that can't fight on: drop the gun if an arm is gone, then run (an alarm first with
 /// RAISEALARM_BeforeFleeing).
 /// uc: ScriptedPawn.Attacking.CheckAttack, ScriptedPawn.DropWeapon
@@ -68,7 +110,7 @@ pub(super) fn attack_disarmed(npc: &mut Npc, cx: &mut ActCx) {
     let (lvl, me) = (cx.lvl, cx.me);
     // HandleEnemy: drop the gun if an arm is gone (ShouldDropWeapon), then run if badly hurt
     // (bCriticalDamage) or out of ammo.
-    if npc.should_drop_weapon() && !crate::optfixes::never_drops_weapon(&cx.lvl.actors[npc.actor].class) {
+    if drops_weapon(npc, cx) {
         if let Some(w) = npc.weapon.take() {
             cx.weapon_drops.0.push((
                 w.class.clone(),
@@ -153,12 +195,18 @@ pub(super) fn attack_engage(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) ->
     };
     let classic = !crate::smartai::on() && !npc.animal && !env_on!("DXVIEW_OLD_ATTACK");
     let clear = if classic { ai_can_shoot(npc, cx, true, false) } else { None };
+    npc.seen_for = if now - npc.last_seen < 0.25 { npc.seen_for + dt } else { 0.0 };
+    let wits = classic && crate::scripts::wits::on();
+    if wits {
+        crate::scripts::wits::pass(&fighting(npc, cx, clear.is_some()), dt);
+    }
     let e = Engage { target_pos, chase_to, to, dist, seen_recently, react_ok, suppress, melee, accurate, classic, clear };
     // Smarter AI: a grenade throw under way (or starting) holds everything else.
     if let Some(r) = grenade_step(npc, an, cx, target_is_player) {
         return r;
     }
-    attack_crouch(npc, lvl, &me, dt, &e);
+    let crouch = if wits && npc.can_crouch { crate::scripts::wits::crouch(&fighting(npc, cx, clear.is_some())) } else { None };
+    attack_crouch(npc, lvl, &me, dt, &e, crouch);
     // Classic pawns move by Attacking's state code (attack_classic); Smarter AI has its own posts and roles on top of a
     // per-frame chase. Animals keep the chase (their tiny steps and bites don't fit ComputeBestFiringPosition's
     // ranges well).
@@ -223,13 +271,10 @@ pub(super) fn pick_weapon_for_range(npc: &mut Npc, cx: &ActCx, dist: f64) {
 
 /// ShouldCrouch / StartCrouch / EndCrouch in Attacking's Fire label.
 /// uc: ScriptedPawn.Attacking.ShouldCrouch, ScriptedPawn.Attacking:Fire
-pub(super) fn attack_crouch(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder, dt: f32, e: &Engage) {
+pub(super) fn attack_crouch(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder, dt: f32, e: &Engage, theirs: Option<bool>) {
     let (melee, dist, seen_recently, accurate) = (e.melee, e.dist, e.seen_recently, e.accurate);
     // ShouldCrouch: a ranged weapon, out of the water, the enemy more than 300 away.
-    let should_crouch = npc.can_crouch
-        && !melee
-        && dist > 300.0
-        && crate::actors::water_at(lvl, me.center).is_none();
+    let should_crouch = theirs.unwrap_or_else(|| npc.can_crouch && !melee && dist > 300.0 && crate::actors::water_at(lvl, me.center).is_none());
     if npc.crouching {
         npc.crouch_timer = (npc.crouch_timer - dt).max(0.0);
         if npc.crouch_timer <= 0.0 && !should_crouch {
@@ -678,7 +723,15 @@ pub(super) fn attack_classic(npc: &mut Npc, cx: &ActCx, e: &Engage, shoot_playin
         // RunToRange's while (PickDestination() == DEST_NewLocation).
         let d = pick_destination(npc, cx, e);
         // ShouldStrafe = AICanShoot(enemy, false, false, 0.025, true).
-        let strafe_ok = matches!(d, Dest::Spot(_)) && npc.can_strafe && ai_can_shoot(npc, cx, false, true).is_some();
+        let strafe_ok = match d {
+            Dest::Spot(to) if npc.can_strafe => {
+                let clear = ai_can_shoot(npc, cx, false, true).is_some();
+                let look = |a: DVec3, b: DVec3| !lvl.collision.trace(a, b, DVec3::ZERO).blocked();
+                let theirs = if crate::scripts::wits::on() { crate::scripts::wits::strafe(&fighting(npc, cx, clear), to, &look) } else { None };
+                theirs.unwrap_or(clear)
+            }
+            _ => false,
+        };
         let moved = begin_leg(npc, &me, strafe_ok, d);
         if log {
             println!("PAWNPICK t={:.2} {} RunToRange -> {d:?} (dist {:.0})", cx.now, lvl.actors[npc.actor].name, e.dist);

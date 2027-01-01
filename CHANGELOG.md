@@ -22,6 +22,11 @@
   stays in the hand of someone whose arm is hurt, who flinches from a hit, or who leans.
 - **What a hit does to people, animals and robots follows an overhaul's rules** too: how much each part of the body
   takes, blows from behind, headshots by weapon, helmets, shields, and how long a stun lasts.
+- **Enemies under an overhaul fight by its rules** for when to fire (how fast each reacts, snipers taking their time), how
+  well they aim at somebody running or jumping, strafing, crouching, leaving their post, giving up and dropping a gun
+  from a hurt arm. Its stealth skill makes the player harder to see. "Smarter AI" steps aside for them.
+- **An overhaul's leaves, moss, stains and cracks** on the ground are drawn with their own pictures (they were black and
+  red squares).
 - **An overhaul's perks** are on the Skills screen with its own names, texts, prices and needs. Those that do nothing in
   DX RUST yet say so and aren't sold. A twelfth skill has room on that screen.
 - **Things a mod's scripts hand to people** end up in their pockets, to be used or found, not on the floor beside them.

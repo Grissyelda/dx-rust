@@ -14,6 +14,7 @@
 pub mod arms;
 pub mod flesh;
 pub mod talents;
+pub mod wits;
 
 use crate::actors::Deco;
 use crate::damage::PawnHit;
@@ -326,6 +327,7 @@ pub fn reset_level() {
     }
     arms::reset();
     flesh::reset();
+    wits::reset();
     if let Ok(mut k) = KEEP.lock() {
         *k = None;
     }
@@ -701,6 +703,27 @@ impl World<'_> {
             vm.begin(self, o);
         }
         Val::Obj(o)
+    }
+
+    /// An overhaul's player has everything in a map pick its looks on arriving. Its player's code isn't run, so each
+    /// decoration with a way of its own of picking them is asked here (fallen leaves, stains, cracks).
+    fn dress_up(&mut self, vm: &mut Vm, decos: &HashMap<usize, (DVec3, [i32; 3])>) {
+        if !crate::overhaul::active() {
+            return;
+        }
+        let pick = Nm::new("UpdateHDTPsettings");
+        let mut all: Vec<usize> = decos.keys().copied().collect();
+        all.sort_unstable();
+        for a in all {
+            let class = self.k.classes[a];
+            let own = self.prog.find(class, Nm::NONE, pick).filter(|f| !f.is_native() && f.class != *DX_DECO).cloned();
+            let Some(f) = own else { continue };
+            let o = World::obj(a);
+            if !vm.has(o) {
+                vm.add(o, class, []);
+            }
+            vm.ask(self, o, &f, &mut []);
+        }
     }
 
     fn class_of_player(&self) -> Nm {
@@ -1905,6 +1928,7 @@ pub fn script_system(
             }
             *live = placed;
         }
+        w.dress_up(vm, &decos);
         if let Some(h) = crate::overhaul::take_begun() {
             w.fl.set(crate::overhaul::HARDCORE, FlagValue::Bool(h), 0);
         }
