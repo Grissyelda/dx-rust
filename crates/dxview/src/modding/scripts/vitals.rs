@@ -12,6 +12,8 @@ const GAME_INFO: Obj = Obj(22);
 const LEVEL_INFO: Obj = Obj(23);
 const ITEM: Obj = Obj(24);
 const SUIT: Obj = Obj(25);
+/// A repair bot at work.
+const BOT: Obj = Obj(31);
 const ARMOUR: Obj = Obj(26);
 /// The page its screens write on.
 const PAPER: Obj = Obj(27);
@@ -202,6 +204,94 @@ pub fn most_ammo(class: &str) -> Option<u32> {
         p.classes.get(&c)?;
         Some(l.ask(ph, &f, &mut [Val::Class(c)], true).int().max(0) as u32).filter(|n| *n > 0)
     })
+}
+
+/// An item carried, and a question to its own script.
+fn of_item<T>(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str, vars: &[(&str, Val)], work: impl FnOnce(&mut Vm, &mut Body) -> T) -> Option<T> {
+    let c = Nm::new(class);
+    p.classes.get(&c)?;
+    Some(l.on(ph, true, |vm, h| {
+        h.item = c;
+        vm.add(ITEM, c, [(Nm::new("Owner"), Val::Obj(PLAYER))]);
+        for (n, v) in vars {
+            vm.set(h, ITEM, Nm::new(n), v.clone());
+        }
+        let out = work(vm, h);
+        vm.remove(ITEM);
+        out
+    }))
+}
+
+fn asks(p: &Program, class: &str, f: &str) -> Option<Arc<Func>> {
+    p.find(Nm::new(class), Nm::NONE, Nm::new(f)).filter(|f| f.theirs).cloned()
+}
+
+/// What an overhaul's worn gear holds to.
+#[derive(Clone, Copy, Debug)]
+pub struct Gear {
+    /// What a biocell gives it, in percent of a full charge.
+    pub cell: i32,
+    /// It can't be charged again.
+    pub once: bool,
+    /// What it uses in a tenth of a second.
+    pub drain: f32,
+}
+
+/// uc: ChargedPickup.GetRechargeAmount, ChargedPickup.IsDisposable, ChargedPickup.CalcChargeDrain
+pub fn gear(class: &str) -> Option<Gear> {
+    with(&mut PlayerHealth::default(), |l, ph, p| gear_of(l, ph, p, class))
+}
+
+fn gear_of(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str) -> Option<Gear> {
+    let (cell, once, drain) = (asks(p, class, "GetRechargeAmount")?, asks(p, class, "IsDisposable"), p.find(Nm::new(class), Nm::NONE, Nm::new("CalcChargeDrain"))?.clone());
+    of_item(l, ph, p, class, &[], |vm, h| Gear {
+        cell: vm.ask(h, ITEM, &cell, &mut []).int(),
+        once: once.is_some_and(|f| vm.ask(h, ITEM, &f, &mut []).truthy()),
+        drain: vm.ask(h, ITEM, &drain, &mut [Val::Obj(PLAYER)]).float(),
+    })
+}
+
+/// A repair bot sees to a piece of gear: the charge it has then. None: the overhaul's don't.
+pub fn mended(class: &str, charge: i32) -> Option<i32> {
+    with(&mut PlayerHealth::default(), |l, ph, p| mended_by(l, ph, p, class, charge))
+}
+
+fn mended_by(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str, charge: i32) -> Option<i32> {
+    let bot = Nm::new("RepairBot");
+    let f = asks(p, "RepairBot", "ChargeEquipment")?;
+    of_item(l, ph, p, class, &[("Charge", Val::Int(charge))], |vm, h| {
+        // (Whether the bot is ready is for the bot in the world to say.)
+        vm.add(BOT, bot, [(Nm::new("lastChargeTime"), Val::Float(-1.0e6)), (Nm::new("chargeMaxTimes"), Val::Int(99))]);
+        vm.ask(h, BOT, &f, &mut [Val::Obj(ITEM), Val::Obj(PLAYER)]);
+        vm.remove(BOT);
+        vm.get(h, ITEM, Nm::new("Charge")).int()
+    })
+}
+
+/// The most of a kind of item the player can carry as one stack, where the overhaul counts it itself.
+pub fn most_copies(class: &str) -> Option<u32> {
+    with(&mut PlayerHealth::default(), |l, ph, p| copies_of(l, ph, p, class))
+}
+
+fn copies_of(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str) -> Option<u32> {
+    let f = asks(p, class, "RetMaxCopies")?;
+    of_item(l, ph, p, class, &[], |vm, h| vm.ask(h, ITEM, &f, &mut []).int()).filter(|n| *n > 0).map(|n| n as u32)
+}
+
+/// The overhaul lets one thing be set aside for a key of its own.
+pub fn has_second() -> bool {
+    static HAS: OnceLock<bool> = OnceLock::new();
+    on() && *HAS.get_or_init(|| program().is_some_and(|p| asks(p, me().as_str(), "AssignSecondary").is_some()))
+}
+
+/// Whether this may be it.
+pub fn may_be_second(class: &str) -> bool {
+    has_second() && with(&mut PlayerHealth::default(), |l, ph, p| second_of(l, ph, p, class)).unwrap_or(false)
+}
+
+fn second_of(l: &mut Life, ph: &mut PlayerHealth, p: &Arc<Program>, class: &str) -> Option<bool> {
+    let f = asks(p, class, "CanAssignSecondary")?;
+    of_item(l, ph, p, class, &[], |vm, h| vm.ask(h, ITEM, &f, &mut [Val::Obj(PLAYER)]).truthy())
 }
 
 /// Skill points earned: how many count.
@@ -1034,4 +1124,25 @@ pub(crate) fn try_body(p: &Arc<Program>, work: impl FnOnce(&mut dyn FnMut(&mut P
     );
     let l = life.borrow();
     println!("  made {:?}", l.made.iter().map(|m| m.1.to_string()).collect::<Vec<_>>());
+}
+
+/// Worn gear, a secondary item and how many of a thing there can be, by the overhaul's scripts.
+#[cfg(test)]
+pub(crate) fn try_gear(p: &Arc<Program>) {
+    let mut ph = PlayerHealth::default();
+    let mut l = Life::new(p, &mut ph);
+    for c in ["BallisticArmor", "HazMatSuit", "AdaptiveArmor", "TechGoggles", "Rebreather"] {
+        let g = gear_of(&mut l, &mut ph, p, c).unwrap_or_else(|| panic!("{c}: {:?}", ["GetRechargeAmount", "IsDisposable", "CalcChargeDrain"].map(|f| p.find(Nm::new(c), Nm::NONE, Nm::new(f)).map(|f| f.theirs))));
+        let after = mended_by(&mut l, &mut ph, p, c, 10).expect("a bot sees to it");
+        println!("GEAR {c}: {g:?}, mended 10 -> {after}, at most {:?}", copies_of(&mut l, &mut ph, p, c));
+        assert!(g.cell > 0 && g.cell <= 100 && g.drain >= 1.0 && after > 10);
+    }
+    for c in ["MedKit", "BioelectricCell", "Lockpick", "Multitool", "Candybar", "Flare"] {
+        println!("  at most {c}: {:?}", copies_of(&mut l, &mut ph, p, c));
+    }
+    let may = |l: &mut Life, ph: &mut PlayerHealth, c: &str| second_of(l, ph, p, c);
+    let all = ["Flare", "Candybar", "MedKit", "Lockpick", "WeaponCombatKnife", "WeaponLAM", "WeaponPistol"].map(|c| (c, may(&mut l, &mut ph, c)));
+    println!("  secondary: {all:?}");
+    assert_eq!(all[0].1, Some(true));
+    assert_ne!(all[6].1, Some(true));
 }

@@ -249,7 +249,8 @@ pub(crate) fn add_combat_systems(app: &mut App) {
                 destruct::flare_system.after(weapons::weapon_system),
                 effects::gib_system.after(ai::npc_system),
                 destruct::weapon_drop_system.after(ai::npc_system),
-                charged::charged_system.after(fly),
+                (gear::gear_system, charged::charged_system).chain().after(fly),
+                second::second_system.before(weapons::weapon_system),
                 spawnmenu::spawn_menu_system
                     .before(cursor_grab)
                     .before(destruct::weapon_drop_system),

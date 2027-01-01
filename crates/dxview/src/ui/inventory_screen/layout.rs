@@ -99,6 +99,10 @@ pub(crate) fn layout(f: &Fonts) -> Layout {
     let exit = bar_layout(&f.headers, &["E|&xit"], 573, 48, true)[0];
     let mut acts = vec![Btn::Equip, Btn::Use, Btn::Drop, Btn::ChangeAmmo];
     let mut labels = vec!["|&Equip", "|&Use", "|&Drop", "Change Amm|&o"];
+    if crate::second::on() {
+        acts.push(Btn::Second);
+        labels.push("Second");
+    }
     if sort_on() {
         acts.push(Btn::Sort);
         labels.push("|&Sort");

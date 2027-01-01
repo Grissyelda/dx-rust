@@ -6,7 +6,7 @@ use super::*;
 use crate::perks::{Perk, Show, LIST};
 
 /// Perks of overhauls whose work is done by their own scripts running here (scripts/arms.rs, scripts/flesh.rs).
-const BY_SCRIPT: [&str; 6] = ["PerkLawfare", "PerkArmorPiercing", "PerkWetwork", "PerkEndurance", "PerkFilterUpgrade", "PerkSocketJockey"];
+const BY_SCRIPT: [&str; 8] = ["PerkLawfare", "PerkArmorPiercing", "PerkWetwork", "PerkEndurance", "PerkFilterUpgrade", "PerkSocketJockey", "PerkFieldRepair", "PerkInventive"];
 /// And those an overhaul has beyond ours whose work is done in our own systems: a laser or a camera (world/security),
 /// a takedown (scripts/vitals.rs), climbing, a computer, the size of a weapon.
 const BESIDE: [&str; 6] = ["PerkNimble", "PerkTurretDomination", "PerkMobileOrdnance", "PerkChameleon", "PerkSecurityLoophole", "PerkAdrenalineRush"];

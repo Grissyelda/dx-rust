@@ -267,7 +267,7 @@ pub fn weapon_system(
         grenades: grenades.reborrow(),
     };
     report_hands(&cx, &weapons, &keys, &picking, &hacking);
-    let injected_fire = std::mem::take(&mut scripted.fire);
+    let injected_fire = std::mem::take(&mut scripted.fire) || crate::second::take_fire();
     let mut pending_ammo: Option<(String, String)> = None;
     halon_spray(&mut cx, &mut weapons);
     if let Some((c, a)) = std::mem::take(&mut weapons.ammo_note) {

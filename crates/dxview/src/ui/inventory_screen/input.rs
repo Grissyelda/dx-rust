@@ -391,6 +391,7 @@ pub(super) fn btn_enabled(b: Btn, st: &InvScreen, assets: &mut RuntimeAssets, in
     match b {
         Btn::Exit | Btn::Nav(_) | Btn::NavArrow(_) | Btn::Sort | Btn::Pack => true,
         Btn::Drop => true,
+        Btn::Second => crate::second::get().as_deref() == Some(class_of(c)) || crate::scripts::vitals::may_be_second(class_of(c)),
         Btn::Equip => {
             !c.starts_with("WeaponMod")
                 && !c.starts_with("Augmentation")

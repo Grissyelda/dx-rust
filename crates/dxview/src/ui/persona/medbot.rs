@@ -248,11 +248,15 @@ pub(super) fn recharge_page(ui: &mut PersonaUi, ctx: &mut Ctx, inp: &Input, s: i
     let (cw, rw) = (bw(&close), bw(&recharge));
     let full = ctx.ph.energy >= 100.0;
     let ready = ctx.bot.as_ref().is_some_and(|b| b.ready());
-    let hits = [
+    // An overhaul's bot sees to worn gear too: a row for each below the window.
+    let gear = crate::gear::carried(&ctx.inv.0, ctx.assets);
+    let row = |k: usize| (wx + 15, wy + 160 + k as i32 * 20);
+    let mut hits = vec![
         // PersonaButtonBarWindow places its buttons from the top child down: Recharge (added last), then Close.
         (PB::Recharge, (wx + 15, wy + 126, rw, 16), ready && !full),
         (PB::Exit, (wx + 15 + rw, wy + 126, cw, 16), true),
     ];
+    hits.extend(gear.iter().enumerate().map(|(k, g)| (PB::Mend(k), (row(k).0, row(k).1, 90, 16), ready && g.2 < 100)));
     if let Some(m) = crate::snap::page_map() {
         crate::snap::offer(crate::snap::LAYER_PERSONA, m, hits.iter().filter(|h| h.2).map(|h| h.1));
     }
@@ -266,7 +270,11 @@ pub(super) fn recharge_page(ui: &mut PersonaUi, ctx: &mut Ctx, inp: &Input, s: i
         if let Some(b) = ui.pressed.take() {
             if hover == Some(b) && enabled(b) {
                 crate::sound::play_player("DeusExSounds.UserInterface.Menu_Press", 0.25, 0.0);
-                act = Some(if b == PB::Exit { Act::Exit } else { Act::BotCharge });
+                act = match b {
+                    PB::Exit => Some(Act::Exit),
+                    PB::Mend(k) => gear.get(k).map(|g| Act::BotMend(g.0.clone())),
+                    _ => Some(Act::BotCharge),
+                };
             }
         }
     }
@@ -324,6 +332,12 @@ pub(super) fn recharge_page(ui: &mut PersonaUi, ctx: &mut Ctx, inp: &Input, s: i
     };
     draw_button(&mut c, ctx.hud, ctx.assets, &f.headers, wx + 15, wy + 126, rw, &recharge, state(PB::Recharge), false);
     draw_button(&mut c, ctx.hud, ctx.assets, &f.headers, wx + 15 + rw, wy + 126, cw, &close, state(PB::Exit), false);
+    for (k, g) in gear.iter().enumerate() {
+        let (x, y) = row(k);
+        draw_button(&mut c, ctx.hud, ctx.assets, &f.headers, x, y, 90, &g.1, state(PB::Mend(k)), false);
+        progress(&mut c, wx + 114, y + 2, 140, 12, g.2 as f32 / 100.0, 0.5, [0, 0, 0]);
+        c.text(&f.small_ds, wx + 114, y + 4, 140, 12, HAlign::Center, VAlign::Center, WHITE, &format!("{}%", g.2));
+    }
     // The bar's filler (PersonaButtonFiller) covers the rest of its 191 units, over the background's cut-out.
     if cw + rw < 191 {
         if let Some(t) = ctx.hud.ui(ctx.assets, "PersonaButtonFiller") {

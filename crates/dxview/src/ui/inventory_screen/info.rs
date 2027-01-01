@@ -196,6 +196,14 @@ pub(super) fn item_info(key: &str, view: &View, assets: &mut RuntimeAssets) -> (
                     "{desc}\n\n{}",
                     str_p(&d, "MustBeUsedOn")
                 )));
+            } else if let Some(p) = crate::gear::percent(it, &d) {
+                let mut t = format!("{desc}\n\n{}", str_p(&d, "ChargeRemainingLabel").replacen("%d", &p.to_string(), 1).replace("%%", "%"));
+                if let Some(g) = crate::scripts::vitals::gear(class) {
+                    t += "\n\n";
+                    t += &if g.once { str_p(&d, "BiocellRechargeAmountLabel2") } else { str_p(&d, "BiocellRechargeAmountLabel").replacen("%d", &g.cell.to_string(), 1).replace("%%", "%") };
+                }
+                t += &format!("\n\n{count_label} {count}");
+                rows.push(Row::Text(t));
             } else if crate::charged::is_charged(class) {
                 let charge = view
                     .charged

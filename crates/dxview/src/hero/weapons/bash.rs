@@ -51,7 +51,8 @@ pub(super) fn bash_arc(t: f32) -> ([f32; 3], [f32; 3]) {
 
 /// The Melee Bash key: a firearm (not a melee weapon, a grenade, a tool or an item) at rest, not scoped.
 pub(super) fn bash_start(h: &mut Held, cx: &WeaponCx, keys: &ButtonInput<KeyCode>) {
-    if !bash_on() || !keys.just_pressed(KeyCode::KeyF) || h.bash.is_some() {
+    // (An overhaul's secondary item has the key once one is set aside: second.rs.)
+    if !bash_on() || crate::second::get().is_some() || !keys.just_pressed(KeyCode::KeyF) || h.bash.is_some() {
         return;
     }
     if h.stats.item || h.stats.hand_to_hand || h.stats.class == "POVCorpse" || h.state != WState::Idle || cx.zoom.0.is_some() || h.using {

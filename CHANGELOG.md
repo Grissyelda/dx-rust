@@ -39,6 +39,11 @@
   you have enough. Saves from before keep what they hold. An overhaul's own limits apply under it.
 - **Ten more of GMDX's perks work**: Endurance, Filter Upgrade, Socket Jockey, Adrenaline Rush, Chameleon, Security
   Loophole, Lawfare, Nimble, Turret Domination and Mobile Ordnance. Under it, thermoptic camo passes lasers only with Chameleon, as it has it.
+- **Worn gear under an overhaul** goes on and off and stays in the inventory with the charge it has left, shown on the belt.
+  Drag a bioelectric cell onto it to charge it, or let a repair bot do it. One thing over the body at a time.
+- **A secondary item under an overhaul**: set one aside with *Second* on the inventory screen, and the Melee Bash key (F)
+  uses it at once: food and flares, or a knife or grenade that is drawn, used and put away again. Its perks Field
+  Repair and Inventive work, and it decides how many of a thing make a stack.
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.

@@ -285,6 +285,9 @@ pub struct Global {
     /// An overhaul's lasting state of the player's body (scripts/vitals.rs).
     #[serde(default)]
     pub vitals: crate::scripts::vitals::VitalsSave,
+    /// An overhaul's secondary item (second.rs).
+    #[serde(default)]
+    pub second: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -935,6 +938,7 @@ fn capture_inner(world: &mut World, description: &str, count_it: bool) -> SaveGa
     g.trestkon = crate::trestkon::save();
     g.marks = crate::marks::save();
     g.vitals = crate::scripts::vitals::save();
+    g.second = crate::second::get();
     }
     if let Some(a) = crate::abilities::lock().as_ref() {
         g.skills = a.skills.list.iter().map(|s| (s.def.class.clone(), s.level)).collect();

@@ -128,7 +128,9 @@ pub fn item_def(class: &str, p: &[Property]) -> ItemDef {
     } else {
         // bCanHaveMultipleCopies: stacks up to MaxCopies (0 = no limit); otherwise every one is its own item.
         ItemKind::Pickup {
-            max_copies: if matches!(find(p, "bCanHaveMultipleCopies"), Some(Value::Bool(true))) {
+            max_copies: if let Some(n) = find(p, "bCanHaveMultipleCopies").filter(|v| matches!(v, Value::Bool(true))).and_then(|_| crate::scripts::vitals::most_copies(class)) {
+                n
+            } else if matches!(find(p, "bCanHaveMultipleCopies"), Some(Value::Bool(true))) {
                 match i(p, "maxCopies") {
                     // perk Combat Medic's Bag: PerkValue (5) more medkits and bio cells.
                     Some(n) if n > 0 && matches!(crate::tnmitems::canon(class), "MedKit" | "BioelectricCell") => {
@@ -990,6 +992,9 @@ fn take_pickup(
         + inv.0.credits as usize
         + inv.0.ammo.iter().map(|x| x.1 as usize).sum::<usize>()
         + inv.0.items.iter().map(|x| x.count as usize).sum::<usize>();
+    if after != before {
+        crate::gear::picked_up(&mut inv.0, class, props);
+    }
     println!("PICKUP {} -> {msg}", class);
     // Setting PickupSize: "... [2x3]" when it didn't fit.
     let msg = if setting!("PickupSize") > 0.5 && msg == imsim_core::inventory::no_room(&def) {

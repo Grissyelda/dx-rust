@@ -17,7 +17,7 @@ pub(super) fn draw_page(
     let c = {
         let InvCx { st, hud, assets, inv, weapons, clips, charged, .. } = &mut *cx;
         let st: &mut InvScreen = st;
-        let en: Vec<(Btn, bool)> = [Btn::Equip, Btn::Use, Btn::Drop, Btn::ChangeAmmo, Btn::Sort, Btn::Pack]
+        let en: Vec<(Btn, bool)> = [Btn::Equip, Btn::Use, Btn::Drop, Btn::ChangeAmmo, Btn::Second, Btn::Sort, Btn::Pack]
             .iter()
             .map(|b| (*b, btn_enabled(*b, st, assets, &inv.0)))
             .collect();
@@ -532,6 +532,7 @@ pub(super) fn draw_frame(
         (Btn::Use, "|&Use"),
         (Btn::Drop, "|&Drop"),
         (Btn::ChangeAmmo, "Change Amm|&o"),
+        (Btn::Second, "Second"),
         (Btn::Sort, "|&Sort"),
         (Btn::Pack, "|&Pack"),
     ];
@@ -726,11 +727,17 @@ pub(super) fn draw_items(
             }
         } else if let ItemKind::Pickup { max_copies } = it.def.kind {
             // Setting ShowMaxStacks: "Count: 3/15".
-            if setting!("ShowMaxStacks") > 0.5 && max_copies > 1 && max_copies < u32::MAX {
+            if let Some(p) = crate::gear::percent(it, &d) {
+                s = if it.count > 1 { format!("{} x {p}%", it.count) } else { format!("{p}%") };
+            } else if setting!("ShowMaxStacks") > 0.5 && max_copies > 1 && max_copies < u32::MAX {
                 s = format!("Count: {}/{}", it.count, max_copies);
             } else if it.count > 1 {
                 s = format!("Count: {}", it.count);
             }
+        }
+        // (An overhaul's secondary item is marked.)
+        if crate::second::get().as_deref() == Some(class) {
+            s = if s.is_empty() { "2nd".into() } else { format!("2nd {s}") };
         }
         if !s.is_empty() {
             c.text(

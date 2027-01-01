@@ -51,6 +51,12 @@ pub(super) fn run_action(cx: &mut InvCx, action: Option<Btn>, sel_class: &Option
                         );
                     }
                 }
+                Btn::Second => {
+                    if let Some(c) = sel_class.clone() {
+                        let name = str_p(&cx.assets.classes.defaults(class_of(&c)), "ItemName");
+                        cx.st.set_status(crate::second::assign(class_of(&c), &name));
+                    }
+                }
                 Btn::Sort => cx.inv.0.auto_sort(),
                 Btn::Pack => {
                     if !cx.inv.0.pack() {
@@ -105,6 +111,7 @@ pub(super) fn drag_valid(
     match &d.src {
         DragSrc::Item(c) => match hit {
             Hit::Belt(slot) => *slot != 0,
+            Hit::Item(t) if class_of(c) == "BioelectricCell" && t != c => view.item(t).is_some_and(|(_, it)| crate::gear::takes_cell(it, &assets.classes.defaults(class_of(t)))),
             Hit::Item(t) if t == c => grid_target(c, mouse, view, d.rot).is_some(),
             Hit::Item(t) => c.starts_with("WeaponMod") && weapon_for_mod(c, t, view, assets),
             Hit::Grid(..) => grid_target(c, mouse, view, d.rot).is_some(),
@@ -188,6 +195,14 @@ pub(super) fn finish_drag(
                         st.set_status(format!("{} upgraded", w.name));
                         st.sel = Some(Sel::Item(t.clone()));
                         // A drawn weapon picks up its new stats next time it's raised.
+                    }
+                }
+                // A biocell on worn gear charges it (gear.rs).
+                Hit::Item(t) if t != c && class_of(c) == "BioelectricCell" && crate::gear::kind(class_of(t), &assets.classes.defaults(class_of(t))).is_some() => {
+                    let d = assets.classes.defaults(class_of(t));
+                    if let Some(m) = crate::gear::recharge(&mut inv.0, t, &d) {
+                        st.set_status(m);
+                        st.sel = Some(Sel::Item(t.clone()));
                     }
                 }
                 // The Nameless Mod: chemicals dropped on a wine bottle (or the bottle on the chemicals) make a Molotov
@@ -344,6 +359,7 @@ pub(super) fn drop_item(
     } else {
         pickup_ammo = None;
     }
+    extra.extend(crate::gear::dropped(&mut inv.0.items[idx], &d));
     let left_before = inv.0.items[idx].count;
     let whole = DROP_STACK.swap(false, std::sync::atomic::Ordering::Relaxed)
         && left_before > 1

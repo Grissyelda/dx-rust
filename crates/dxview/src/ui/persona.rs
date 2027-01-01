@@ -120,6 +120,8 @@ pub enum PB {
     CanAug(usize, usize),
     Install,
     Recharge,
+    /// A repair bot's turn at a piece of worn gear (gear.rs).
+    Mend(usize),
     /// Augmentique's outfits screen: a list row, its buttons, the custom outfit's part arrows (part slot) and
     /// body-type arrows.
     OutfitRow(usize),
@@ -158,6 +160,8 @@ pub enum Act {
     /// MedBotHealPlayer / RepairBot.ChargePlayer.
     BotHeal,
     BotCharge,
+    /// RepairBot.ChargeEquipment: the item's key.
+    BotMend(String),
     /// HUDMedBotAddAugsScreen.InstallAugmentation: canister index, augmentation class.
     Install(usize, String),
 }

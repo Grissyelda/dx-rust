@@ -19,6 +19,10 @@ pub struct Charged {
     pub expire: String,
     pub loop_snd: Option<String>,
     pub deactivate_snd: Option<String>,
+    /// It stays in the inventory, and its charge with it (gear.rs).
+    pub kept: bool,
+    /// What gear.rs last wrote on the item.
+    pub seen: f32,
 }
 
 #[derive(Resource, Default)]
@@ -75,8 +79,18 @@ impl ActiveCharged {
             expire: s("ExpireMessage"),
             loop_snd: crate::sound::prop(defaults, "LoopSound"),
             deactivate_snd: crate::sound::prop(defaults, "DeActivateSound"),
+            kept: false,
+            seen: 0.0,
         });
         true
+    }
+    /// Put on gear that is kept (gear.rs looks after it, its sounds and its end).
+    pub fn wear(&mut self, class: &str, defaults: &[unreal_pkg::props::Property], charge: f32, max: f32, drain: f32) {
+        let expire = match unreal_pkg::props::find(defaults, "ExpireMessage") {
+            Some(unreal_pkg::props::Value::Str(v)) => v.clone(),
+            _ => String::new(),
+        };
+        self.0.push(Charged { class: class.to_string(), charge, max, drain, expire, loop_snd: crate::sound::prop(defaults, "LoopSound"), deactivate_snd: None, kept: true, seen: charge });
     }
     pub fn has(&self, class: &str) -> bool {
         self.0.iter().any(|c| c.class == class)
@@ -187,6 +201,8 @@ pub fn charged_system(
                 expire: String::new(),
                 loop_snd: None,
                 deactivate_snd: None,
+                kept: false,
+            seen: 0.0,
             });
         }
     }
@@ -199,7 +215,9 @@ pub fn charged_system(
                 c.charge -= n;
             }
         }
-        if c.charge <= 0.0 {
+        if c.charge <= 0.0 && c.kept {
+            c.charge = 0.0;
+        } else if c.charge <= 0.0 {
             expired.push(c.expire.clone());
             if let Some(snd) = &c.deactivate_snd {
                 crate::sound::play_player(snd, 1.0, 0.0);
@@ -208,7 +226,7 @@ pub fn charged_system(
             crate::sound::hold(crate::sound::key_of(&c.class), snd, None, 0.7, 825.0, 1.0);
         }
     }
-    active.0.retain(|c| c.charge > 0.0);
+    active.0.retain(|c| c.charge > 0.0 || c.kept);
     if let Some(m) = expired.into_iter().next() {
         hud.text = m;
         hud.time_left = 3.0;

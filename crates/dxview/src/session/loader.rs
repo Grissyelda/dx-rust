@@ -307,6 +307,7 @@ pub fn loader_system(world: &mut World) {
                 crate::augmentique::new_game();
                 crate::perks::new_game();
                 crate::scripts::vitals::reset();
+                crate::second::set(None);
                 crate::computers::tnm_accounts_reset();
                 crate::trestkon::new_game(map.to_ascii_lowercase().starts_with("25_tnmtraining"));
                 // A deathmatch map: the deathmatch character's outfit and weapon skins go back on.
@@ -323,6 +324,7 @@ pub fn loader_system(world: &mut World) {
                 crate::trestkon::restore(&s.global.trestkon);
                 crate::marks::restore(&s.global.marks);
                 crate::scripts::vitals::restore(&s.global.vitals);
+                crate::second::set(s.global.second.clone());
             }
             _ => {}
         }

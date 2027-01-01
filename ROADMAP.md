@@ -61,8 +61,11 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
    - **Overhauls** (started): a mod that replaces the game's own code plays as a game of its own, one at a time, with
      its own saves. Only what it changes from the original is run. Its maps, items, people, numbers, difficulty,
      mission scripts, perks and the rules for the weapons in your hands and what they do to people, and how
-     enemies fight, hear, search and answer alarms, its options screens, and its rules for the player's health, food, wounds, movement and
-     stamina are in (being tested); the rest of its perks come next, then its other screens.
+     enemies fight, hear, search and answer alarms, its options screens, gear that is
+     recharged, a secondary item, and its rules for the player's health, food, wounds, movement and stamina are in (being tested); the rest of its perks come next, then its other screens.
+   - **Mod report** (next): while a mod is played, DX RUST notes each of its scripts that asks for something it can't do yet,
+     each that fails or runs too long, and where the mod's own rules and ours give different answers, in one plain file
+     by mod, map and object. It finds our mistakes in the big mods and says what a new one needs.
    - **Test mods**: The Nameless Mod and GMDX.
 
 ## 3.0: VR

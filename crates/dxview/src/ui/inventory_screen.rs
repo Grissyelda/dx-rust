@@ -164,6 +164,8 @@ enum Btn {
     Use,
     Drop,
     ChangeAmmo,
+    /// An overhaul's secondary item (second.rs).
+    Second,
     /// Ours: Enhancement "Inventory Auto-Sort".
     Sort,
     /// Ours (Item Rotation): rearrange and turn items to free the most room.
@@ -875,6 +877,18 @@ fn persona_act(
                             // RepairBot.ChargePlayer -> DeusExPlayer.ChargePlayer(chargeAmount).
                             ph.energy = (ph.energy + b.amount).min(100.0);
                         }
+                    }
+                }
+            }
+        }
+        Some(crate::persona::Act::BotMend(key)) => {
+            let InvCx { st, inv, assets, .. } = cx;
+            if let (Some((e, false)), Some(b)) = (st.bot, bot) {
+                if let Some(mut n) = npcs.get_mut(e).ok().filter(|n| n.service_cooldown <= 0.0) {
+                    let d = assets.classes.defaults(class_of(&key));
+                    if let Some(m) = crate::gear::mend(&mut inv.0, &key, &d) {
+                        n.service_cooldown = b.refresh;
+                        st.persona.set_status(m);
                     }
                 }
             }

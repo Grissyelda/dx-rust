@@ -446,6 +446,10 @@ pub(super) fn slot_text(
             }
             text
         }
+        ItemKind::Pickup { .. } if crate::scripts::vitals::on() && crate::charged::is_charged(&class) => {
+            let d = hud.defaults(assets, &class).to_vec();
+            crate::gear::percent(it, &d).map_or_else(String::new, |p| format!("{p}%"))
+        }
         ItemKind::Pickup { .. } if class != "NanoKeyRing" && it.count > 1 => {
             let label = hud
                 .str_default(assets, &class, "CountLabel")

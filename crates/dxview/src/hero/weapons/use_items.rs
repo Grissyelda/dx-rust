@@ -240,6 +240,11 @@ pub fn activate_pickup(
             consumed = false;
             msg = crate::tnmitems::mask_refused(c, &cd).unwrap_or_default();
         }
+        // Gear that is kept goes on, or off again.
+        c if crate::gear::kind(c, &cd).is_some() => {
+            crate::gear::toggle(c);
+            consumed = false;
+        }
         c if crate::charged::is_charged(c) => {
             // ChargedPickup Activated: bOneUseOnly, so it leaves the hand and runs until used up.
             let d = rt_assets.classes.defaults(&class);

@@ -192,7 +192,7 @@ pub(super) fn window_key(
             inv.0.big_belt.hash(&mut h);
             for &i in inv.0.belt.iter().flatten() {
                 if let Some(it) = inv.0.items.get(i) {
-                    (&it.def.class, &it.def.name, &it.def.belt_name, &it.def.icon, it.count, it.uid).hash(&mut h);
+                    (&it.def.class, &it.def.name, &it.def.belt_name, &it.def.icon, it.count, it.uid, &it.data).hash(&mut h);
                 }
             }
             snap.held.as_ref().map(|v| (&v.class, &v.ammo_class, v.loaded)).hash(&mut h);
