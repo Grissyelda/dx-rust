@@ -125,8 +125,7 @@ pub(super) fn sight_check(npc: &mut Npc, cx: &SightCx) {
                     } else if npc.readiness >= npc.sight_pct {
                         // HandleSighting.
                         if npc.state == NpcState::Idle && crate::scripts::wits::attacks_on_sight(&spotter(npc, senses, my_eye, t, pos)) == Some(true) {
-                            npc.reaction = 1.0;
-                            npc.begin_attack(t, pos, now);
+                            startle(npc, t, pos, now);
                         } else if npc.state == NpcState::Idle {
                             npc.set_seek_location(pos, SeekKind::Sight, false);
                             npc.enter_seeking();
@@ -198,13 +197,39 @@ pub(super) fn fighter<'a>(npc: &'a Npc, class: &'a str, center: DVec3) -> crate:
         health: npc.hp_body.health,
         parts: npc.hp_body.parts,
         unseen: 0.0,
-        seen_for: npc.seen_for,
+        weapon_timer: npc.weapon_timer,
         player: false,
+        enemy_class: "ScriptedPawn",
         enemy: npc.last_pos,
         enemy_vel: DVec3::ZERO,
         enemy_falling: false,
         clear: false,
     }
+}
+
+/// The player's steps, too quiet to hear for sure: under an overhaul a few of them make a guard wary.
+fn wary(npc: &mut Npc, n: &Noise, loud: f32, senses: &Senses, eye: DVec3, player: DVec3, now: f32) {
+    if n.kind != NoiseKind::Loud || n.maker != Some(Target::Player) || npc.state != NpcState::Idle || npc.hp_body.robot || npc.animal {
+        return;
+    }
+    if loud <= 0.0 || now - npc.last_rendered >= 5.0 || !senses.valid_enemy(npc, Target::Player) || senses.sees(n.pos, 40.0, false, None).is_none() {
+        return;
+    }
+    use crate::scripts::wits::{footstep, Heard};
+    match footstep(&spotter(npc, senses, eye, Target::Player, player), loud, npc.hear_threshold) {
+        Some(Heard::Attack) => startle(npc, Target::Player, player, now),
+        Some(Heard::Look) => {
+            npc.set_seek_location(n.pos, SeekKind::Sound, false);
+            npc.enter_seeking();
+        }
+        _ => {}
+    }
+}
+
+/// It attacks without a moment's surprise.
+fn startle(npc: &mut Npc, t: Target, pos: DVec3, now: f32) {
+    npc.reaction = 1.0;
+    npc.begin_attack(t, pos, now);
 }
 
 /// Multiplayer: how visible another player's body is to this pawn, by the rules used for the player here
@@ -233,11 +258,17 @@ pub(super) fn hear_noises(npc: &mut Npc, cx: &HearCx) {
     let valid_enemy = |npc: &Npc, t: Target| senses.valid_enemy(npc, t);
     let snap_of = |b: usize| senses.snap_of(b);
     let alliance_of = |t: Target| senses.alliance_of(t);
+    let wits = crate::scripts::wits::on();
     if !stunned_now {
         for n in heard {
-            if n.maker == Some(Target::Pawn(npc.blocker))
-                || crate::stealth::hear(lvl, my_eye, n) < npc.hear_threshold
-            {
+            if n.maker == Some(Target::Pawn(npc.blocker)) {
+                continue;
+            }
+            let loud = crate::stealth::hear(lvl, my_eye, n);
+            if loud < npc.hear_threshold {
+                if wits && lf.loud_noise && npc.react_loud {
+                    wary(npc, n, loud, senses, my_eye, player_center, now);
+                }
                 continue;
             }
             // AISetEventCallback('WeaponFire' / 'Distress', ..., bCheckVisibility, bCheckDir, , bCheckLOS): a shot or a
@@ -286,7 +317,10 @@ pub(super) fn hear_noises(npc: &mut Npc, cx: &HearCx) {
                     // (HandleLoudNoise needs no weapon.)
                     if let Some(t) = n.instigator {
                         if valid_enemy(npc, t) {
-                            if npc.state == NpcState::Idle {
+                            let at = target_pos(t, player_center, &blockers.list);
+                            if wits && npc.state == NpcState::Idle && crate::scripts::wits::hears(&spotter(npc, senses, my_eye, t, at)) == Some(crate::scripts::wits::Heard::Attack) {
+                                startle(npc, t, at, now);
+                            } else if npc.state == NpcState::Idle {
                                 npc.set_seek_location(n.pos, SeekKind::Sound, false);
                                 npc.enter_seeking();
                             } else if now - npc.last_seen > 2.0 {
@@ -417,9 +451,12 @@ pub(super) fn find_best_enemy(npc: &Npc, cx: &ActCx, ignore_current: bool) -> Op
             consider(t, &mut weigh);
         }
     }
-    consider(Target::Player, &mut weigh);
+    // (Everyone else: the enemy it has was weighed above, or is the one it just gave up on.)
+    if cur != Some(Target::Player) {
+        consider(Target::Player, &mut weigh);
+    }
     for p in senses.pawns {
-        if p.blocker != npc.blocker {
+        if p.blocker != npc.blocker && cur != Some(Target::Pawn(p.blocker)) {
             consider(Target::Pawn(p.blocker), &mut weigh);
         }
     }

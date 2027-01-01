@@ -1,6 +1,50 @@
 //! Looking for something seen or heard.
 
 use super::*;
+use crate::scripts::wits;
+
+/// Somewhere near for an overhaul's pawn to search: a place to hide, or a door.
+fn look_into(level: &dx_level::Level, npc: &mut Npc, here: DVec3) -> Option<DVec3> {
+    if !wits::on() {
+        return None;
+    }
+    let doors = npc.rand() < 0.5;
+    let reach = |p: [f32; 3]| DVec3::from_array(p.map(|v| v as f64));
+    let yes = |p: &[Property], n: &str| matches!(find(p, n), Some(Value::Bool(true)));
+    let spots: Vec<(usize, wits::Spot)> = level
+        .actors
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| if doors { crate::classtree::is_a(&a.class, "DeusExMover") && yes(&a.props, "bIsDoor") } else { a.class.eq_ignore_ascii_case("HidePoint") })
+        .map(|(i, a)| (i, wits::Spot { at: reach(a.location()), door: doors, locked: yes(&a.props, "bLocked") }))
+        .filter(|(_, s)| s.at.distance(here) < 2100.0)
+        .collect();
+    let look = |a: DVec3, b: DVec3| level.collision.trace(a, b, DVec3::ZERO).fraction;
+    let at = wits::search(&fighter(npc, &level.actors[npc.actor].class, here), doors, &spots, &look)?;
+    if env_on!("DXVIEW_WITSLOG") {
+        println!("WITS {} searches {} at {at:?}", level.actors[npc.actor].name, if doors { "a door" } else { "a hiding place" });
+    }
+    Some(at)
+}
+
+/// Searching in the dark, an overhaul's soldier may light the place up, once.
+fn throw_flare(level: &dx_level::Level, npc: &mut Npc, here: DVec3, to: DVec3) {
+    if npc.flared || !wits::on() || !crate::smartai::soldier(npc) || !npc.hates("Player") {
+        return;
+    }
+    let look = |a: DVec3, b: DVec3| level.collision.trace(a, b, DVec3::ZERO).fraction;
+    let (lit, player) = crate::stealth::player_lit();
+    let mut f = fighter(npc, &level.actors[npc.actor].class, here);
+    (f.player, f.enemy) = (true, player);
+    let Some(t) = wits::flare(&f, to, lit, &look) else { return };
+    if env_on!("DXVIEW_WITSLOG") {
+        println!("WITS {} throws a flare", level.actors[npc.actor].name);
+    }
+    npc.flared = true;
+    if let Ok(mut q) = crate::ai::THEIR_FLARES.lock() {
+        q.push((t.from, t.vel));
+    }
+}
 
 /// ScriptedPawn state Seeking: go to where the enemy was seen or heard (sight: just turn to look), look around
 /// for 3 to 4.5 seconds and then a little longer, poke around nearby (SeekLevel more times), then give up and go
@@ -149,6 +193,7 @@ pub(super) fn do_seek(
             s.phase = if t > 0.0 {
                 SeekPhase::Wait(t)
             } else {
+                throw_flare(level, npc, here, s.dest);
                 SeekPhase::Look(3.0)
             };
         }
@@ -158,6 +203,16 @@ pub(super) fn do_seek(
             if t > 0.0 {
                 s.phase = SeekPhase::Look(t);
             } else {
+                // An overhaul's people search harder after a fight: hiding places, doors.
+                if s.post_combat && npc.seek_level > 1 && !npc.animal && !npc.hp_body.robot && npc.rand() < 0.5 {
+                    if let Some(at) = look_into(level, npc, here) {
+                        npc.seek_level -= 1;
+                        (s.dest, s.kind, s.located, s.phase) = (at, SeekKind::Sound, false, SeekPhase::Go);
+                        npc.route = None;
+                        npc.seek = Some(s);
+                        return (wish, running);
+                    }
+                }
                 // FindAnotherPlace.
                 npc.seek_level -= 1;
                 if pick(npc, &mut s) {

@@ -58,9 +58,9 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
      begun to (being tested).
    - **Overhauls** (started): a mod that replaces the game's own code plays as a game of its own, one at a time, with
      its own saves. Only what it changes from the original is run. Its maps, items, people, numbers, difficulty,
-     mission scripts, perks and the rules for the weapons in your hands and what they do to people, and when
-     enemies fire, strafe, crouch and give up are in (being tested); how they search, hear and answer alarms and its
-     rules for the player come next, then its other screens.
+     mission scripts, perks and the rules for the weapons in your hands and what they do to people, and how
+     enemies fight, hear, search and answer alarms are in (being tested); its rules for the player come next, then its
+     other screens.
    - **Test mods**: The Nameless Mod and GMDX.
 
 ## 3.0: VR

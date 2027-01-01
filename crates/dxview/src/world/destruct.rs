@@ -1215,6 +1215,9 @@ pub fn flare_system(
     }
     // Optional (setting LongFlares): a flare burns 360 s.
     let burn = if crate::optfixes::long_flares() { 360.0 } else { 30.0 };
+    if let Ok(mut f) = crate::ai::THEIR_FLARES.lock() {
+        throws.0.append(&mut f);
+    }
     for (pos, vel) in throws.0.drain(..) {
         let d = assets.classes.defaults("Flare");
         let Some(mesh) = path(&d, "Mesh") else {

@@ -113,6 +113,16 @@ pub fn player_light_system(
     // Average of the light on the chest and the head.
     let head = b.location + DVec3::new(0.0, 0.0, player.params.height * 0.8);
     pl.brightness = (light_at(&level.0, b.location) + light_at(&level.0, head)) * 0.5;
+    if let Ok(mut l) = LIT.lock() {
+        *l = (pl.brightness, b.location);
+    }
+}
+
+static LIT: std::sync::Mutex<(f32, DVec3)> = std::sync::Mutex::new((1.0, DVec3::ZERO));
+
+/// How well lit the player is, and where he is.
+pub fn player_lit() -> (f32, DVec3) {
+    LIT.lock().map_or((1.0, DVec3::ZERO), |l| *l)
 }
 
 /// AIVisibility(bIncludeVelocity=true) for the player: light plus a little for moving (running counts, creeping

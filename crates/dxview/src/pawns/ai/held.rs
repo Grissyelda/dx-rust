@@ -30,6 +30,9 @@ pub struct WeaponDrops(pub Vec<(String, DVec3)>);
 #[derive(Resource, Default)]
 pub struct FlareThrows(pub Vec<(DVec3, DVec3)>);
 
+/// Flares people threw.
+pub(crate) static THEIR_FLARES: std::sync::Mutex<Vec<(DVec3, DVec3)>> = std::sync::Mutex::new(Vec::new());
+
 /// Unreal space to Bevy space as a matrix (axis swap and unit scale), and the axis swap alone.
 pub(super) fn swap() -> Mat3 {
     Mat3::from_cols(Vec3::X, Vec3::Z, Vec3::Y)

@@ -106,6 +106,15 @@ pub fn npc_throw(class: &'static str, pos: DVec3, vel: DVec3, from: usize) {
     }
 }
 
+/// `npc_throw` for one that goes off as wide as its thrower's rules say.
+pub fn npc_throw_wide(class: &str, pos: DVec3, vel: DVec3, from: usize, blast: f64) {
+    if let Ok(mut q) = NPC_THROWS.lock() {
+        if q.len() < 16 {
+            q.push(NpcThrow { class: crate::util::intern(class), pos, vel, from: Some(from), blast: (blast > 0.0).then_some(blast) });
+        }
+    }
+}
+
 fn damage_type_of(n: &str) -> &'static str {
     match n.to_ascii_lowercase().as_str() {
         "teargas" => "TearGas",

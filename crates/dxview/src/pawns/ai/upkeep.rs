@@ -217,6 +217,10 @@ pub(super) fn smart_tick(npc: &mut Npc, me: &Cylinder, new_noises: &mut Vec<Nois
         }
     }
     npc.smart.was_attacking = atk;
+    if crate::scripts::wits::on() {
+        npc.in_fight &= npc.state == NpcState::Attacking;
+        crate::scripts::wits::idle(npc.actor, dt);
+    }
     if npc.state != NpcState::Attacking {
         // Out of Attacking: whatever move or throw it was on is over.
         npc.smart.repos = None;
@@ -440,8 +444,8 @@ pub(super) fn pawn_logs(
         if lvl.actors[npc.actor].name.eq_ignore_ascii_case(want) && (now * 2.0).floor() != ((now - dt) * 2.0).floor() {
             let c = blockers.list[npc.blocker].center;
             println!(
-                "PAWNLOG t={:.1} {} at ({:.0},{:.0},{:.0}) yaw={:.0} state={:?} phase={:?} anim={} wish={:.2?} route={} target={:?} fired={} weapon={} loaded={} ammo={:?}",
-                now, lvl.actors[npc.actor].name, c.x, c.y, c.z, npc.yaw.to_degrees(), npc.state, npc.atk_phase, npc.anim, wish.truncate(),
+                "PAWNLOG t={:.1} unseen={:.1} {} at ({:.0},{:.0},{:.0}) yaw={:.0} state={:?} phase={:?} anim={} wish={:.2?} route={} target={:?} fired={} weapon={} loaded={} ammo={:?}",
+                now, now - npc.last_seen, lvl.actors[npc.actor].name, c.x, c.y, c.z, npc.yaw.to_degrees(), npc.state, npc.atk_phase, npc.anim, wish.truncate(),
                 npc.route.is_some(), npc.target, npc.just_fired,
                 npc.weapon.as_ref().map(|w| w.class.as_str()).unwrap_or("-"), npc.loaded, npc.weapon_ammo()
             );

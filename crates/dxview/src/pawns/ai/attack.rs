@@ -95,6 +95,7 @@ pub(super) fn fighting<'a>(npc: &'a Npc, cx: &ActCx<'a>, clear: bool) -> crate::
         }
         Some(Target::Pawn(b)) => {
             if let (Some(c), Some(p)) = (cx.blockers.list.get(b), cx.senses.snap_of(b)) {
+                f.enemy_class = &cx.lvl.actors[c.actor].class;
                 (f.enemy, f.enemy_vel, f.enemy_falling) = (c.center, p.vel, !p.on_ground);
             }
         }
@@ -194,11 +195,23 @@ pub(super) fn attack_engage(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx) ->
         None => 600.0,
     };
     let classic = !crate::smartai::on() && !npc.animal && !env_on!("DXVIEW_OLD_ATTACK");
-    let clear = if classic { ai_can_shoot(npc, cx, true, false) } else { None };
-    npc.seen_for = if now - npc.last_seen < 0.25 { npc.seen_for + dt } else { 0.0 };
+    let mut clear = if classic { ai_can_shoot(npc, cx, true, false) } else { None };
     let wits = classic && crate::scripts::wits::on();
+    let (mut suppress, mut target_pos) = (suppress, target_pos);
     if wits {
-        crate::scripts::wits::pass(&fighting(npc, cx, clear.is_some()), dt);
+        let f = fighting(npc, cx, clear.is_some());
+        if !npc.in_fight {
+            crate::scripts::wits::begins(&f);
+        }
+        let on_it = crate::scripts::wits::tick(&f, dt);
+        npc.in_fight = true;
+        // Firing on at where it lost its enemy, if there isn't a wall right in front.
+        if on_it > 0.0 && !seen_recently && !melee {
+            let free = lvl.collision.trace(cx.my_eye, npc.last_pos, DVec3::ZERO).fraction * npc.last_pos.distance(cx.my_eye);
+            suppress = true;
+            target_pos = npc.last_pos;
+            clear = (free > 240.0).then_some(npc.last_pos);
+        }
     }
     let e = Engage { target_pos, chase_to, to, dist, seen_recently, react_ok, suppress, melee, accurate, classic, clear };
     // Smarter AI: a grenade throw under way (or starting) holds everything else.
@@ -265,6 +278,21 @@ pub(super) fn pick_weapon_for_range(npc: &mut Npc, cx: &ActCx, dist: f64) {
             }
             None => None,
         };
+        if crate::scripts::wits::on() && !npc.animal {
+            let guns: Vec<crate::scripts::wits::Gun> = npc
+                .arsenal
+                .iter()
+                .map(|w| {
+                    let ammo = npc.ammo_class_for(w);
+                    (uvm::Nm::new(&w.class), uvm::Nm::new(ammo.unwrap_or("AmmoNone")), ammo.map_or(0, |a| npc.ammo_count(a)))
+                })
+                .collect();
+            let holds = npc.weapon.as_ref().and_then(|h| npc.arsenal.iter().position(|w| w.class == h.class));
+            if let Some(best) = crate::scripts::wits::weapon(&fighting(npc, cx, false), &guns, holds) {
+                npc.take_up(best, true);
+                return;
+            }
+        }
         npc.switch_to_best_weapon(enemy);
     }
 }
@@ -726,7 +754,7 @@ pub(super) fn attack_classic(npc: &mut Npc, cx: &ActCx, e: &Engage, shoot_playin
         let strafe_ok = match d {
             Dest::Spot(to) if npc.can_strafe => {
                 let clear = ai_can_shoot(npc, cx, false, true).is_some();
-                let look = |a: DVec3, b: DVec3| !lvl.collision.trace(a, b, DVec3::ZERO).blocked();
+                let look = |a: DVec3, b: DVec3| lvl.collision.trace(a, b, DVec3::ZERO).fraction;
                 let theirs = if crate::scripts::wits::on() { crate::scripts::wits::strafe(&fighting(npc, cx, clear), to, &look) } else { None };
                 theirs.unwrap_or(clear)
             }
@@ -894,6 +922,9 @@ fn grenade_step(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, target_is_play
     if npc.smart.throw.is_none() {
         // (Test aid: everyone who can throw does, as soon as he sees the player.)
         let test = env_on!("DXVIEW_NADETEST") && npc.smart.grenades > 0 && npc.smart.spotted && npc.smart.unseen < 0.5;
+        if crate::scripts::wits::on() {
+            return their_grenade(npc, cx, target_is_player);
+        }
         if !target_is_player || !(crate::smartai::wants_grenade(npc, cx.now) || test) {
             return None;
         }
@@ -933,7 +964,13 @@ fn grenade_step(npc: &mut Npc, an: &mut Animated, cx: &mut ActCx, target_is_play
             let secs = an.clip.as_ref().map_or(0.8, |c| c.frames as f32 / c.rate.max(1.0));
             if swinging && !th.thrown && t >= secs * 0.5 {
                 th.thrown = true;
-                if let Some((from, vel)) = plan_lob(npc, cx, th.aim) {
+                if crate::scripts::wits::on() {
+                    let look = |a: DVec3, b: DVec3| lvl.collision.trace(a, b, DVec3::ZERO).fraction;
+                    if let Some(t) = crate::scripts::wits::throws(&fighting(npc, cx, true), &look) {
+                        println!("PAWN {} throws a {}", lvl.actors[npc.actor].name, t.class);
+                        crate::grenades::npc_throw_wide(&t.class, t.from, t.vel, npc.blocker, t.blast);
+                    }
+                } else if let Some((from, vel)) = plan_lob(npc, cx, th.aim) {
                     npc.smart.grenades = npc.smart.grenades.saturating_sub(1);
                     crate::grenades::npc_throw(th.class, from, vel, npc.blocker);
                 }
@@ -981,6 +1018,25 @@ fn plan_lob(npc: &Npc, cx: &ActCx, aim: DVec3) -> Option<(DVec3, DVec3)> {
         });
         clear.then_some((from, v))
     })
+}
+
+/// An overhaul's grenadiers think of a grenade with every shot; whether the moment is right is for its rules to say.
+fn their_grenade(npc: &mut Npc, cx: &ActCx, at_player: bool) -> Option<(DVec3, bool, bool)> {
+    let test = env_on!("DXVIEW_NADETEST");
+    if !at_player || (npc.net_shots == npc.shots_told && !test) {
+        return None;
+    }
+    npc.shots_told = npc.net_shots;
+    let aim = if npc.target == Some(Target::Player) && cx.now - npc.last_seen < 0.6 { cx.player_center } else { npc.last_pos };
+    let friends: Vec<DVec3> = comrades(npc, cx).map(|p| p.pos).collect();
+    let look = |a: DVec3, b: DVec3| cx.lvl.collision.trace(a, b, DVec3::ZERO).fraction;
+    if !crate::scripts::wits::grenade(&fighting(npc, cx, true), &friends, if test { 1.0 } else { 0.03 }, &look) {
+        return None;
+    }
+    npc.smart.throw = Some(crate::smartai::Throw { class: "", aim, t: 0.0, swing: None, thrown: false });
+    npc.smart.repos = None;
+    npc.route = None;
+    Some((DVec3::ZERO, false, true))
 }
 
 /// Attacking's labels (atk_phase) and facing: turn first, settle, fire. Returns (wish, running, fire_ok).

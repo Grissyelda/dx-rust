@@ -447,8 +447,11 @@ pub struct Npc {
     pub switch_check: f32,
     /// ScriptedPawn.FireTimer: set to the weapon's AIFireDelay when it fires, counts down every tick.
     pub fire_timer: f32,
-    /// How long it has seen its enemy without a break.
-    pub seen_for: f32,
+    /// In a fight an overhaul's rules know of, the shots fired by its last look at throwing a grenade, and whether it
+    /// threw its flare (scripts/wits.rs).
+    pub in_fight: bool,
+    pub shots_told: u8,
+    pub flared: bool,
     /// Killed with no death animation: replace the pawn with its CarcassType's mesh (carcass_swap_system).
     pub swap_carcass: Option<String>,
     /// Robot.CrazedTimer: seconds of reversed alliances left (scramble grenade).
@@ -917,7 +920,9 @@ impl Npc {
             weapon_timer: 10.0,
             switch_check: 0.0,
             fire_timer: 0.0,
-            seen_for: 0.0,
+            in_fight: false,
+            shots_told: 0,
+            flared: false,
             swap_carcass: None,
             crazed: 0.0,
             dominated: false,
@@ -1384,11 +1389,16 @@ impl Npc {
                 best = Some((i, score, level));
             }
         }
-        let new = best.map(|b| self.arsenal[b.0].clone());
+        self.take_up(best.map(|b| b.0), enemy.is_some());
+    }
+
+    /// SwitchToBestWeapon's end: the weapon it chose comes out.
+    pub(super) fn take_up(&mut self, best: Option<usize>, fighting: bool) {
+        let new = best.map(|b| self.arsenal[b].clone());
         let changed =
             new.as_ref().map(|w| w.class.clone()) != self.weapon.as_ref().map(|w| w.class.clone());
         if changed {
-            self.weapon_timer = if enemy.is_none() { 10.0 } else { 0.0 };
+            self.weapon_timer = if fighting { 0.0 } else { 10.0 };
             self.reload_timer = 0.0;
             self.weapon = new;
             if let Some(w) = self.weapon.clone() {

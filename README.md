@@ -183,7 +183,7 @@ Its own people, weapons and items keep their own numbers, names and looks, act l
 begun to run their scripts (being tested). Overhauls that change the game's
 code, such as GMDX: Augmented Edition, play as games of their own with their own saves (*Play It* on their row, or the
 launcher's *Game* row). That is early: their maps, items, people, numbers, difficulty, mission scripts, perks, weapon,
-damage and firefight rules are used, while the player, much of how enemies think and most screens still follow DX RUST's rules.
+damage and firefight rules are used, while the player, some of how enemies move and most screens still follow DX RUST's rules.
 
 With support of their own: [Lay D Denton Project](https://www.moddb.com/mods/the-lay-d-denton-project),
 [HDTP](https://www.moddb.com/mods/project-hdtp), [New Vision](https://www.moddb.com/mods/new-vision),

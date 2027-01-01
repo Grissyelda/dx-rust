@@ -910,6 +910,12 @@ fn stock(npc: &mut Npc, lvl: &dx_level::Level, assets: &mut RuntimeAssets, items
                     let d = assets.classes.defaults(class);
                     if let Some(mut w) = weapon_stats(class, &d) {
                         w.fill_projectile(&mut assets.classes);
+                        // An overhaul may give its people other ranges than the player has.
+                        if w.instant {
+                            if let Some([_, acc, max]) = crate::scripts::wits::ranges(&fighter(npc, &lvl.actors[npc.actor].class, DVec3::ZERO), class) {
+                                (w.accurate_range, w.max_range) = (acc, max);
+                            }
+                        }
                         // The Nameless Mod's Legendary mode: a pawn's weapon rolls too, and each attribute makes
                         // its owner a little more of a legend (RollForLegendary's TNMPawn(Owner) part: steadier
                         // aim, less damage taken - TnmBody.legendary_count).

@@ -26,7 +26,7 @@ use crate::LevelRes;
 use bevy::prelude::*;
 use glam::DVec3;
 use imsim_core::flags::{FlagBase, FlagValue};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock, RwLock};
 use unreal_pkg::props::{Property, Value};
 use uvm::link::{Kind, Prop};

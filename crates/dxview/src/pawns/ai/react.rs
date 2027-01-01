@@ -178,6 +178,23 @@ pub(super) fn react_alarms(npc: &mut Npc, cx: &ReactCx, alarms: &crate::alarms::
             if d >= r || (128.0 / 255.0) < npc.hear_threshold {
                 continue;
             }
+            // An overhaul's own answer to an alarm.
+            if npc.state == NpcState::Idle && !npc.fear_alarm && crate::scripts::wits::on() {
+                let t = u.instigator.unwrap_or(Target::Player);
+                let mut f = fighter(npc, &cx.lvl.actors[npc.actor].class, cx.me.center);
+                (f.state, f.player) = ("Standing", t == Target::Player);
+                let numbers = [npc.surprise, npc.vis_threshold, npc.base_accuracy];
+                if let Some((goes, new)) = crate::scripts::wits::alarm(&f, u.seek, numbers) {
+                    [npc.surprise, npc.vis_threshold, npc.base_accuracy] = new;
+                    if let Some(guess) = goes {
+                        npc.alarm_timer = 120.0;
+                        npc.set_seek_location(u.seek, if guess { SeekKind::Guess } else { SeekKind::Sound }, guess);
+                        npc.enter_seeking();
+                        break;
+                    }
+                    continue;
+                }
+            }
             // Smarter AI: his own side's alarm (never the enemy's) puts a soldier on edge and sends him there.
             if npc.alarm_timer <= 0.0 && crate::smartai::answers_alarm(npc, &u.alliance) {
                 npc.alarm_timer = 120.0;

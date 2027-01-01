@@ -426,6 +426,11 @@ impl Vm {
         self.enter(host, Some(o), |vm, host| vm.invoke(host, This::Obj(o), func, &mut v))
     }
 
+    /// `ask`, for what the function gives back through its parameters.
+    pub fn ask_out(&mut self, host: &mut dyn Host, o: Obj, func: &Arc<Func>, args: &mut [Val]) -> Val {
+        self.enter(host, Some(o), |vm, host| vm.invoke(host, This::Obj(o), func, args))
+    }
+
     /// Bring a new object to life: its first events, then its first state.
     pub fn begin(&mut self, host: &mut dyn Host, o: Obj) {
         self.wake(host, o);
