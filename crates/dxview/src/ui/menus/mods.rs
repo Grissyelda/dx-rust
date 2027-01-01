@@ -70,7 +70,14 @@ pub(super) fn mods_tick(st: &mut Menus, hud: &mut ClassicHud, assets: &mut Runti
         }
     }
     if let Some((t, ask)) = m.poll() {
-        let w = msg_box(hud, assets, "Mods", &t, ask, if ask { MsgPurpose::ModRestart } else { MsgPurpose::Info });
+        let purpose = if m.offers_to_run() {
+            MsgPurpose::ModRun
+        } else if ask {
+            MsgPurpose::ModRestart
+        } else {
+            MsgPurpose::Info
+        };
+        let w = msg_box(hud, assets, "Mods", &t, ask, purpose);
         st.push(w);
     }
 }

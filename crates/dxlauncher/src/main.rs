@@ -97,7 +97,7 @@ enum Wid {
     Next,
     /// The main page's Game row: Deus Ex or The Nameless Mod (right click: choose its folder).
     Game,
-    /// The Mods page's Install Download... button (modkit: archives and self-extracting installers).
+    /// The Mods page's Install Download... button (modkit: archives and installers).
     Install,
     /// The main page's Update row: look for a newer build (or put the one found in), and which builds.
     Update,
@@ -112,7 +112,9 @@ const MODS_PER_PAGE: usize = 6;
 struct Job {
     frac: f32,
     file: String,
-    done: Option<Result<modkit::install::Installed, String>>,
+    /// Its installer is running: `file` says what it waits for.
+    runs: bool,
+    done: Option<Result<modkit::install::Installed, modkit::install::Trouble>>,
 }
 
 type Rect = (i32, i32, i32, i32);
@@ -122,6 +124,8 @@ fn inside(r: Rect, p: (i32, i32)) -> bool {
 }
 
 struct Launcher {
+    /// The download being installed.
+    installing: PathBuf,
     game: String,
     /// Each supported mod's folder and whether it's on (unreal_pkg::mods; launcher.txt Mod.<id> / ModOn.<id>).
     mods: Vec<unreal_pkg::mods::ModSetting>,
@@ -215,6 +219,7 @@ impl Launcher {
             overhauls: Vec::new(),
             play_other: lk.iter().find(|(k, _)| k == "Game").and_then(|(_, v)| v.strip_prefix("any.")).map(str::to_string),
             job: None,
+            installing: PathBuf::new(),
             nightly: get("UpdateChannel").is_some_and(|v| v > 0.5),
             updating: None,
             asked: false,
@@ -476,33 +481,44 @@ impl Launcher {
         }
     }
 
-    /// Install a mod download (an archive or a self-extracting installer) on a thread.
+    /// Install a mod download (an archive or an installer) on a thread.
     fn install_download(&mut self) {
         if self.job.is_some() {
             return;
         }
         let Some(path) = rfd::FileDialog::new()
-            .set_title("A mod download (.exe installer, .7z or .zip)")
-            .add_filter("Mod downloads", &["exe", "7z", "zip", "rar"])
+            .set_title("A mod download (an installer or archive, as it is)")
+            .add_filter("Mod downloads", modkit::install::ARCHIVE_EXT)
             .pick_file()
         else {
             return;
         };
+        self.start_install(path, None);
+    }
+
+    /// Install a download on a thread; `run`: by running its installer with this.
+    fn start_install(&mut self, path: PathBuf, run: Option<modkit::runner::Runner>) {
         // (A mod is looked over against the game's own files.)
         unreal_pkg::paths::set(Path::new(&self.game), Vec::new());
         let job = std::sync::Arc::new(std::sync::Mutex::new(Job::default()));
         self.job = Some(job.clone());
+        self.installing = path.clone();
         std::thread::spawn(move || {
             let mut last = std::time::Instant::now();
-            let r = modkit::install::install(&path, &mut |frac, file| {
-                if last.elapsed().as_millis() > 50 {
+            let mut say = |frac: f32, file: &str| {
+                if run.is_some() || last.elapsed().as_millis() > 50 {
                     last = std::time::Instant::now();
                     if let Ok(mut j) = job.lock() {
                         j.frac = frac;
                         j.file = file.to_string();
+                        j.runs = run.is_some();
                     }
                 }
-            });
+            };
+            let r = match &run {
+                Some(with) => modkit::install::install_by_running(&path, with, &mut say),
+                None => modkit::install::install(&path, &mut say),
+            };
             if let Ok(mut j) = job.lock() {
                 j.done = Some(r);
             }
@@ -516,7 +532,7 @@ impl Launcher {
         match j.done.take() {
             None => {
                 let file = j.file.rsplit(['/', '\\']).next().unwrap_or("").to_string();
-                self.status = format!("Installing... {:.0}%  {file}", j.frac * 100.0);
+                self.status = if j.runs { j.file.clone() } else { format!("Installing... {:.0}%  {file}", j.frac * 100.0) };
                 true
             }
             Some(r) => {
@@ -529,9 +545,24 @@ impl Launcher {
                     self.mods.push(s);
                 }
                 self.found.borrow_mut().clear();
+                // An installer that can't be read: run it, if the player says so.
+                if let Some((e, text)) = r.as_ref().err().and_then(|e| Some((e, e.offer(&self.installing)?.0))) {
+                    let yes = rfd::MessageDialog::new()
+                        .set_title("Run this installer?")
+                        .set_description(format!("{text}."))
+                        .set_level(rfd::MessageLevel::Warning)
+                        .set_buttons(rfd::MessageButtons::YesNo)
+                        .show();
+                    self.status = "Not installed.".into();
+                    if yes == rfd::MessageDialogResult::Yes {
+                        self.start_install(self.installing.clone(), e.run.clone());
+                    }
+                    return true;
+                }
+                let left = r.as_ref().map(|r| r.left_out_text()).unwrap_or_default();
                 self.status = match r {
                     Ok(modkit::install::Installed { other: Some((m, report)), .. }) => {
-                        format!("Added {}. {}. See Settings > Mods in the game.", m.name(), report.headline())
+                        format!("Added {}. {}.{left} See Settings > Mods in the game.", m.name(), report.headline())
                     }
                     Ok(done) => {
                         let names: Vec<String> = done
@@ -542,9 +573,9 @@ impl Launcher {
                         if let Some((_, p)) = done.mods.iter().find(|(id, _)| *id == "tnm") {
                             self.tnm = p.display().to_string();
                         }
-                        format!("Installed {} ({} files).", names.join(", "), done.files)
+                        format!("Installed {} ({} files).{left}", names.join(", "), done.files)
                     }
-                    Err(e) => e,
+                    Err(e) => e.text,
                 };
                 true
             }
@@ -638,7 +669,7 @@ impl Launcher {
             Some(Wid::Res) => "Change the video resolution",
             Some(Wid::Mod) => "Choose the mods to play with (Lay D Denton, HDTP, New Vision and others), or install a download",
             Some(Wid::Game) => "Play Deus Ex, or The Nameless Mod from its own files (right click chooses its folder)",
-            Some(Wid::Install) => "Unpack a mod you downloaded (an .exe installer, .7z or .zip) and set it up - no Windows needed",
+            Some(Wid::Install) => "Unpack a mod you downloaded (its installer, .zip, .7z or .rar) and set it up - no Windows needed",
             Some(Wid::Assets) => "Choose one folder holding all your mods, each in its own folder (right click forgets it)",
             Some(Wid::ModPick(i)) => unreal_pkg::mods::MODS[i].help,
             Some(Wid::ModToggle(_)) => "Turn this mod on or off (right click on its name forgets the folder)",

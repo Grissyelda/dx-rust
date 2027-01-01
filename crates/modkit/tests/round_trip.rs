@@ -94,6 +94,6 @@ fn archives_and_installers_unpack() {
     assert!(!std::fs::read_to_string(data.join("launcher.txt")).unwrap().contains("TNMPath"));
     // A plain program is refused with instructions, and nothing is left behind.
     let e = modkit::install::install(&plain, &mut |_, _| {}).unwrap_err();
-    assert!(e.contains("Windows program"), "{e}");
+    assert!(e.text.contains("only run"), "{}", e.text);
     let _ = std::fs::remove_dir_all(&work);
 }

@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/imsim-core", "crates/unreal-pkg", "crates/dx-level", "crates/dxtool", "crates/dxview", "crates/imsim-audio", "crates/imsim-plants", "crates/imsim-water", "crates/imsim-net", "crates/dxandroid", "crates/modkit", "crates/dxupdate", "crates/imsim-body", "crates/uvm"]
-exclude = ["crates/dxlauncher", "vendor/winit"]
+exclude = ["crates/dxlauncher", "vendor/winit", "vendor/inno"]
 resolver = "2"
 
 [workspace.package]

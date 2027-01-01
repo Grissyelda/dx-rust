@@ -12,6 +12,12 @@
 - **A report of every mod you play**: `logs/mod-report.txt` in the data folder says what the mod's scripts asked for that
   DX RUST can't do yet, which were stopped, what they looked for and didn't find, and which of the mod's code never ran,
   with who asked and on which map. Send it along with a bug report about a mod. (`DXVIEW_MODREPORT=1` looks closer.)
+- **Mod installers, read without running them**: Inno Setup and NSIS installers, `.rar` archives (old and new, split ones
+  too), Windows cabinets and the Unreal engine's `.umod` now install straight from *Settings > Mods* or the launcher, on
+  every system. A zip with an installer in it, or an installer with an archive in it, works too. What an installer
+  only offers as an extra is left out and named. Installers of other kinds can be run instead if you agree: directly on
+  Windows, with the Proton or Wine already there on Linux, a Steam Deck or a Mac, always into a stand-in for the Deus Ex
+  folder, never into your game.
 - **Check all of a mod's maps in one go**: a mod in use has *Check All Its Maps* on its page in *Settings > Mods* (The Nameless Mod:
   *Check Its Maps* on its row). Every map it brings is loaded and played for a few seconds, one after the other, and
   `logs/mod-check.txt` says of each whether it loads and how fast, who is in it, which textures and kinds of things can't be

@@ -3,12 +3,17 @@ name = "modkit"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "Mod downloads for DX RUST: a catalog with each mod's page, and unpacking of zip / 7z archives and 7-Zip / zip self-extracting installers (pure Rust)."
+description = "Mod downloads for DX RUST: a catalog with each mod's page, and unpacking of archives and Windows installers (pure Rust)."
 
 [dependencies]
 sevenz-rust2 = { version = "0.20.2", default-features = false, features = ["ppmd", "deflate", "util"] }
 zip = { version = "2.4.2", default-features = false, features = ["deflate", "deflate64", "lzma"] }
 crc32fast = "1"
+# Windows installers and RAR, read without running them (installers.rs).
+inno = { path = "../../vendor/inno", default-features = false, features = ["extract"] }
+newtua-nsis = "0.1.1"
+rars = { version = "0.13.7", default-features = false, features = ["cjk-names"] }
+cab = "0.6"
 unreal-pkg = { path = "../unreal-pkg" }
 
 [dev-dependencies]

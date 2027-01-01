@@ -1,10 +1,11 @@
 //! Settings > Mods: the in-game mod manager (modkit). Lists the mods DX RUST supports with their authors and pages,
 //! finds their downloads in the player's Downloads folder, and unpacks them - zip / 7z archives and the 7-Zip / zip
-//! self-extracting installers - into the game's own Mods folder, on this machine (a Steam Deck too: no Windows PC
+//! installers - into the game's own Mods folder, on this machine (a Steam Deck too: no Windows PC
 //! needed to run an installer). Nothing is downloaded or shipped by the game: "Get It" opens the mod's own page.
 
 use modkit::catalog::{Entry, CATALOG};
 use modkit::install::{self, Found, State};
+use modkit::runner::Runner;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -16,7 +17,9 @@ struct Job {
     name: String,
     frac: f32,
     file: String,
-    done: Option<Result<install::Installed, String>>,
+    /// The installer itself is running: `file` says what it waits for.
+    runs: bool,
+    done: Option<Result<install::Installed, install::Trouble>>,
 }
 
 pub struct ModsView {
@@ -25,6 +28,9 @@ pub struct ModsView {
     states: Vec<State>,
     found: Vec<Found>,
     job: Option<Arc<Mutex<Job>>>,
+    /// The download being installed, and what to run its installer with if the player agrees to that.
+    installing: PathBuf,
+    offer: Option<(String, Runner)>,
     /// Something changed this run: the game uses its mods from the next start.
     pub changed: bool,
     /// launcher.txt's ModAssets= folder (one folder holding every mod), if set.
@@ -169,6 +175,8 @@ impl ModsView {
             states: Vec::new(),
             found: Vec::new(),
             job: None,
+            installing: PathBuf::new(),
+            offer: None,
             changed: false,
             assets: None,
             browse: None,
@@ -491,15 +499,16 @@ impl ModsView {
     fn added(&mut self, r: install::Installed) -> (String, bool) {
         self.changed = true;
         self.refresh();
+        let left = r.left_out_text();
         let Some((m, report)) = r.other else {
             let names: Vec<&str> = r.mods.iter().filter_map(|(id, _)| unreal_pkg::mods::def(id).map(|d| d.name)).collect();
-            return (format!("{} is on: DX RUST has support of its own for it. Restart the game now to use it?", names.join(", ")), true);
+            return (format!("{} is on: DX RUST has support of its own for it.{left} Restart the game now to use it?", names.join(", ")), true);
         };
         let overhaul = report.verdict() == Verdict::Overhaul;
         let text = if overhaul {
-            format!("{} changes the game's own code: it plays as a game of its own, with its own saves. Restart into it now? (Later: Play It on its page.)", m.name())
+            format!("{} changes the game's own code: it plays as a game of its own, with its own saves.{left} Restart into it now? (Later: Play It on its page.)", m.name())
         } else {
-            format!("{} is added and on. {}. Restart the game now to use it?", m.name(), report.headline())
+            format!("{} is added and on. {}.{left} Restart the game now to use it?", m.name(), report.headline())
         };
         if let Ok(mut g) = self.reports.lock() {
             g.insert(m.path.clone(), Some(report));
@@ -592,8 +601,10 @@ impl ModsView {
             self.assets.as_ref().map_or("Not set".to_string(), |a| a.file_name().map_or(a.display().to_string(), |n| n.to_string_lossy().to_string())),
         ];
         let job = self.job.as_ref().and_then(|j| j.lock().ok().map(|j| (j.name.clone(), j.frac, j.done.is_none())));
+        let runs = self.job.as_ref().is_some_and(|j| j.lock().is_ok_and(|j| j.runs));
+        let going = |f: f32| if runs { "Its installer is running".to_string() } else { format!("Installing... {:.0}%", f * 100.0) };
         let adding = match &job {
-            Some((n, f, true)) if n == "add" => format!("Installing... {:.0}%", f * 100.0),
+            Some((n, f, true)) if n == "add" => going(*f),
             _ => "any Deus Ex mod".to_string(),
         };
         CATALOG
@@ -601,7 +612,7 @@ impl ModsView {
             .zip(&self.states)
             .map(|(e, s)| {
                 let status = match (&job, s) {
-                    (Some((n, f, true)), _) if n == e.id => format!("Installing... {:.0}%", f * 100.0),
+                    (Some((n, f, true)), _) if n == e.id => going(*f),
                     (_, State::On(_)) if e.id == "tnm" && crate::tnmmode::active() => "Playing now".to_string(),
                     (_, State::On(_)) if e.id == "tnm" => "Installed".to_string(),
                     (_, State::On(_)) => "Installed, on".to_string(),
@@ -626,6 +637,10 @@ impl ModsView {
     }
 
     pub fn help(&self) -> String {
+        // (Its installer is up: what it waits for.)
+        if let Some(t) = self.job.as_ref().and_then(|j| j.lock().ok().filter(|j| j.runs && j.done.is_none()).map(|j| j.file.clone())) {
+            return t;
+        }
         if let Some(b) = &self.browse {
             let t = b.target(self.sel);
             let names: Vec<&str> = match &t {
@@ -644,7 +659,7 @@ impl ModsView {
                 (Some(d), false) => format!("{}: holds {}.", d.display(), names.join(", ")),
             };
             if b.adding {
-                return "Choose a mod: its download (.zip, .7z or a 7-Zip installer), or the folder you unpacked it into (Add This). Open goes into the selected folder.".into();
+                return "Choose a mod: its download (an installer, .zip, .7z or .rar), or the folder you unpacked it into (Add This). Open goes into the selected folder.".into();
             }
             return format!("Choose the folder that holds your mods' own folders. Open goes into the selected folder (Up: the one above). {what}");
         }
@@ -717,7 +732,7 @@ impl ModsView {
         let Some(f) = self.found_for(e).cloned() else {
             let dirs: Vec<String> = install::download_dirs().iter().map(|d| d.display().to_string()).collect();
             return Some(format!(
-                "No download of {} found. Get It opens its page; save the file (the .exe installer, .7z or .zip) in one of: {}. Then Install.",
+                "No download of {} found. Get It opens its page; save the file (an installer or archive, as it is) in one of: {}. Then Install.",
                 e.name,
                 dirs.join(", ")
             ));
@@ -727,22 +742,43 @@ impl ModsView {
 
     /// Unpack a download on a thread; `name` is the row showing its progress.
     fn install_file(&mut self, file: PathBuf, name: &str) -> Option<String> {
+        self.start(file, name, None)
+    }
+
+    /// The player agreed to have the installer run.
+    pub fn run_installer(&mut self) -> Option<String> {
+        let (name, with) = self.offer.take()?;
+        self.start(self.installing.clone(), &name, Some(with))
+    }
+
+    /// The message up asks whether to run an installer.
+    pub fn offers_to_run(&self) -> bool {
+        self.offer.is_some()
+    }
+
+    fn start(&mut self, file: PathBuf, name: &str, run: Option<Runner>) -> Option<String> {
         if self.busy() {
             return Some("Wait for the install that's running to finish.".into());
         }
-        let job = Arc::new(Mutex::new(Job { name: name.to_string(), ..Default::default() }));
+        let job = Arc::new(Mutex::new(Job { name: name.to_string(), runs: run.is_some(), ..Default::default() }));
         self.job = Some(job.clone());
+        self.installing = file.clone();
+        self.offer = None;
         std::thread::spawn(move || {
-            let mut last = std::time::Instant::now();
-            let r = install::install(&file, &mut |frac, file| {
-                if last.elapsed().as_millis() > 50 {
-                    last = std::time::Instant::now();
+            let mut last: Option<std::time::Instant> = None;
+            let mut say = |frac: f32, file: &str| {
+                if run.is_some() || last.is_none_or(|l| l.elapsed().as_millis() > 50) {
+                    last = Some(std::time::Instant::now());
                     if let Ok(mut j) = job.lock() {
                         j.frac = frac;
                         j.file = file.to_string();
                     }
                 }
-            });
+            };
+            let r = match &run {
+                Some(with) => install::install_by_running(&file, with, &mut say),
+                None => install::install(&file, &mut say),
+            };
             if let Ok(mut j) = job.lock() {
                 j.done = Some(r);
             }
@@ -817,12 +853,20 @@ impl ModsView {
                 let mods: Vec<&str> = r.mods.iter().map(|(id, _)| *id).collect();
                 if mods.contains(&"tnm") {
                     set_pending_game(Some("tnm"));
-                    (format!("{title} is installed ({} files). Restart into it now? (Later: Play It on this screen, or the launcher's Game row.)", r.files), true)
+                    (format!("{title} is installed ({} files).{} Restart into it now? (Later: Play It on this screen, or the launcher's Game row.)", r.files, r.left_out_text()), true)
                 } else {
-                    (format!("{title} is installed and on ({} files). Restart the game now to use it?", r.files), true)
+                    (format!("{title} is installed and on ({} files).{} Restart the game now to use it?", r.files, r.left_out_text()), true)
                 }
             }
-            Err(e) => (format!("{title} wasn't installed. {e}"), false),
+            Err(e) => match e.offer(&self.installing) {
+                Some((text, folder)) => {
+                    // (Ready to paste where the installer asks.)
+                    let _ = crate::platform::clipboard_set(&folder);
+                    self.offer = e.run.map(|r| (name, r));
+                    (format!("{text}{}.", if cfg!(windows) { " (copied, ready to paste)" } else { "" }), true)
+                }
+                None => (format!("{title} wasn't installed. {}", e.text), false),
+            },
         })
     }
 

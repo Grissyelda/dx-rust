@@ -1,11 +1,11 @@
 //! What a downloaded mod file is, and unpacking it (pure Rust, so it works the same on Windows, a Steam Deck, a
 //! Mac or Android).
 //!
-//! Handled: `.zip`, `.7z`, and Windows installers that are really one of those with a small program in front - the
-//! 7-Zip self-extracting installers (7zSD / 7zS, as The Nameless Mod's installer is: its own readme says to rename
-//! it to `.7z`) and zip self-extractors. Recognised but not unpacked (the player is told what to do): RAR archives,
-//! Inno Setup and NSIS installers, MSI packages.
+//! Handled: `.zip`, `.7z` and `.rar` archives, self-extracting ones (7-Zip's, as The Nameless Mod's installer is, zip's
+//! and RAR's), and the installers `installers.rs` reads: Inno Setup, NSIS, Windows cabinets and the Unreal engine's
+//! `.umod`. What is left (MSI packages, other makers' installers) has to be run (`runner.rs`).
 
+use crate::installers::{self, Unpacked};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
@@ -17,9 +17,14 @@ pub enum Kind {
     Zip { offset: u64 },
     /// A 7z archive starting at `offset` (0 for a .7z; past the program for a self-extracting .exe).
     SevenZ { offset: u64 },
+    /// A RAR archive, or a program with one behind it.
     Rar,
     InnoSetup,
     Nsis,
+    /// A Windows cabinet, from `offset` on.
+    Cab { offset: u64 },
+    /// An Unreal engine installer.
+    Umod,
     Msi,
     /// A Windows program with no archive we know inside.
     Exe,
@@ -28,7 +33,12 @@ pub enum Kind {
 
 impl Kind {
     pub fn can_unpack(self) -> bool {
-        matches!(self, Kind::Zip { .. } | Kind::SevenZ { .. })
+        !matches!(self, Kind::Msi | Kind::Exe | Kind::Unknown)
+    }
+
+    /// A Windows program or package: what can't be read out of it can still be had by running it.
+    pub fn can_run(self) -> bool {
+        !matches!(self, Kind::Unknown | Kind::Umod | Kind::Zip { offset: 0 } | Kind::SevenZ { offset: 0 } | Kind::Cab { offset: 0 })
     }
 
     /// For the player: what it is, and what to do when it can't be unpacked here.
@@ -38,11 +48,13 @@ impl Kind {
             Kind::Zip { .. } => "a self-extracting zip installer",
             Kind::SevenZ { offset: 0 } => "a 7z archive",
             Kind::SevenZ { .. } => "a 7-Zip self-extracting installer",
-            Kind::Rar => "a RAR archive. RAR can't be unpacked here: extract it with 7-Zip (or Ark on a Steam Deck), then add the folder",
-            Kind::InnoSetup => "an Inno Setup installer. Run it once (on Windows, or with Proton on a Steam Deck), or unpack it with innoextract, then add the folder it made",
-            Kind::Nsis => "an NSIS installer. Open it with 7-Zip (or run it on Windows or with Proton), then add the folder it made",
-            Kind::Msi => "an MSI installer. Run it on Windows, then add the folder it made",
-            Kind::Exe => "a Windows program with nothing inside it that can be unpacked here. Run it on Windows (or with Proton on a Steam Deck), then add the folder it made",
+            Kind::Rar => "a RAR archive",
+            Kind::InnoSetup => "an Inno Setup installer",
+            Kind::Nsis => "an NSIS installer",
+            Kind::Cab { .. } => "a Windows cabinet",
+            Kind::Umod => "an Unreal engine installer",
+            Kind::Msi => "a Windows Installer package",
+            Kind::Exe => "an installer that can't be read, only run",
             Kind::Unknown => "not an archive or installer this game knows",
         }
     }
@@ -86,8 +98,11 @@ pub fn sniff(path: &Path) -> io::Result<Kind> {
     if head.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
         return Ok(Kind::Msi);
     }
+    if head.starts_with(b"MSCF") {
+        return Ok(Kind::Cab { offset: 0 });
+    }
     if !head.starts_with(b"MZ") {
-        return Ok(Kind::Unknown);
+        return Ok(if crate::installers::is_umod(path) { Kind::Umod } else { Kind::Unknown });
     }
     // A program: read its first part and look for an archive or an installer's brand.
     f.seek(SeekFrom::Start(0))?;
@@ -114,13 +129,22 @@ pub fn sniff(path: &Path) -> io::Result<Kind> {
         let first = buf.windows(4).position(|w| w == b"PK\x03\x04").unwrap_or(0) as u64;
         return Ok(Kind::Zip { offset: first });
     }
+    if contains(&buf, b"Rar!\x1a\x07") && rars::ArchiveReader::read_path(path).is_ok() {
+        return Ok(Kind::Rar);
+    }
+    if crate::installers::is_umod(path) {
+        return Ok(Kind::Umod);
+    }
+    if let Some(offset) = crate::installers::cab_at(&buf, len) {
+        return Ok(Kind::Cab { offset });
+    }
     Ok(Kind::Exe)
 }
 
 /// A file seen from `base` on (a 7z archive after a self-extractor's program).
-struct Offset<R> {
-    inner: R,
-    base: u64,
+pub(crate) struct Offset<R> {
+    pub(crate) inner: R,
+    pub(crate) base: u64,
 }
 
 impl<R: Read> Read for Offset<R> {
@@ -159,10 +183,21 @@ pub type Progress<'a> = &'a mut dyn FnMut(f32, &str);
 
 /// Unpack an archive of a known kind into `dest` (made if missing). Returns the number of files written.
 pub fn extract(path: &Path, kind: Kind, dest: &Path, progress: Progress) -> Result<usize, String> {
+    unpack(path, kind, dest, progress).map(|u| u.files)
+}
+
+/// The same, with what the installer would have left out.
+pub fn unpack(path: &Path, kind: Kind, dest: &Path, progress: Progress) -> Result<Unpacked, String> {
     std::fs::create_dir_all(dest).map_err(|e| format!("can't make {}: {e}", dest.display()))?;
+    let all = |files| Unpacked { files, ..Default::default() };
     match kind {
-        Kind::SevenZ { offset } => extract_7z(path, offset, dest, progress),
-        Kind::Zip { .. } => extract_zip(path, dest, progress),
+        Kind::SevenZ { offset } => extract_7z(path, offset, dest, progress).map(all),
+        Kind::Zip { .. } => extract_zip(path, dest, progress).map(all),
+        Kind::Rar => installers::rar(path, dest, progress),
+        Kind::InnoSetup => installers::inno(path, dest, progress),
+        Kind::Nsis => installers::nsis(path, dest, progress),
+        Kind::Cab { offset } => installers::cab(path, offset, dest, progress),
+        Kind::Umod => installers::umod(path, dest, progress),
         other => Err(format!("This file is {}.", other.describe())),
     }
 }

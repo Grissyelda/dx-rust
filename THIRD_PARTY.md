@@ -120,6 +120,10 @@ winit 0.30.13, Apache-2.0 or MIT (its `LICENSE` file is kept in `vendor/winit`).
 Android it hands controller events to a hook and accepts cursor grab / position requests as no-ops (see
 `vendor/winit/README.DXRUST.md`). Every other platform builds as upstream.
 
+## inno (modified copy in `vendor/inno`)
+The mod installer reads Inno Setup installers with the crate `inno` by Russell Banks (MIT or Apache-2.0). The change
+made to it is in `vendor/inno/README.DXRUST.md`.
+
 ## Rust crates
 DX RUST's dependencies (Bevy, egui / eframe, gilrs, hidapi, cpal, rfd, serde and others) keep their own licences,
 listed in each crate. `cargo about` or `cargo license` prints the full list.

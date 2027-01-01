@@ -200,6 +200,8 @@ enum MsgPurpose {
     AchReset,
     /// Ours: the Mods screen's Restart.
     ModRestart,
+    /// Run a mod's installer, which can't be read?
+    ModRun,
     /// Ours (updates.rs): "Update now?", and the box while it looks or downloads (Cancel stops it).
     Update,
     Updating,

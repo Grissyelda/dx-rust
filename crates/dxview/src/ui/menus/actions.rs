@@ -413,6 +413,12 @@ pub(super) fn box_answer(st: &mut Menus, top: usize, yes: bool, hud: &mut Classi
                 crate::modscreen::restart();
             }
         }
+        MsgPurpose::ModRun => {
+            let mods = st.stack.iter_mut().find_map(|w| if let Body::Mods(m) = &mut w.body { Some(m) } else { None });
+            if let Some(t) = mods.filter(|_| yes).and_then(|m| m.run_installer()) {
+                acts.push(mods_msg(t, false));
+            }
+        }
         MsgPurpose::AchReset => {
             if yes {
                 crate::achievements::reset_all();

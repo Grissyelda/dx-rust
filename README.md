@@ -167,10 +167,15 @@ server with no graphics stack, build it without the window (`cargo build --relea
 ### Mods (optional)
 **In the game:** *Settings > Mods* lists the mods DX RUST supports with their authors. *Get It* opens a mod's own
 page (ModDB) in your browser; save the download in your Downloads folder and press *Install*. DX RUST unpacks it
-itself - `.zip`, `.7z`, and the 7-Zip or zip self-extracting `.exe` installers many mods use - into its own Mods
-folder and switches it on, so a Steam Deck needs no Windows PC to run an installer. *Turn Off* / *Turn On* and
-*Remove* work the same way; the change takes effect when the game restarts. RAR archives and Inno Setup / NSIS / MSI
-installers can't be unpacked this way: run or unpack those once yourself, then point the launcher at the folder.
+itself - `.zip`, `.7z` and `.rar` archives, self-extracting ones, Inno Setup and NSIS installers, Windows cabinets and
+the Unreal engine's own `.umod` - into its own Mods folder and switches it on. Nothing of an installer is run for
+that, so it works the same on Windows, Linux, a Steam Deck, a Mac and Android. *Turn Off* / *Turn On* and *Remove* work
+the same way; the change takes effect when the game restarts.
+
+Other installers can't be read, only run. DX RUST offers to do that if you agree: on Windows directly, elsewhere with
+the Proton or Wine it finds (Steam's Proton versions, Wine, or those of Lutris, Heroic and Bottles; on a Steam Deck do
+this in Desktop Mode). The installer gets a stand-in for the Deus Ex folder, so your game isn't touched, and what it puts
+there becomes the mod.
 
 **In the launcher:** the **Mods** page's *Install Download...* does the same for a file you pick; *Mod Assets
 Folder...* takes one folder holding mods you unpacked yourself (or set each mod on its own button; right-click turns

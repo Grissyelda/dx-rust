@@ -5,3 +5,5 @@
 pub mod archive;
 pub mod catalog;
 pub mod install;
+pub mod installers;
+pub mod runner;

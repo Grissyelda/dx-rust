@@ -3,6 +3,8 @@
 
 use crate::archive::{self, Kind};
 use crate::catalog::{self, Entry};
+use crate::installers::{self, Unpacked};
+use crate::runner::{self, Runner};
 use unreal_pkg::anymod::{self, AnyMod, Report, Verdict};
 use std::path::{Path, PathBuf};
 
@@ -45,11 +47,17 @@ pub fn download_dirs() -> Vec<PathBuf> {
     v
 }
 
-const ARCHIVE_EXT: &[&str] = &["zip", "7z", "exe", "rar"];
+/// (`dxmod` and `dxumod` are what the engine's `.umod` was called for Deus Ex.)
+pub const ARCHIVE_EXT: &[&str] = &["zip", "7z", "exe", "rar", "msi", "cab", "umod", "dxmod", "dxumod"];
+
+/// Named like something `install` may be able to unpack.
+pub fn is_archive_name(p: &Path) -> bool {
+    p.extension().is_some_and(|x| ARCHIVE_EXT.iter().any(|a| x.eq_ignore_ascii_case(a)))
+}
 
 /// A file `install` may be able to unpack, by its name.
 pub fn is_archive(p: &Path) -> bool {
-    p.is_file() && p.extension().is_some_and(|x| ARCHIVE_EXT.iter().any(|a| x.eq_ignore_ascii_case(a)))
+    p.is_file() && is_archive_name(p)
 }
 
 /// Every recognised mod download in the download folders (and one folder down), newest first.
@@ -167,10 +175,22 @@ pub fn set_launcher_lines(set: &[(String, String)], remove: &[String]) -> std::i
 pub struct Installed {
     pub folder: PathBuf,
     pub files: usize,
+    /// Parts its installer offers but doesn't pick by itself: not installed.
+    pub left_out: Vec<String>,
     /// The mods switched on (id, folder).
     pub mods: Vec<(&'static str, PathBuf)>,
     /// A mod without support of its own (anymod.rs), on unless it is an overhaul, with what was found in it.
     pub other: Option<(AnyMod, Report)>,
+}
+
+impl Installed {
+    /// What its installer offers on top, for the message after an install ("" when nothing was left out).
+    pub fn left_out_text(&self) -> String {
+        if self.left_out.is_empty() {
+            return String::new();
+        }
+        format!(" Not installed, as its installer leaves it to you: {}.", self.left_out.join(", "))
+    }
 }
 
 /// The one mod with support of its own (its outfit boxes) that is an overhaul too.
@@ -187,10 +207,10 @@ pub fn add_folder(dir: &Path) -> Result<Installed, String> {
         switch_on(&mods)?;
         // (GMDX is a game to play as well as a place outfits are hidden in.)
         let other = if mods.iter().any(|(id, _)| *id == PLAYABLE) { add_other(dir, &name)? } else { None };
-        return Ok(Installed { folder: dir.to_path_buf(), files: 0, mods, other });
+        return Ok(Installed { folder: dir.to_path_buf(), files: 0, left_out: Vec::new(), mods, other });
     }
     let other = add_other(dir, &name)?.ok_or("Nothing in this folder is a Deus Ex mod: no maps, textures, sounds or packages, in it or up to three folders down.")?;
-    Ok(Installed { folder: dir.to_path_buf(), files: 0, mods: Vec::new(), other: Some(other) })
+    Ok(Installed { folder: dir.to_path_buf(), files: 0, left_out: Vec::new(), mods: Vec::new(), other: Some(other) })
 }
 
 fn same_folder(dir: &Path) -> bool {
@@ -258,32 +278,151 @@ fn folder_name(download: &Path, entry: Option<&Entry>) -> String {
     clean.trim_matches('_').chars().take(48).collect::<String>().to_ascii_lowercase()
 }
 
+/// Why an install came to nothing.
+#[derive(Clone, Debug)]
+pub struct Trouble {
+    pub text: String,
+    /// What could run the installer instead, if the player says so (`install_by_running`).
+    pub run: Option<Runner>,
+}
+
+impl Trouble {
+    /// What to ask the player before the installer is run, and the folder to tell it.
+    pub fn offer(&self, download: &Path) -> Option<(String, String)> {
+        let run = self.run.as_ref()?;
+        let folder = run.folder(&work_folder(&folder_of(download)));
+        let with = if *run == Runner::Windows { String::new() } else { format!(" with {}", run.name()) };
+        Some((
+            format!(
+                "{} Run it{with}? Only if you trust this download. Your own game isn't touched: have it install into {folder}",
+                self.text
+            ),
+            folder,
+        ))
+    }
+}
+
+impl From<String> for Trouble {
+    fn from(text: String) -> Trouble {
+        Trouble { text, run: None }
+    }
+}
+
 /// Unpack a download into Mods/<id> (replacing an older copy only once the new one is complete) and switch on the
 /// mods it carries. `progress(0..1, text)` is called as it goes.
-pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<Installed, String> {
+pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<Installed, Trouble> {
     let kind = archive::sniff(download).map_err(|e| format!("can't read {}: {e}", download.display()))?;
-    if !kind.can_unpack() {
-        return Err(format!("This file is {}.", kind.describe()));
+    if kind == Kind::Unknown {
+        return Err(format!("This file is {}.", kind.describe()).into());
     }
-    let name = download.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let entry = catalog::guess(&name);
-    let root = mods_dir();
-    std::fs::create_dir_all(&root).map_err(|e| format!("can't make {}: {e}", root.display()))?;
-    let folder = folder_name(download, entry);
-    let dest = root.join(&folder);
-    let part = root.join(format!(".{folder}.partial"));
-    let _ = std::fs::remove_dir_all(&part);
+    // An installer that can't be read may still be run.
+    let can_run = kind.can_run() && download.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe") || x.eq_ignore_ascii_case("msi"));
+    let or_run = |text: String| {
+        let run = can_run.then(runner::find).flatten();
+        let text = match run {
+            None if can_run && cfg!(target_os = "android") => format!("{text} Install it on a PC, then copy the folder it made over and add that."),
+            None if can_run => format!("{text} It can be run here once Steam has a Proton version installed, or Wine is."),
+            _ => text,
+        };
+        Trouble { text, run }
+    };
+    if !kind.can_unpack() {
+        return Err(or_run(format!("This file is {}.", kind.describe())));
+    }
+    let (folder, part) = part_folder(download)?;
     progress(0.0, match kind {
-        Kind::SevenZ { offset } if offset > 0 => "Opening the installer's archive",
-        _ => "Unpacking",
+        Kind::Zip { offset: 0 } | Kind::SevenZ { offset: 0 } | Kind::Rar => "Unpacking",
+        _ => "Opening the installer",
     });
-    let files = archive::extract(download, kind, &part, progress).inspect_err(|_| {
+    let got = archive::unpack(download, kind, &part, progress).and_then(|mut got| {
+        inner(&part, &mut got, progress, 2)?;
+        Ok(got)
+    });
+    let got = got.map_err(|e| {
+        let _ = std::fs::remove_dir_all(&part);
+        or_run(format!("This file is {}, but it can't be unpacked: {e}.", kind.describe()))
+    })?;
+    take_in(download, folder, &part, got, progress).map_err(|t| if can_run { or_run(t) } else { t.into() })
+}
+
+/// The player had the installer run: gather what it installs and take that in as `install` does.
+pub fn install_by_running(download: &Path, with: &Runner, progress: &mut dyn FnMut(f32, &str)) -> Result<Installed, Trouble> {
+    let (folder, part) = part_folder(download)?;
+    let work = work_folder(&folder);
+    let game = unreal_pkg::paths::root().unwrap_or_default();
+    std::fs::create_dir_all(&part).map_err(|e| e.to_string())?;
+    let files = runner::run(with, download, &game, &work, &part, progress).inspect_err(|_| {
         let _ = std::fs::remove_dir_all(&part);
     })?;
-    let found_in_part = find_mods(&part);
-    let loose = found_in_part.is_empty() && anymod::lay_out(&part).map_err(|e| format!("can't sort the unpacked files: {e}"))?.is_some();
+    Ok(take_in(download, folder, &part, Unpacked { files, ..Default::default() }, progress)?)
+}
+
+fn work_folder(folder: &str) -> PathBuf {
+    mods_dir().join(format!(".{folder}.setup"))
+}
+
+fn folder_of(download: &Path) -> String {
+    let name = download.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    folder_name(download, catalog::guess(&name))
+}
+
+/// The name of the folder a download goes to, and the one it is unpacked in first.
+fn part_folder(download: &Path) -> Result<(String, PathBuf), String> {
+    let root = mods_dir();
+    std::fs::create_dir_all(&root).map_err(|e| format!("can't make {}: {e}", root.display()))?;
+    let folder = folder_of(download);
+    let part = root.join(format!(".{folder}.partial"));
+    let _ = std::fs::remove_dir_all(&part);
+    Ok((folder, part))
+}
+
+/// Downloads within downloads (a zip with an installer in it, an installer with an archive in it): while what was
+/// unpacked holds no mod, the archives in it are unpacked too, beside where they lie.
+fn inner(part: &Path, got: &mut Unpacked, progress: &mut dyn FnMut(f32, &str), deep: usize) -> Result<(), String> {
+    fn archives(d: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        let mut all: Vec<PathBuf> = std::fs::read_dir(d).map(|rd| rd.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+        all.sort();
+        for p in all {
+            if p.is_dir() && depth > 0 {
+                archives(&p, depth - 1, out);
+            } else if is_archive(&p) {
+                out.push(p);
+            }
+        }
+    }
+    let temp = part.join(installers::TEMP);
+    if deep > 0 && (temp.is_dir() || (find_mods(part).is_empty() && anymod::root_of(part).is_none())) {
+        let mut found = Vec::new();
+        archives(part, 3, &mut found);
+        for p in found {
+            let Ok(kind) = archive::sniff(&p) else { continue };
+            if !kind.can_unpack() {
+                continue;
+            }
+            // (An installer's own archives belong where it was to put them.)
+            let to = if p.starts_with(&temp) { part.to_path_buf() } else { p.with_extension("") };
+            let more = archive::unpack(&p, kind, &to, progress)?;
+            got.files += more.files;
+            got.left_out.extend(more.left_out);
+            let _ = std::fs::remove_file(&p);
+        }
+        let _ = std::fs::remove_dir_all(&temp);
+        return inner(part, got, progress, deep - 1);
+    }
+    let _ = std::fs::remove_dir_all(&temp);
+    Ok(())
+}
+
+/// What was unpacked into `part` becomes Mods/<folder>, and the mods in it are switched on.
+fn take_in(download: &Path, folder: String, part: &Path, got: Unpacked, progress: &mut dyn FnMut(f32, &str)) -> Result<Installed, String> {
+    let name = download.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let entry = catalog::guess(&name);
+    let dest = mods_dir().join(&folder);
+    let Unpacked { files, left_out } = got;
+    let found_in_part = find_mods(part);
+    let loose = found_in_part.is_empty() && anymod::lay_out(part).map_err(|e| format!("can't sort the unpacked files: {e}"))?.is_some();
     if found_in_part.is_empty() && !loose {
-        let _ = std::fs::remove_dir_all(&part);
+        let _ = std::fs::remove_dir_all(part);
         return Err(format!(
             "Unpacked {files} files, but there's no Deus Ex mod among them: no maps, textures, sounds or packages. Is this the right download for {}?",
             entry.map_or("the mod", |e| e.name)
@@ -292,9 +431,9 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| format!("can't replace the older copy in {}: {e}", dest.display()))?;
     }
-    std::fs::rename(&part, &dest).map_err(|e| format!("can't move the unpacked files into {}: {e}", dest.display()))?;
+    std::fs::rename(part, &dest).map_err(|e| format!("can't move the unpacked files into {}: {e}", dest.display()))?;
     let mods: Vec<(&'static str, PathBuf)> =
-        found_in_part.into_iter().map(|(id, p)| (id, dest.join(p.strip_prefix(&part).unwrap_or(Path::new(""))))).collect();
+        found_in_part.into_iter().map(|(id, p)| (id, dest.join(p.strip_prefix(part).unwrap_or(Path::new(""))))).collect();
     if loose {
         progress(1.0, "Looking it over");
         let title = download.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or(folder);
@@ -303,7 +442,7 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
             let _ = std::fs::remove_dir_all(&dest);
             return Err("Nothing in it can be used: its files aren't Deus Ex packages.".into());
         }
-        return Ok(Installed { folder: dest, files, mods, other });
+        return Ok(Installed { folder: dest, files, left_out, mods, other });
     }
     switch_on(&mods)?;
     let other = match mods.iter().find(|(id, _)| *id == PLAYABLE) {
@@ -311,7 +450,7 @@ pub fn install(download: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<I
         None => None,
     };
     progress(1.0, "Done");
-    Ok(Installed { folder: dest, files, mods, other })
+    Ok(Installed { folder: dest, files, left_out, mods, other })
 }
 
 /// Switch supported mods on where they were found.
