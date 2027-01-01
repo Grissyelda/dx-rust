@@ -32,11 +32,14 @@ struct State {
 static ST: Mutex<State> = Mutex::new(State { value: MAX, since: 10.0, winded: false, latched: false, pad_prev: false, sprinting: false });
 
 pub fn enabled() -> bool {
-    setting!("Sprint") > 0.5
+    setting!("Sprint") > 0.5 && !crate::scripts::vitals::on()
 }
 
 /// Stamina 0..1 for the HUD, or None when Sprint is off.
 pub fn fraction() -> Option<f32> {
+    if crate::scripts::vitals::on() {
+        return crate::scripts::vitals::wind();
+    }
     enabled().then(|| ST.lock().map(|s| s.value / MAX).unwrap_or(1.0))
 }
 

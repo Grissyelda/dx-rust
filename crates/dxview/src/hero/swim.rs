@@ -216,8 +216,10 @@ pub fn swim_system(
         if head {
             // Diving in kills your momentum and refills the breath timer.
             player.body.velocity = DVec3::ZERO;
-            sw.duration = under_water_time() * swim_skill();
-            sw.timer = sw.duration;
+            if !crate::scripts::vitals::on() {
+                sw.duration = under_water_time() * swim_skill();
+                sw.timer = sw.duration;
+            }
             sw.pain_time = under_water_time();
         } else {
             if sw.pain_time > 0.0 && sw.pain_time < 8.0 {
@@ -252,6 +254,29 @@ pub fn swim_system(
         // Rebreather.ChargedPickupUpdate: swimTimer = swimDuration while one runs.
         if ph.rebreather {
             sw.timer = sw.duration;
+        }
+        // An overhaul's own: the wind he has left, from swimming and everything before it.
+        if crate::scripts::vitals::on() {
+            let st = crate::scripts::vitals::Stance {
+                at: loc,
+                vel: player.body.velocity,
+                yaw: 0.0,
+                size: [player.params.radius, player.params.height],
+                crouched: false,
+                ladder: false,
+                falling: false,
+                swimming: true,
+                water: true,
+                load: 0.0,
+                corpse: false,
+                armed: false,
+                jump_z: player.params.jump_z,
+                floor: "Water",
+                world: &crate::scripts::vitals::Nowhere,
+            };
+            if let Some((left, all)) = crate::scripts::vitals::swim(&mut ph, &st, dt) {
+                (sw.timer, sw.duration) = (left, all.max(0.1));
+            }
         }
         if sw.timer > 0.0 {
             sw.pain_time = sw.timer;

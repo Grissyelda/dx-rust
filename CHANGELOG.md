@@ -31,7 +31,10 @@
 - **An overhaul's rules for the player's body**: what a hit does to him and what armour, suits and augmentations stop, poison,
   healing, food and drink (with a limit to how much he can hold), GMDX's addictions and wounds, which last until seen to
   and are kept with your saves, and how many skill points count. Its Health screen shows how he is doing, with a
-  *Traumas* button for the wounds and the medkits they take. Moving, noise and stamina don't follow it yet.
+  *Traumas* button for the wounds and the medkits they take.
+- **He moves by an overhaul's rules** too: how fast he walks, runs and creeps, his stamina (its bar is on the HUD, it drains
+  with running, jumping, climbing and swimming, and out of breath he can only walk), jumps and hard landings, how far
+  his footsteps carry, and which ledges he can pull himself up to. DX RUST's own Sprint and Mantling step aside.
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.

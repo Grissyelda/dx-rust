@@ -313,6 +313,33 @@ impl PlayerHealth {
         self.cry(was_dead, d > 0.0, damage_type);
     }
 
+    /// Something an overhaul's rules do to the body in passing (poison, a fall): god mode and the Damage Taken option
+    /// still hold, and it looks and sounds like the hurt it is.
+    pub fn by_rules(&mut self, damage_type: &str, offset: DVec3, work: impl FnOnce(&mut Self) -> bool) -> bool {
+        let (was, hp, was_dead) = (self.parts, self.hp, self.dead);
+        let done = work(self);
+        let share = if GOD_MODE.load(std::sync::atomic::Ordering::Relaxed) || env_on!("DXVIEW_GOD") { 0.0 } else { crate::access::damage_taken() };
+        let mut lost = 0.0;
+        for (p, w) in self.parts.iter_mut().zip(was) {
+            let d = (w - *p).max(0.0) * share;
+            if *p < w {
+                *p = w - d;
+            }
+            lost += d;
+        }
+        if share <= 0.0 {
+            self.hp = hp.max(self.hp);
+        } else if share < 1.0 && lost > 0.0 {
+            self.total();
+        }
+        if lost > 0.0 {
+            self.felt(was, lost, damage_type, offset);
+            self.dead |= self.hp <= 0.0;
+            self.cry(was_dead, true, damage_type);
+        }
+        done
+    }
+
     /// What a hit looks and feels like, apart from what it does.
     fn felt(&mut self, was: [f32; 6], dmg: f32, damage_type: &str, offset: DVec3) {
         let arm = PLAYER_RADIUS * 0.35;
@@ -586,23 +613,13 @@ pub fn player_health_ui(
         crate::scripts::vitals::know(downs.log.iter().filter(|d| d.by_player && d.lethal).count() as i32, place);
     }
     // UpdatePoison.
-    let theirs = !ph.dead && crate::scripts::vitals::on() && {
-        let (was, was_dead) = (ph.parts, ph.dead);
-        if GOD_MODE.load(std::sync::atomic::Ordering::Relaxed) {
-            ph.poison_counter = 0;
-        }
-        let done = crate::scripts::vitals::tick(&mut ph, dt);
+    let theirs = !ph.dead && crate::scripts::vitals::on() && ph.by_rules("PoisonEffect", DVec3::ZERO, |ph| {
+        let done = crate::scripts::vitals::tick(ph, dt);
         if ph.poison_counter == 0 {
             ph.poison_damage = 0.0;
         }
-        let lost: f32 = was.iter().zip(ph.parts).map(|(a, b)| (a - b).max(0.0)).sum();
-        if lost > 0.0 {
-            ph.felt(was, lost, "PoisonEffect", DVec3::ZERO);
-            ph.dead |= ph.hp <= 0.0;
-            ph.cry(was_dead, true, "PoisonEffect");
-        }
         done
-    };
+    });
     if ph.poison_counter > 0 && !ph.dead && !theirs {
         ph.poison_timer += dt;
         if ph.poison_timer >= 2.0 {

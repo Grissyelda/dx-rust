@@ -40,7 +40,12 @@ const REACH: f64 = 110.0;
 
 /// Looks for a ledge in front (`fwd` flat, unit). Starts a climb and returns true when there is one.
 pub fn try_start<W: CollisionWorld>(w: &W, loc: DVec3, p: &MoveParams, fwd: DVec3) -> bool {
-    if !on() || active() || fwd.length_squared() < 0.5 {
+    on() && start_if(w, loc, p, fwd, || true)
+}
+
+/// The same, when `may` says so too (asked last: it can cost the player something).
+pub fn start_if<W: CollisionWorld>(w: &W, loc: DVec3, p: &MoveParams, fwd: DVec3, may: impl FnOnce() -> bool) -> bool {
+    if active() || fwd.length_squared() < 0.5 {
         return false;
     }
     let r = p.radius;
@@ -73,6 +78,9 @@ pub fn try_start<W: CollisionWorld>(w: &W, loc: DVec3, p: &MoveParams, fwd: DVec
     }
     let to = DVec3::new(over.x, over.y, ledge + h + 2.0) + fwd * (r * 0.6);
     if w.trace(top, to, ext).fraction < 1.0 {
+        return false;
+    }
+    if !may() {
         return false;
     }
     let dur = 0.25 + 0.35 * (rise / REACH);

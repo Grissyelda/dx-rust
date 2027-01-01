@@ -15,11 +15,15 @@ const SUIT: Obj = Obj(25);
 const ARMOUR: Obj = Obj(26);
 /// The page its screens write on.
 const PAPER: Obj = Obj(27);
+/// What he carries, a body over his shoulder, and the zone he is in.
+const LOAD: Obj = Obj(28);
+const CORPSE: Obj = Obj(29);
+const ZONE: Obj = Obj(30);
 /// What it made for itself, and its perks, skills and augmentations as they are asked for.
 const MADE_HERE: u32 = 100;
 
 /// The functions asked here (options.rs looks at what they look at).
-pub(super) const ASKED: [&str; 8] = ["TakeDamage", "UpdatePoison", "HealPlayer", "SkillPointsAdd", "GetHeadHealthAdjustment", "GetTorsoHealthAdjustment", "CalculateSkillHealAmount", "GetMaxEnergy"];
+pub(super) const ASKED: [&str; 14] = ["ProcessMove", "DoJump", "Landed", "PlayFootStep", "checkMantle", "PlayerTick", "TakeDamage", "UpdatePoison", "HealPlayer", "SkillPointsAdd", "GetHeadHealthAdjustment", "GetTorsoHealthAdjustment", "CalculateSkillHealAmount", "GetMaxEnergy"];
 
 struct Life {
     vm: Vm,
@@ -93,7 +97,8 @@ pub fn restore(s: &VitalsSave) {
 impl Life {
     fn new(p: &Arc<Program>, ph: &mut PlayerHealth) -> Life {
         let mut l = Life { vm: Vm::new(p.clone()), made: Vec::new(), behind: 0.0 };
-        l.vm.add(PLAYER, me(), []);
+        // (Fresh: what he has is cut to what he can have as he starts to move.)
+        l.vm.add(PLAYER, me(), [(Nm::new("swimTimer"), Val::Float(1000.0))]);
         for f in ["SetupAddictionManager", "SetupWoundManager"] {
             if let Some(f) = own(p, f) {
                 l.ask(ph, &f, &mut [], false);
@@ -108,7 +113,12 @@ impl Life {
     }
 
     fn on<T>(&mut self, ph: &mut PlayerHealth, quiet: bool, work: impl FnOnce(&mut Vm, &mut Body) -> T) -> T {
-        let mut host = Body { ph, made: std::mem::take(&mut self.made), held: super::arms::held(), item: Nm::NONE, quiet, said: Vec::new(), page: Page::default() };
+        self.moving(ph, quiet, None, work)
+    }
+
+    fn moving<T>(&mut self, ph: &mut PlayerHealth, quiet: bool, st: Option<&Stance>, work: impl FnOnce(&mut Vm, &mut Body) -> T) -> T {
+        let held = super::arms::held().filter(|_| st.is_none_or(|s| s.armed));
+        let mut host = Body { ph, made: std::mem::take(&mut self.made), held, item: Nm::NONE, quiet, said: Vec::new(), page: Page::default(), st, vel: st.map_or(DVec3::ZERO, |s| s.vel), falls: false, mute: false, walking: false, noise: None };
         let out = work(&mut self.vm, &mut host);
         self.made = host.made;
         out
@@ -328,6 +338,191 @@ pub fn cure(ph: &mut PlayerHealth, w: &Wound) {
     });
 }
 
+/// How the player stands and moves.
+pub struct Stance<'a> {
+    pub at: DVec3,
+    pub vel: DVec3,
+    pub yaw: f64,
+    /// Radius and height (half).
+    pub size: [f64; 2],
+    pub crouched: bool,
+    pub ladder: bool,
+    pub falling: bool,
+    pub swimming: bool,
+    /// Feet in water.
+    pub water: bool,
+    /// What he carries weighs, and whether that is a body.
+    pub load: f64,
+    pub corpse: bool,
+    /// A weapon in hand.
+    pub armed: bool,
+    pub jump_z: f64,
+    pub floor: &'a str,
+    pub world: &'a dyn imsim_core::movement::CollisionWorld,
+}
+
+impl Stance<'_> {
+    fn get(&self, var: &str, vel: DVec3, armed: bool) -> Option<Val> {
+        let zone = || Val::Struct(Arc::new(vec![(Nm::new("Zone"), Val::Obj(ZONE))]));
+        let yaw = Val::Rot([0, (self.yaw / std::f64::consts::TAU * 65536.0) as i32 & 65535, 0]);
+        Some(match var {
+            "location" => v3(self.at),
+            "velocity" => v3(vel),
+            "rotation" | "viewrotation" => yaw,
+            "collisionradius" => Val::Float(self.size[0] as f32),
+            "collisionheight" => Val::Float(self.size[1] as f32),
+            // (Walking, falling or swimming.)
+            "physics" => Val::Byte(if self.swimming { 3 } else if self.falling { 2 } else { 1 }),
+            "base" => if self.falling { Val::None } else { Val::Obj(LEVEL) },
+            "bonladder" => Val::Bool(self.ladder),
+            "jumpz" => Val::Float(self.jump_z as f32),
+            "floormaterial" => Val::Name(Nm::new(self.floor)),
+            "region" | "footregion" => zone(),
+            "carrieddecoration" => if self.load > 0.0 && !self.corpse { Val::Obj(LOAD) } else { Val::None },
+            "inhand" if self.corpse => Val::Obj(CORPSE),
+            "inhand" | "weapon" if !armed => Val::None,
+            _ => return None,
+        })
+    }
+}
+
+/// No world to run into.
+pub struct Nowhere;
+
+impl imsim_core::movement::CollisionWorld for Nowhere {
+    fn trace(&self, _: DVec3, _: DVec3, _: DVec3) -> imsim_core::movement::Hit {
+        imsim_core::movement::Hit::NONE
+    }
+}
+
+/// How fast he goes.
+pub struct Pace {
+    pub speed: f64,
+    /// At a walk, whether he wants to or not.
+    pub walking: bool,
+}
+
+/// What is left of his wind (0 to 1), where the overhaul has him tire.
+static WIND: Mutex<Option<f32>> = Mutex::new(None);
+
+pub fn wind() -> Option<f32> {
+    WIND.lock().ok().and_then(|w| *w).filter(|_| on())
+}
+
+impl Life {
+    fn tell_wind(vm: &mut Vm, h: &mut Body) -> (f64, f64) {
+        let (left, all) = (vm.get(h, PLAYER, Nm::new("swimTimer")).float(), vm.get(h, PLAYER, Nm::new("swimDuration")).float());
+        let tires = vm.get(h, PLAYER, Nm::new("iStaminaSystem")).int() > 0 || crate::overhaul::hardcore();
+        if let Ok(mut w) = WIND.lock() {
+            *w = (tires && all > 0.0).then(|| (left / all).clamp(0.0, 1.0));
+        }
+        (left as f64, all as f64)
+    }
+
+    fn pace(&mut self, ph: &mut PlayerHealth, p: &Arc<Program>, st: &Stance, walk: bool, dt: f64) -> Option<Pace> {
+        let state = Nm::new("PlayerWalking");
+        let f = p.find(me(), state, Nm::new("ProcessMove")).filter(|f| !f.is_native())?.clone();
+        // (A wall he would grab is asked about by itself: `climbs`.)
+        let f = if f.class.lower() == "human" { p.find(Nm::new("DeusExPlayer"), state, Nm::new("ProcessMove"))?.clone() } else { f };
+        Some(self.moving(ph, true, Some(st), |vm, h| {
+            h.walking = true;
+            vm.pose(PLAYER, state);
+            let n = |s: &str| Nm::new(s);
+            let stunted = vm.get(h, PLAYER, n("stuntedTime")).float();
+            if stunted > 0.0 {
+                vm.set(h, PLAYER, n("stuntedTime"), Val::Float((stunted - dt as f32).max(0.0)));
+            }
+            vm.set(h, PLAYER, n("bIsWalking"), Val::Bool(walk || st.crouched));
+            vm.ask(h, PLAYER, &f, &mut [Val::Float(dt as f32), v3(DVec3::ZERO), Val::Byte(0), Val::Rot([0; 3])]);
+            Life::tell_wind(vm, h);
+            Pace { speed: vm.get(h, PLAYER, n("GroundSpeed")).float() as f64, walking: vm.get(h, PLAYER, n("bIsWalking")).truthy() }
+        }))
+    }
+}
+
+/// This frame's pace on foot, and the wind it costs him.
+pub fn pace(ph: &mut PlayerHealth, st: &Stance, walk: bool, dt: f64) -> Option<Pace> {
+    with(ph, |l, ph, p| l.pace(ph, p, st, walk, dt))
+}
+
+/// He jumps: how fast he leaves the ground (None: he doesn't).
+pub fn jump(ph: &mut PlayerHealth, st: &Stance) -> Option<Option<f64>> {
+    with(ph, |l, ph, p| {
+        let f = p.find(Nm::new("DeusExPlayer"), Nm::NONE, Nm::new("DoJump")).filter(|f| !f.is_native())?.clone();
+        Some(l.moving(ph, true, Some(st), |vm, h| {
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            vm.ask(h, PLAYER, &f, &mut []);
+            Life::tell_wind(vm, h);
+            h.falls.then_some(h.vel.z)
+        }))
+    })
+}
+
+/// He came down at this speed: what it does to him. False: the overhaul has no say.
+pub fn landed(ph: &mut PlayerHealth, st: &Stance) -> bool {
+    with(ph, |l, ph, p| {
+        let f = own(p, "Landed")?;
+        l.moving(ph, true, Some(st), |vm, h| {
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            vm.ask(h, PLAYER, &f, &mut [v3(DVec3::Z)]);
+        });
+        Some(())
+    })
+    .is_some()
+}
+
+/// A step: its sound is played; the noise it makes, how loud and how far.
+pub fn footstep(st: &Stance) -> Option<Option<(f32, f32)>> {
+    with(&mut PlayerHealth::default(), |l, ph, p| {
+        let f = own(p, "PlayFootStep")?;
+        Some(l.moving(ph, true, Some(st), |vm, h| {
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            // (Running silently: as the game's augmentation has it.)
+            vm.set(h, PLAYER, Nm::new("RunSilentValue"), Val::Float(crate::abilities::aug("AugStealth").unwrap_or(1.0)));
+            vm.ask(h, PLAYER, &f, &mut []);
+            h.noise
+        }))
+    })
+}
+
+/// Time in the water: (wind left, all of it), in seconds.
+pub fn swim(ph: &mut PlayerHealth, st: &Stance, dt: f64) -> Option<(f64, f64)> {
+    with(ph, |l, ph, p| {
+        let state = Nm::new("PlayerSwimming");
+        let f = p.find(Nm::new("DeusExPlayer"), state, Nm::new("PlayerTick")).filter(|f| !f.is_native())?.clone();
+        Some(l.moving(ph, true, Some(st), |vm, h| {
+            vm.pose(PLAYER, state);
+            vm.ask(h, PLAYER, &f, &mut [Val::Float(dt as f32)]);
+            if h.ph.rebreather {
+                let all = vm.get(h, PLAYER, Nm::new("swimDuration"));
+                vm.set(h, PLAYER, Nm::new("swimTimer"), all);
+            }
+            Life::tell_wind(vm, h)
+        }))
+    })
+}
+
+/// He reaches for a ledge in the air: whether he can pull himself up. None: the overhaul has no say.
+pub fn climbs(ph: &mut PlayerHealth, st: &Stance) -> Option<bool> {
+    with(ph, |l, ph, p| {
+        let f = p.find(me(), Nm::NONE, Nm::new("checkMantle")).filter(|f| f.theirs)?.clone();
+        Some(l.moving(ph, true, Some(st), |vm, h| {
+            if !vm.get(h, PLAYER, Nm::new("bMantleOption")).truthy() {
+                return false;
+            }
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            vm.set(h, PLAYER, Nm::new("isMantling"), Val::Bool(true));
+            h.mute = true;
+            vm.ask(h, PLAYER, &f, &mut []);
+            let up = vm.state(PLAYER).lower() == "mantling";
+            vm.set(h, PLAYER, Nm::new("isMantling"), Val::Bool(false));
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            Life::tell_wind(vm, h);
+            up
+        }))
+    })
+}
+
 /// The player's body as its scripts see it.
 struct Body<'a> {
     ph: &'a mut PlayerHealth,
@@ -337,6 +532,16 @@ struct Body<'a> {
     quiet: bool,
     said: Vec<String>,
     page: Page,
+    /// How he stands and moves, where that is what's asked about.
+    st: Option<&'a Stance<'a>>,
+    vel: DVec3,
+    /// He left the ground.
+    falls: bool,
+    mute: bool,
+    /// The question is how he walks (his steps are the game's).
+    walking: bool,
+    /// The noise he made: how loud, how far.
+    noise: Option<(f32, f32)>,
 }
 
 impl Body<'_> {
@@ -352,10 +557,31 @@ impl Body<'_> {
     }
 }
 
+impl Body<'_> {
+    /// A trace from where he stands, against the world he moves in.
+    fn look_ahead(&self, name: &str, args: &mut [Val]) -> Val {
+        let clear = name == "fasttrace";
+        let Some(st) = self.st else { return if clear { Val::Bool(true) } else { Val::None } };
+        let v = |i: usize| args.get(i).filter(|a| matches!(a, Val::Vec(_))).map(d3);
+        let (to, from, extent) = if clear { (v(0), v(1), None) } else { (v(2), v(3), v(5)) };
+        let (Some(to), from) = (to, from.unwrap_or(st.at)) else { return Val::None };
+        let h = st.world.trace(from, to, extent.unwrap_or(DVec3::ZERO));
+        if clear {
+            return Val::Bool(h.fraction >= 1.0);
+        }
+        if let [at, n, ..] = args {
+            *at = v3(from + (to - from) * h.fraction);
+            *n = v3(h.normal);
+        }
+        if h.fraction < 1.0 { Val::Obj(LEVEL) } else { Val::None }
+    }
+}
+
 impl uvm::Host for Body<'_> {
     /// The rules run whole: a part the overhaul left alone is still part of them.
-    fn runs(&self, _: &Func) -> bool {
-        true
+    fn runs(&self, f: &Func) -> bool {
+        // (Moving him is the game's.)
+        !(matches!(f.class.lower(), "playerpawn" | "pawn" | "actor") && matches!(f.name.lower(), "processmove" | "playertick" | "landed" | "dojump")) && f.name.lower() != "rainstep"
     }
 
     fn ours(&self, o: Obj, func: Nm) -> bool {
@@ -366,8 +592,11 @@ impl uvm::Host for Body<'_> {
                 "adddamagedisplay" | "setdamagepercent" | "catchfire" | "extinguishfire" | "died" | "playdeathhit" | "playdxtakedamagehit" | "playtakehitsound" | "dropitem"
                     | "dropdecoration" | "clientflash" | "increaseclientflashlength" | "playanim" | "makenoise" | "aisendevent" | "damageattitudeto" | "setmovementphysics"
                     | "recoilshaker" | "clientmessage" | "debugmessage" | "debuglog" | "usingchargedpickup" | "getlevelinfo" | "inconversation" | "createkillerprofile" | "playsound"
-                    | "getplayerpawn" | "addvelocity"
-            ),
+                    | "getplayerpawn" | "addvelocity" | "iscrouching" | "isleaning" | "setbasedpawnsize" | "resetbasedpawnsize" | "playcrawling" | "playrising" | "playinair"
+                    | "playduck" | "setphysics" | "setlocation" | "setrotation" | "playlanded" | "putcarrieddecorationinhand" | "shakeview" | "refreshsystems" | "drugeffects" | "bleed"
+                    | "highlightcenterobject" | "reacttogunspointed" | "updatewarrenempfield" | "multiplayertick" | "checkactiveconversationradius" | "checkactordistances"
+                    | "updatefloormaterial" | "getwallmaterial" | "updatetimeplayed" | "recoileffecttick" | "settimer" | "setbase" | "grabdecoration" | "putinhand"
+            ) || (f == "playfootstep" && self.walking),
             AUGS => matches!(f, "getauglevelvalue" | "getclasslevel" | "getaug" | "calcenergyreserve" | "deactivateall"),
             SKILLS => matches!(f, "getskilllevelvalue" | "getskilllevel" | "getskillfromclass"),
             PERKS => f == "getperkwithclass",
@@ -394,6 +623,9 @@ impl uvm::Host for Body<'_> {
             SUIT => Nm::new("HazMatSuit"),
             ARMOUR => Nm::new("BallisticArmor"),
             PAPER => Nm::new("PersonaInfoWindow"),
+            LOAD => Nm::new("DeusExDecoration"),
+            CORPSE => Nm::new("POVCorpse"),
+            ZONE => Nm::new("ZoneInfo"),
             _ => self.made.iter().find(|m| m.0 == o)?.1,
         })
     }
@@ -405,6 +637,9 @@ impl uvm::Host for Body<'_> {
             (PLAYER, _) => {
                 if let Some(i) = PARTS.iter().position(|p| p.eq_ignore_ascii_case(low)) {
                     return Some(Val::Int(ph.parts[i].round() as i32));
+                }
+                if let Some(v) = self.st.and_then(|s| s.get(low, self.vel, self.held.is_some())) {
+                    return Some(v);
                 }
                 match low {
                     "health" => Val::Int(if ph.hp > 0.0 { ph.hp.round().max(1.0) as i32 } else { 0 }),
@@ -423,6 +658,8 @@ impl uvm::Host for Body<'_> {
                     "physics" => Val::Byte(1),
                     "combatdifficulty" => Val::Float(crate::travel::combat_difficulty()),
                     "flagbase" => Val::Obj(FLAGS),
+                    "level" => Val::Obj(LEVEL),
+                    "name" | "class" => Val::Name(self.class_of(o)?),
                     "killercount" => Val::Int(KNOWN.lock().map_or(0, |k| k.0)),
                     "rootwindow" | "carrieddecoration" => Val::None,
                     "inhand" | "weapon" => self.held.map_or(Val::None, |_| Val::Obj(WEAPON)),
@@ -432,6 +669,8 @@ impl uvm::Host for Body<'_> {
             }
             (LEVEL, "game") => Val::Obj(GAME_INFO),
             (LEVEL, "netmode") => Val::Byte(0),
+            (LOAD | CORPSE, "mass") => Val::Float(self.st.map_or(0.0, |s| s.load as f32)),
+            (ZONE, "bwaterzone") => Val::Bool(self.st.is_some_and(|s| s.water)),
             (LEVEL_INFO, "missionnumber") => Val::Int(if crate::menus::training() { 0 } else { 1 }),
             (LEVEL_INFO, "missionlocation") => Val::str(&KNOWN.lock().map_or(String::new(), |k| k.1.clone())),
             (OTHER, "weapon") => Val::None,
@@ -469,6 +708,16 @@ impl uvm::Host for Body<'_> {
                 if let Some(i) = PARTS.iter().position(|p| p.eq_ignore_ascii_case(low)) {
                     ph.parts[i] = v.int() as f32;
                     return true;
+                }
+                if self.st.is_some() {
+                    match low {
+                        "velocity" => {
+                            self.vel = d3(v);
+                            return true;
+                        }
+                        "location" | "rotation" | "viewrotation" | "physics" | "bonladder" | "jumpz" | "floormaterial" | "acceleration" => return true,
+                        _ => {}
+                    }
                 }
                 match low {
                     "health" => ph.hp = v.int().max(0) as f32,
@@ -553,12 +802,30 @@ impl uvm::Host for Body<'_> {
             "inconversation" => Val::Bool(crate::consys::third_person()),
             "calcenergyreserve" => Val::Float(0.0),
             "playsound" => {
-                if let Val::Asset(_, s) = arg(0) {
-                    let volume = if matches!(arg(2), Val::None) { 1.0 } else { arg(2).float() };
-                    crate::sound::play_player(&crate::travel::voice(s.as_str()), volume, 0.0);
+                if let (Val::Asset(_, s), false) = (arg(0), self.mute) {
+                    let or = |i: usize, d: f32| if matches!(arg(i), Val::None) { d } else { arg(i).float() };
+                    crate::sound::play_owned(crate::sound::PLAYER, if self.st.is_some() { crate::sound::slot::INTERACT } else { 0 }, &crate::travel::voice(s.as_str()), None, or(2, 1.0), or(4, 0.0), or(5, 1.0));
                 }
                 Val::None
             }
+            "aisendevent" => {
+                if arg(0).name().lower() == "loudnoise" {
+                    self.noise = Some((if matches!(arg(2), Val::None) { 1.0 } else { arg(2).float() }, arg(3).float()));
+                }
+                Val::None
+            }
+            "rainstep" => Val::Float(1.0),
+            "iscrouching" => Val::Bool(self.st.is_some_and(|s| s.crouched)),
+            "isleaning" => Val::Bool(false),
+            "setphysics" => {
+                self.falls |= arg(0).int() == 2;
+                Val::None
+            }
+            "shakeview" => {
+                crate::shake::shake_view(arg(0).float(), arg(1).float(), arg(2).float());
+                Val::None
+            }
+            "trace" | "fasttrace" => return Some(self.look_ahead(name, args)),
             "clientmessage" => {
                 let t = arg(0).text();
                 if !t.is_empty() {
@@ -596,6 +863,97 @@ impl uvm::Host for Body<'_> {
             _ => Vec::new(),
         };
         Some(worn.into_iter().map(|o| vec![(1, Val::Obj(o))]).collect())
+    }
+}
+
+/// Tests: how a fresh body runs, tires, rests, jumps, lands, steps and climbs.
+#[cfg(test)]
+pub(crate) fn try_moves(p: &Arc<Program>) {
+    /// A wall from the floor to this high above his middle, 25 units ahead.
+    struct Wall(f64);
+    impl imsim_core::movement::CollisionWorld for Wall {
+        fn trace(&self, a: DVec3, b: DVec3, e: DVec3) -> imsim_core::movement::Hit {
+            let (near, low) = (25.0 - e.x, a.z.min(b.z) - e.z);
+            if b.x > near && a.x <= near && low < self.0 {
+                return imsim_core::movement::Hit { fraction: (near - a.x) / (b.x - a.x), normal: -DVec3::X, actor: None };
+            }
+            imsim_core::movement::Hit::NONE
+        }
+    }
+    let mut ph = PlayerHealth::default();
+    let mut l = Life::new(p, &mut ph);
+    let open = Wall(-1000.0);
+    let walls = [-30.0, -20.0, -15.0, 0.0, 20.0, 60.0].map(|t| (t, Wall(t)));
+    let st = |w, vel: DVec3, crouched, falling| Stance {
+        at: DVec3::ZERO, vel, yaw: 0.0, size: [20.0, 43.5], crouched, ladder: false, falling, swimming: false, water: false, load: 0.0, corpse: false, armed: false, jump_z: 300.0, floor: "Concrete", world: w,
+    };
+    let run = DVec3::X * 300.0;
+    let pc = l.pace(&mut ph, p, &st(&open, run, false, false), false, 0.02).expect("its pace");
+    let walk = l.pace(&mut ph, p, &st(&open, run, false, false), true, 0.02).unwrap();
+    let low = l.pace(&mut ph, p, &st(&open, run, true, false), true, 0.02).unwrap();
+    println!("MOVES run {} walking {}, walk {} {}, crouched {} {}", pc.speed, pc.walking, walk.speed, walk.walking, low.speed, low.walking);
+    assert!(!pc.walking && walk.walking && low.walking && pc.speed > 200.0);
+    let wind = || WIND.lock().unwrap().unwrap_or(-1.0);
+    let mut t = 0.0;
+    while t < 120.0 && !l.pace(&mut ph, p, &st(&open, run, false, false), false, 0.05).unwrap().walking {
+        t += 0.05;
+    }
+    println!("  winded after {t:.1} s of running, {:.2} left", wind());
+    assert!(t > 3.0 && t < 110.0);
+    let mut t = 0.0;
+    while t < 120.0 && l.pace(&mut ph, p, &st(&open, DVec3::ZERO, false, false), false, 0.05).unwrap().walking {
+        t += 0.05;
+    }
+    println!("  runs again after {t:.1} s of rest, {:.2}", wind());
+    assert!(t < 110.0);
+    let jump = p.find(Nm::new("DeusExPlayer"), Nm::NONE, Nm::new("DoJump")).unwrap().clone();
+    let before = wind();
+    let s0 = st(&open, run, false, false);
+    let up = l.moving(&mut ph, true, Some(&s0), |vm, h| {
+        vm.pose(PLAYER, Nm::new("PlayerWalking"));
+        vm.ask(h, PLAYER, &jump, &mut []);
+        Life::tell_wind(vm, h);
+        (h.falls, h.vel)
+    });
+    println!("  jump {up:?}, wind {before:.2} -> {:.2}", wind());
+    assert!(up.0 && up.1.z > 200.0 && wind() < before);
+    let down = own(p, "Landed").unwrap();
+    for vz in [-500.0, -750.0, -1100.0] {
+        ph = PlayerHealth::default();
+        l.moving(&mut ph, true, Some(&st(&open, DVec3::Z * vz, false, false)), |vm, h| {
+            vm.ask(h, PLAYER, &down, &mut [v3(DVec3::Z)]);
+        });
+        println!("  landing at {vz}: {} {:?}", ph.hp, ph.parts);
+    }
+    assert!(ph.hp < 100.0);
+    ph = PlayerHealth::default();
+    let step = own(p, "PlayFootStep").unwrap();
+    for (what, v, low) in [("running", 320.0, false), ("walking", 160.0, false), ("crouched", 100.0, true)] {
+        let n = l.moving(&mut ph, true, Some(&st(&open, DVec3::X * v, low, false)), |vm, h| {
+            vm.set(h, PLAYER, Nm::new("RunSilentValue"), Val::Float(1.0));
+            vm.set(h, PLAYER, Nm::new("bIsWalking"), Val::Bool(what != "running"));
+            vm.ask(h, PLAYER, &step, &mut []);
+            h.noise
+        });
+        println!("  a step {what}: {n:?}");
+    }
+    let grab = p.find(me(), Nm::NONE, Nm::new("checkMantle")).unwrap().clone();
+    for (top, w) in &walls {
+        // (He catches his breath after a climb.)
+        for _ in 0..10 {
+            l.pace(&mut ph, p, &st(&open, DVec3::ZERO, false, false), false, 0.05);
+        }
+        let up = l.moving(&mut ph, true, Some(&st(w, DVec3::X * 100.0, false, true)), |vm, h| {
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            vm.set(h, PLAYER, Nm::new("isMantling"), Val::Bool(true));
+            h.mute = true;
+            vm.ask(h, PLAYER, &grab, &mut []);
+            let up = vm.state(PLAYER);
+            vm.pose(PLAYER, Nm::new("PlayerWalking"));
+            up
+        });
+        println!("  a ledge at {top}: {up}");
+        assert_eq!(up.lower() == "mantling", (-29.0..-9.0).contains(top));
     }
 }
 

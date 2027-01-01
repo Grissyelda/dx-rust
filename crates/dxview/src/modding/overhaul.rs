@@ -271,6 +271,7 @@ mod tests {
         for (class, gun) in [("Terrorist", "WeaponRifle"), ("Terrorist", "WeaponPistol"), ("ThugMale", "WeaponSawedOffShotgun"), ("MJ12Commando", "WeaponAssaultGun"), ("SecurityBot2", "WeaponRobotMachinegun")] {
             try_all(&p, class, gun, 600.0, 0.0);
         }
+        crate::scripts::vitals::try_moves(&p);
         crate::scripts::vitals::try_pages(&p);
         // The player's own body: where a hit goes, poison, what armour does, food and drink.
         crate::scripts::vitals::try_body(&p, |hit, eat| {

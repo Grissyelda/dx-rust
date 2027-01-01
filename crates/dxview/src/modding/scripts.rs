@@ -874,7 +874,7 @@ impl uvm::Host for World<'_> {
                     "health" => Val::Int(self.ph.hp as i32),
                     "energy" => Val::Float(self.ph.energy),
                     "drugeffecttimer" => Val::Float(self.ph.drug_timer),
-                    "fullup" if vitals::on() => return vitals::look(var),
+                    "fullup" | "swimtimer" | "swimduration" | "bstunted" | "stuntedtime" if vitals::on() => return vitals::look(var),
                     "addictionmanager" if vitals::on() => Val::Obj(arms::DRUGS),
                     "credits" => Val::Int(self.inv.credits as i32),
                     "flagbase" => Val::Obj(FLAGS),
@@ -998,7 +998,7 @@ impl uvm::Host for World<'_> {
                 "velocity" => crate::missions::player_req(PlayerReq::Push(d3(v) - self.player_vel)),
                 // The view and place are the player's own.
                 "viewrotation" if self.k.steering => self.steer(v.rot()),
-                "fullup" if vitals::on() => vitals::change(var, v),
+                "fullup" | "swimtimer" | "bstunted" | "stuntedtime" if vitals::on() => vitals::change(var, v),
                 "location" | "rotation" | "viewrotation" | "health" => {}
                 _ => return false,
             }

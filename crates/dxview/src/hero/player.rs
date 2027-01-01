@@ -345,7 +345,43 @@ pub(crate) fn walk_move(
     let (leg_speed, legless) = ph.speed_factor();
     let (stand_h, delta_eye) = crouch_step(cx, test, &world, w.drone, legless, player);
     lean_step(cx, test, &world, &w, stand_h, delta_eye, player);
-    let params = move_params(cx, &w, player, carried_mass, leg_speed);
+    let mut params = move_params(cx, &w, player, carried_mass, leg_speed);
+    // An overhaul's own rules for how he moves (scripts/vitals.rs): his pace and his wind, and his jump.
+    let theirs = scripts::vitals::on() && !player.noclip && !w.drone;
+    let (floor, fwd) = (if theirs { floor_of(cx, player) } else { "" }, w.fu.normalize_or_zero());
+    let stance = |player: &Player, params: &MoveParams, vel: DVec3| scripts::vitals::Stance {
+        at: player.body.location,
+        vel,
+        yaw: fwd.y.atan2(fwd.x),
+        size: [params.radius, params.height],
+        crouched: player.crouched,
+        ladder: player.body.physics == Physics::Climbing,
+        falling: player.body.physics == Physics::Falling,
+        swimming: player.swimming,
+        water: floor == "Water",
+        load: if cx.weapons.corpse.is_some() { 40.0 } else { carried_mass },
+        corpse: cx.weapons.corpse.is_some(),
+        armed: cx.weapons.held.is_some(),
+        jump_z: params.jump_z,
+        floor,
+        world: &world,
+    };
+    let mut jump = jump;
+    if theirs && !player.swimming {
+        let step = cx.time.delta_secs_f64().min(0.1);
+        let vel = if w.wish.length_squared() > 0.01 { player.body.velocity } else { DVec3::ZERO };
+        let st = stance(player, &params, vel);
+        if let Some(pace) = scripts::vitals::pace(ph, &st, params.walking, step) {
+            params.ground_speed = pace.speed * if ragdoll::dragging() { 0.5 } else { 1.0 } * aimmode::speed_mult();
+            params.walking = pace.walking;
+        }
+        if jump && player.body.physics == Physics::Walking {
+            if let Some(up) = scripts::vitals::jump(ph, &st) {
+                jump = up.is_some();
+                params.jump_z = up.unwrap_or(params.jump_z);
+            }
+        }
+    }
     // Standing on a mover that moved this frame: ride it (movers::carry_player; the Island forklift, #73).
     if !player.noclip && player.body.physics == Physics::Walking {
         if tnmmode::active() {
@@ -373,6 +409,18 @@ pub(crate) fn walk_move(
     }
     player.body.bumped.clear();
     let dt = test.dt.unwrap_or((cx.time.delta_secs_f64()).min(0.1));
+    // Reaching for a ledge, where the overhaul lets him.
+    if theirs
+        && !player.swimming
+        && carried_mass <= 0.0
+        && cx.weapons.corpse.is_none()
+        && player.body.physics == Physics::Falling
+        && cx.keys.pressed(KeyCode::Space)
+        && !mantle::active()
+    {
+        let st = stance(player, &params, player.body.velocity);
+        mantle::start_if(&world, player.body.location, &params, fwd, || scripts::vitals::climbs(ph, &st).unwrap_or(false));
+    }
     let (landed, jump, was_walking) = move_body(cx, &world, &w, player, &params, dt, jump, carried_mass, carry_limit);
     {
         let body = &mut player.body;
@@ -383,8 +431,22 @@ pub(crate) fn walk_move(
         let l = player.body.location;
         println!("POS {:.1} {:.1},{:.1},{:.1} {:?}", cx.time.elapsed_secs(), l.x, l.y, l.z, player.body.physics);
     }
-    jump_and_land(cx.level, player, ph, &params, jump, was_walking, landed);
+    let fell = theirs && landed.is_some_and(|vz| {
+        let st = stance(player, &params, DVec3::new(player.body.velocity.x, player.body.velocity.y, vz));
+        ph.by_rules("fell", DVec3::new(0.0, 0.0, -1.0), |ph| scripts::vitals::landed(ph, &st))
+    });
+    jump_and_land(cx.level, player, ph, &params, jump && !theirs, was_walking, landed, fell);
     place_view(cx, player, tf, decos, &params, &w, dt, z_before, shake_vert);
+}
+
+/// What he stands on: "Water", or the floor's texture group.
+fn floor_of<'a>(cx: &'a FlyCx, player: &Player) -> &'a str {
+    let lvl = cx.level;
+    let foot = player.body.location - DVec3::new(0.0, 0.0, player.params.height - 2.0);
+    if matches!(lvl.zone_water.get(lvl.collision.zone_at(foot).max(0) as usize), Some(Some(_))) {
+        return "Water";
+    }
+    lvl.floor_group(player.body.location.to_array(), player.params.height * 2.0).unwrap_or("")
 }
 
 /// Radish Adventure (Trestkon.PlayerWalking.ProcessMove with bplatformer): left / right on screen walks that way,
@@ -1114,6 +1176,7 @@ pub(crate) fn jump_and_land(
     jump: bool,
     was_walking: bool,
     landed: Option<f64>,
+    fell: bool,
 ) {
     // DeusExPlayer.DoJump: JumpSound (volume 1.5, bNoOverride, radius 1200, pitch 0.8..1).
     if jump && was_walking && player.body.physics == Physics::Falling && !player.noclip {
@@ -1157,7 +1220,7 @@ pub(crate) fn jump_and_land(
             );
         }
         // DeusExPlayer.Landed: falling faster than 700 hurts both legs (0.16 per unit/s over) and the torso (0.06).
-        if vz < -700.0 && !player.noclip {
+        if vz < -700.0 && !player.noclip && !fell {
             // AugSpeed takes 15 x (level + 1) off each hit.
             let aug_reduce = crate::abilities::aug_level("AugSpeed")
                 .map_or(0.0, |l| 15.0 * (l as f64 + 1.0))

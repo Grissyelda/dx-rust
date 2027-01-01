@@ -192,6 +192,34 @@ pub fn footstep_system(
     } else {
         lvl.floor_group(b.location.to_array(), player.params.height * 2.0)
     };
+    // An overhaul's own steps: their sounds, and how far they carry (scripts/vitals.rs).
+    if crate::scripts::vitals::on() && b.physics == imsim_core::movement::Physics::Walking {
+        let st = crate::scripts::vitals::Stance {
+            at: b.location,
+            vel: DVec3::new(b.velocity.x, b.velocity.y, 0.0),
+            yaw: 0.0,
+            size: [player.params.radius, player.params.height],
+            crouched: player.crouched,
+            ladder: false,
+            falling: false,
+            swimming: false,
+            water,
+            load: 0.0,
+            corpse: false,
+            armed: false,
+            jump_z: player.params.jump_z,
+            floor: if water { "Water" } else { group.unwrap_or("") },
+            world: &crate::scripts::vitals::Nowhere,
+        };
+        if let Some(noise) = crate::scripts::vitals::footstep(&st) {
+            crate::weather::rain_step(group, volume, range, pitch);
+            crate::dualsense::event(crate::dualsense::Haptic::Step(if water { Some("Water".into()) } else { group.map(|g| g.to_string()) }));
+            if let Some((volume, radius)) = noise {
+                noises.0.push(Noise { pos: b.location, volume, radius, maker: Some(Target::Player), instigator: Some(Target::Player), kind: NoiseKind::Loud });
+            }
+            return;
+        }
+    }
     let (mut snd, mult) = crate::sound::footstep_sound(group, water);
     // The Nameless Mod's snow zones: SnowZone.SnowStep's crunch instead (not on ladders or in water).
     if !water && group != Some("Ladder") {
