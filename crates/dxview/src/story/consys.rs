@@ -1352,7 +1352,31 @@ pub(crate) fn install_test_state(
 }
 
 /// A new map is going in (loader.rs): this module's state of the map being left.
+/// Flags a mod's mission script wants for a conversation besides its own: (conversation, flag, value).
+static ALSO: Mutex<Vec<(String, String, bool)>> = Mutex::new(Vec::new());
+
+pub fn also_needs(con: &str, flag: &str, value: bool) {
+    if let Ok(mut a) = ALSO.lock() {
+        if !a.iter().any(|x| x.0.eq_ignore_ascii_case(con) && x.1.eq_ignore_ascii_case(flag)) {
+            a.push((con.to_string(), flag.to_string(), value));
+        }
+    }
+}
+
+/// There is a conversation of this name.
+pub fn has_con(name: &str) -> bool {
+    lock().as_ref().is_some_and(|c| c.db.cons.iter().any(|c| c.name.eq_ignore_ascii_case(name)))
+}
+
+/// Its flags are as it wants them.
+fn wanted(flags: &FlagBase, c: &dx_level::conversations::Conversation) -> bool {
+    ConState::check_flags(flags, &c.flags) && ALSO.lock().is_ok_and(|a| a.iter().filter(|x| x.0.eq_ignore_ascii_case(&c.name)).all(|x| flags.get_bool(&x.1) == x.2))
+}
+
 pub fn reset_level() {
+    if let Ok(mut a) = ALSO.lock() {
+        a.clear();
+    }
     if let Ok(mut v) = STATE.lock() {
         *v = None;
     }

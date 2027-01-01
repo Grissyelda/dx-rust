@@ -4,6 +4,7 @@ use crate::code::{Code, Ex, St};
 use crate::link::{Func, Program, FUNC_LATENT, OUT_PARM};
 use crate::name::Nm;
 use crate::natives;
+use crate::trouble::{self, Kind};
 use crate::value::{Obj, Val};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
@@ -196,8 +197,11 @@ pub struct Vm {
     left: u32,
     calls: u32,
     nest: u32,
+    /// The functions running, the innermost last.
+    who: Vec<(Nm, Nm)>,
     /// Why the call now running was cut short.
     cut: Option<String>,
+    cut_at: (Nm, Nm),
     /// Functions asked for that the game can't do yet: how often.
     pub unmet: BTreeMap<(Nm, Nm), u32>,
     /// Scripts stopped for running away: (class, why).
@@ -215,7 +219,9 @@ impl Vm {
             left: CALL_BUDGET,
             calls: 0,
             nest: 0,
+            who: Vec::new(),
             cut: None,
+            cut_at: (Nm::NONE, Nm::NONE),
             unmet: BTreeMap::new(),
             stopped: Vec::new(),
             halted: HashSet::new(),
@@ -282,7 +288,12 @@ impl Vm {
         let Some(class) = self.class_of(host, o) else { return Val::None };
         match self.objs.get(&o).and_then(|i| i.vars.get(&var)) {
             Some(v) => v.clone(),
-            None => host.placed(o, var).unwrap_or_else(|| self.class_var(class, var)),
+            None => host.placed(o, var).unwrap_or_else(|| {
+                if trouble::closely() {
+                    trouble::note(Kind::Assumed, class, var, self.asker(), String::new);
+                }
+                self.class_var(class, var)
+            }),
         }
     }
 
@@ -354,6 +365,7 @@ impl Vm {
         let outer = self.calls == 0 && self.nest == 0;
         if outer {
             self.left = CALL_BUDGET;
+            self.who.clear();
             self.cut = None;
         }
         let r = work(self, host);
@@ -361,6 +373,7 @@ impl Vm {
             if let Some(why) = self.cut.take() {
                 let class = o.and_then(|o| self.class_of(host, o)).unwrap_or(Nm::NONE);
                 host.log(&format!("script of {class} stopped: {why}"));
+                trouble::note(Kind::Stopped, class, Nm::NONE, self.cut_at, || why.clone());
                 self.stopped.push((class, why));
                 if let Some(o) = o {
                     self.halted.insert(o);
@@ -579,6 +592,7 @@ impl Vm {
             }
             None => {
                 self.cut = Some("it ran on without end".into());
+                self.cut_at = self.asker();
                 false
             }
         }
@@ -586,10 +600,15 @@ impl Vm {
 
     fn run_func(&mut self, host: &mut dyn Host, this: This, f: &Arc<Func>, args: &mut [Val]) -> Val {
         if self.calls >= MAX_CALLS {
-            self.cut.get_or_insert_with(|| format!("{}.{} called itself without end", f.class, f.name));
+            if self.cut.is_none() {
+                self.cut = Some(format!("{}.{} called itself without end", f.class, f.name));
+                self.cut_at = (f.class, f.name);
+            }
             return Val::None;
         }
         self.calls += 1;
+        self.who.push((f.class, f.name));
+        f.ran.mark();
         let mut fr = Frame { this, locals: Vec::with_capacity(f.params.len() + f.locals.len() + 1), iters: Vec::new() };
         for (k, p) in f.params.iter().enumerate() {
             let v = match args.get(k) {
@@ -614,6 +633,7 @@ impl Vm {
             }
         }
         self.calls -= 1;
+        self.who.pop();
         match (r, &f.ret) {
             (Val::None, Some(p)) => self.prog.empty(&p.kind, p.dim),
             (v, _) => v,
@@ -726,7 +746,7 @@ impl Vm {
         let (vals, places) = self.arguments(host, f, &func, args);
         let rounds = host.iterate(self, this, &func, &vals);
         if rounds.is_none() {
-            self.miss(&func);
+            self.miss(func.class, func.name);
         }
         (rounds.unwrap_or_default(), places)
     }
@@ -780,14 +800,25 @@ impl Vm {
         }
         let w = host.latent(self, o, &func, &vals);
         if w.is_none() {
-            self.miss(&func);
+            self.miss(func.class, func.name);
         }
         // One the game can't do takes a moment, so a loop round it doesn't run away.
         Some(w.unwrap_or(Wait::Seconds(0.25)))
     }
 
-    fn miss(&mut self, f: &Func) {
-        *self.unmet.entry((f.class, f.name)).or_default() += 1;
+    fn miss(&mut self, class: Nm, name: Nm) {
+        *self.unmet.entry((class, name)).or_default() += 1;
+        trouble::note(Kind::Unmet, class, name, self.asker(), String::new);
+    }
+
+    /// The function running (none: an object's state code).
+    fn asker(&self) -> (Nm, Nm) {
+        self.who.last().copied().unwrap_or((Nm::NONE, Nm::NONE))
+    }
+
+    /// "Accessed None": what was nothing, and what was asked of it.
+    fn nothing(&self, of: &Ex, m: &Ex) {
+        trouble::note(Kind::Nothing, word(of), word(m), self.asker(), String::new);
     }
 
     fn arguments(&mut self, host: &mut dyn Host, f: &mut Frame, func: &Func, args: &[Ex]) -> (Vec<Val>, Vec<Option<Place>>) {
@@ -840,7 +871,7 @@ impl Vm {
         match host.call(self, this, func, vals) {
             Some(v) => v,
             None => {
-                self.miss(func);
+                self.miss(func.class, func.name);
                 func.ret.as_ref().map_or(Val::None, |p| self.prog.empty(&p.kind, p.dim))
             }
         }
@@ -884,7 +915,10 @@ impl Vm {
                     Val::Obj(o) if !host.gone(o) => This::Obj(o),
                     Val::Class(c) => This::Class(c),
                     // "Accessed None": nothing happens.
-                    _ => return Val::None,
+                    _ => {
+                        self.nothing(of, m);
+                        return Val::None;
+                    }
                 };
                 self.from(host, f, this, m)
             }
@@ -928,7 +962,7 @@ impl Vm {
                 let Some(func) = self.prog.classes.get(&Nm::new("Object")).and_then(|c| c.funcs.get(&Nm::new("DynamicLoadObject"))).cloned() else { return Val::None };
                 // The game makes it (or doesn't): asked as a call of the class.
                 match class {
-                    Val::Class(c) => host.call(self, This::Class(c), &Func { name: Nm::new("New"), params: Vec::new(), locals: Vec::new(), ret: None, code: Code::default(), ..*func }, &mut []).unwrap_or(Val::None),
+                    Val::Class(c) => host.call(self, This::Class(c), &Func { name: Nm::new("New"), params: Vec::new(), locals: Vec::new(), ret: None, code: Code::default(), ..(*func).clone() }, &mut []).unwrap_or(Val::None),
                     _ => Val::None,
                 }
             }
@@ -957,7 +991,7 @@ impl Vm {
         match func {
             Some(func) => self.call(host, f, this, func.clone(), args),
             None => {
-                *self.unmet.entry((class, name)).or_default() += 1;
+                self.miss(class, name);
                 Val::None
             }
         }
@@ -1053,6 +1087,17 @@ impl Vm {
                 self.defaults.insert((c, n), v);
             }
         }
+    }
+}
+
+/// An expression's last word: the variable or function it ends in.
+fn word(e: &Ex) -> Nm {
+    match e {
+        Ex::Local(n) | Ex::Inst(n) | Ex::Default(n) | Ex::Virtual(n, _) | Ex::Global(n, _) => *n,
+        Ex::Final(r, _) => r.name,
+        Ex::Context(_, m) | Ex::ClassContext(_, m) => word(m),
+        Ex::Member(_, a) | Ex::Elem(_, _, a) | Ex::DynCast(_, a) | Ex::MetaCast(_, a) | Ex::Cast(_, a) | Ex::Lazy(a) => word(a),
+        _ => Nm::NONE,
     }
 }
 

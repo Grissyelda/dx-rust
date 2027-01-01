@@ -101,6 +101,11 @@ fn program() -> Option<&'static Arc<Program>> {
         .as_ref()
 }
 
+/// The mod's code, once it is read.
+pub(super) fn program_now() -> Option<Arc<Program>> {
+    PROGRAM.get().cloned().flatten()
+}
+
 /// The player's class in the mod's eyes: its ini's DefaultPlayer Class, else the one player class it brings.
 static PLAYER_CLASS: OnceLock<Nm> = OnceLock::new();
 
@@ -439,6 +444,10 @@ enum MadeKind {
     Pocketed,
     /// A perk: whether the player has it.
     Talent,
+    /// A helper of the player's that is no actor: its own script does all of it.
+    Helper,
+    /// A conversation, by name.
+    Talk(Nm),
 }
 
 #[derive(Default)]
@@ -633,7 +642,7 @@ impl World<'_> {
     fn everything(&self) -> Vec<Obj> {
         let mut v: Vec<Obj> = vec![PLAYER];
         v.extend((0..self.lvl.actors.len()).map(World::obj));
-        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Pocketed | MadeKind::Talent | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
+        let mut made: Vec<Obj> = self.k.made.iter().filter(|(_, m)| m.actor.is_none() && !matches!(m.kind, MadeKind::Item | MadeKind::Thrown | MadeKind::Held | MadeKind::Pocketed | MadeKind::Talent | MadeKind::Helper | MadeKind::Talk(_) | MadeKind::Goal(_))).map(|(o, _)| *o).collect();
         made.sort();
         v.extend(made);
         v.retain(|o| !uvm::Host::gone(self, *o));
@@ -817,6 +826,9 @@ impl uvm::Host for World<'_> {
         if (arms::WEAPON.0..ACTORS).contains(&o.0) {
             return arms::ours(o, func.lower());
         }
+        if o == MISSION_SCRIPT && func.lower() == "getconversation" || self.k.made.get(&o).is_some_and(|m| matches!(m.kind, MadeKind::Talk(_))) {
+            return true;
+        }
         o == PLAYER && (matches!(func.lower(), "cansave" | "dosavegame") || (matches!(func.lower(), "healplayer" | "takedamage" | "skillpointsadd" | "stoppoison") && vitals::on()))
     }
 
@@ -860,7 +872,7 @@ impl uvm::Host for World<'_> {
         }
         match o {
             PLAYER => {
-                if let Some(v) = self.k.arm.is_some().then(|| arms::helper(low)).flatten() {
+                if let Some(v) = (self.k.arm.is_some() || matches!(low, "perkmanager" | "augmentationsystem" | "skillsystem")).then(|| arms::helper(low)).flatten() {
                     return Some(v);
                 }
                 if let Some(i) = PARTS.iter().position(|p| p.eq_ignore_ascii_case(low)) {
@@ -883,6 +895,12 @@ impl uvm::Host for World<'_> {
                     "bindname" => Val::str("JCDenton"),
                     "class" => return uvm::Host::class_of(self, o).map(Val::Class),
                     "bhardcoremode" => Val::Bool(self.fl.get_bool(crate::overhaul::HARDCORE)),
+                    // What its random things are drawn from: the same all through a playthrough.
+                    "randomizer" => match self.prog.prop(self.class_of_player(), var).map(|p| p.kind.clone()) {
+                        Some(uvm::link::Kind::Object(c)) => self.stand_for(c, MadeKind::Helper),
+                        _ => return None,
+                    },
+                    "seed" => Val::Int(crate::travel::with_session(|s| (crate::util::fnv1a(&s.char_id) % 10_000) as i32).unwrap_or(0)),
                     "trueplayername" => Val::str(&crate::travel::player_name()),
                     "bhardcoreunlocked" => Val::Bool(true),
                     "combatdifficulty" => Val::Float(crate::travel::combat_difficulty()),
@@ -913,7 +931,7 @@ impl uvm::Host for World<'_> {
             _ => {}
         }
         match self.k.made.get(&o).map(|m| (m.kind, m.class)) {
-            Some((MadeKind::Goal(_), _)) => return None,
+            Some((MadeKind::Goal(_) | MadeKind::Talk(_) | MadeKind::Helper, _)) => return None,
             Some((MadeKind::Talent, c)) => return (low == "bperkobtained").then(|| Val::Bool(crate::perks::has(c.as_str()))),
             _ => {}
         }
@@ -937,6 +955,14 @@ impl uvm::Host for World<'_> {
                 "alliance" => Val::Name(Nm::new(&p.alliance)),
                 _ => return None,
             });
+        }
+        if low == "gun" && self.is_a(self.k.classes[a], Nm::new("AutoTurret")) {
+            // (Made on top of it as the map starts: world/security.)
+            let at = self.where_is(o)?;
+            let gun = Nm::new("AutoTurretGun");
+            let guns: Vec<usize> = (0..self.k.classes.len()).filter(|i| self.is_a(self.k.classes[*i], gun)).collect();
+            let g = guns.into_iter().find(|i| self.where_is(World::obj(*i)).is_some_and(|p| p.distance(at) < 80.0));
+            return Some(g.map_or(Val::None, |g| Val::Obj(World::obj(g))));
         }
         if let Some(d) = self.decos.get(&a) {
             return Some(match low {
@@ -1145,6 +1171,12 @@ impl uvm::Host for World<'_> {
             }
         }
         let args = &*args;
+        // (With a weapon in hand, arm_call has seen to these.)
+        match (this, args.first()) {
+            (This::Obj(arms::PERKS), Some(Val::Class(c))) if name == "getperkwithclass" => return Some(self.stand_for(*c, MadeKind::Talent)),
+            (This::Obj(w @ (arms::AUGS | arms::SKILLS)), Some(Val::Class(c))) if name.starts_with("get") => return arms::learned(w, name, *c),
+            _ => {}
+        }
         if this == This::Obj(arms::DRUGS) && vitals::on() {
             return Some(vitals::habit_call(self.ph, f.name, args).unwrap_or(Val::None));
         }
@@ -1217,6 +1249,24 @@ impl uvm::Host for World<'_> {
                 return done;
             }
             return None;
+        }
+        // The mission scripts change who hears which conversations.
+        if o == MISSION_SCRIPT && name == "getconversation" {
+            return Some(if crate::consys::has_con(arg(0).name().as_str()) { self.stand_for(Nm::new("Conversation"), MadeKind::Talk(arg(0).name())) } else { Val::None });
+        }
+        if let Some(Made { kind: MadeKind::Talk(c), .. }) = self.k.made.get(&o) {
+            return (name == "addflagref").then(|| {
+                crate::consys::also_needs(c.as_str(), arg(0).name().as_str(), arg(1).truthy());
+                Val::None
+            });
+        }
+        // Buttons and alarm lights here light themselves.
+        if matches!((f.class.lower(), name), ("button1", "setskin") | ("alarmlight", "setlightcolor")) {
+            return done;
+        }
+        if let (Some(a), "enterworld" | "leaveworld") = (self.actor(o).filter(|a| self.decos.contains_key(a) || self.is_a(self.k.classes[*a], Nm::new("Vehicles"))), name) {
+            crate::scriptworld::push(ActorReq::Vehicle(one(a), name == "enterworld"));
+            return done;
         }
         if let Some(v) = self.actor_call(vm, o, f, args) {
             return Some(v);

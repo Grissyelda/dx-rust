@@ -9,6 +9,9 @@
   objects run, in a closed engine that can reach neither your files nor the network and stops a script that never ends.
   Its people, weapons and items keep their own numbers, names and looks and run their scripts too (being tested):
   what hurts them, what they do when hit or killed, whose side they are on.
+- **A report of every mod you play**: `logs/mod-report.txt` in the data folder says what the mod's scripts asked for that
+  DX RUST can't do yet, which were stopped, what they looked for and didn't find, and which of the mod's code never ran,
+  with who asked and on which map. Send it along with a bug report about a mod. (`DXVIEW_MODREPORT=1` looks closer.)
 - **Overhauls play as games of their own** (early): a mod that changes the game's own code, such as GMDX: Augmented
   Edition, starts from its *Play It* button in *Settings > Mods* or the launcher's *Game* row, from your own copy, with
   its own saves. Its maps, items, people, numbers, looks, difficulty menu, mission scripts and new triggers and objects
@@ -44,6 +47,9 @@
 - **A secondary item under an overhaul**: set one aside with *Second* on the inventory screen, and the Melee Bash key (F)
   uses it at once: food and flares, or a knife or grenade that is drawn, used and put away again. Its perks Field
   Repair and Inventive work, and it decides how many of a thing make a stack.
+- **GMDX's seeded random things** (what enemies carry, rounds in found guns, crate contents, skins of drinks and food)
+  are drawn from the playthrough's own seed; they all came out the same. Its changes to who hears which conversation, and
+  to helicopters that come and go, work.
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.

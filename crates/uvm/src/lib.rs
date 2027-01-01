@@ -11,6 +11,7 @@ pub mod link;
 pub mod math;
 pub mod name;
 pub mod natives;
+pub mod trouble;
 pub mod value;
 pub mod vm;
 

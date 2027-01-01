@@ -535,7 +535,7 @@ impl ConState {
             if c.display_once && Self::played(flags, &c.name) {
                 continue;
             }
-            if !Self::check_flags(flags, &c.flags) {
+            if !super::wanted(flags, c) {
                 if how == Invoke::Frob && env_on!("DXVIEW_CONLOG") {
                     println!("CONLOG {} flags {:?}", c.name, c.flags);
                 }
@@ -700,7 +700,7 @@ impl ConState {
                 let c = &self.db.cons[i];
                 c.name.eq_ignore_ascii_case(name)
                     && !(c.display_once && Self::played(flags, &c.name))
-                    && Self::check_flags(flags, &c.flags)
+                    && super::wanted(flags, c)
             })
         }) else {
             return false;

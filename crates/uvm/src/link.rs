@@ -54,6 +54,8 @@ pub struct Func {
     pub theirs: bool,
     /// In a mod's changed copy of the game's own code: not the same as the original's.
     pub changed: bool,
+    /// It has run since the game started.
+    pub ran: crate::trouble::Ran,
 }
 
 impl Func {
@@ -454,7 +456,7 @@ impl Program {
         }
         end(&r)?;
         self.bodies += 1;
-        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code, theirs, changed: false };
+        let mut f = Func { name: Nm::new(&e.name), class, state, params: Vec::new(), locals: Vec::new(), ret: None, flags, native, code: h.code, theirs, changed: false, ran: Default::default() };
         for m in children(pkg, h.children)? {
             let p = read_prop(pkg, m)?;
             if p.flags & RETURN_PARM != 0 {

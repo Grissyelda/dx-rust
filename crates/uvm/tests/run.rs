@@ -55,6 +55,8 @@ fn func(name: &str, params: &[(&str, u32)], locals: &[&str], ret: bool, st: Vec<
         native: 0,
         code: Code { st, labels: Vec::new() },
         theirs: true,
+        changed: false,
+        ran: Default::default(),
     })
 }
 
@@ -180,6 +182,28 @@ fn foreach_with_break_and_lazy_and() {
     let (mut vm, mut h) = start(program(vec![f], vec![]));
     assert_eq!(vm.event(&mut h, ME, n("Each"), &[]).unwrap().int(), 6);
     assert!(vm.unmet.is_empty(), "{:?}", vm.unmet);
+}
+
+#[test]
+fn trouble_is_noted_with_who_asked() {
+    use uvm::trouble::{self, Kind as K};
+    // Ask() { Missing(); nothing.Poke; } Spin() { for (;;) ; }
+    let ask = func("AskAround", &[], &[], false, vec![(0, St::Ex(Ex::Virtual(n("Missing"), vec![]))), (10, St::Ex(Ex::Context(Box::new(Ex::Const(Val::None)), Box::new(var("Poke"))))), (20, St::Return(int(0)))]);
+    let spin = func("SpinAround", &[], &[], false, vec![(0, St::Ex(int(1))), (10, St::Jump(0))]);
+    let quiet = func("NeverAsked", &[], &[], false, vec![(0, St::Return(int(0)))]);
+    let p = program(vec![ask, spin, quiet], vec![]);
+    let (mut vm, mut h) = start(p.clone());
+    vm.event(&mut h, ME, n("AskAround"), &[]);
+    vm.event(&mut h, ME, n("AskAround"), &[]);
+    vm.event(&mut h, ME, n("SpinAround"), &[]);
+    let all = trouble::list();
+    let by = |f: &str| (n("Thing"), n(f));
+    let of = |k: K, what: &str, f: &str| all.iter().find(|s| s.kind == k && s.name == n(what) && s.by == by(f)).map(|s| s.times);
+    assert_eq!(of(K::Unmet, "Missing", "AskAround"), Some(2));
+    assert_eq!(of(K::Nothing, "Poke", "AskAround"), Some(2));
+    assert!(all.iter().any(|s| s.kind == K::Stopped && s.by == by("SpinAround")));
+    let ran = |f: &str| p.classes[&n("Thing")].funcs[&n(f)].ran.yes();
+    assert!(ran("AskAround") && !ran("NeverAsked"));
 }
 
 #[test]

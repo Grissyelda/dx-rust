@@ -280,6 +280,9 @@ impl ModsView {
         let over = self.report(m).is_some_and(|r| r.verdict() == Verdict::Overhaul);
         let on = if !over { on } else if Self::playing(m) { "Being played" } else { "A game of its own" };
         let mut v = vec![vec![m.name(), on.to_string()]];
+        if Self::running(m) || Self::playing(m) {
+            v.push(vec!["What came up while playing it".into(), "logs/mod-report.txt".into()]);
+        }
         match self.report(m) {
             None => v.push(vec!["Looking it over...".into(), String::new()]),
             Some(r) => {

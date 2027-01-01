@@ -327,10 +327,9 @@ pub(super) fn helper(var: &str) -> Option<Val> {
 
 pub(super) fn class_of(arm: Option<&Arm>, o: Obj) -> Option<Nm> {
     static N: LazyLock<[Nm; 4]> = LazyLock::new(|| ["AugmentationManager", "SkillManager", "PerkSystem", "AddictionSystem"].map(Nm::new));
-    let arm = arm?;
     Some(match o {
-        WEAPON => arm.class,
-        AMMO => arm.ammo,
+        WEAPON => arm?.class,
+        AMMO => arm?.ammo,
         AUGS => N[0],
         SKILLS => N[1],
         PERKS => N[2],
