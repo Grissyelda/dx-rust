@@ -119,6 +119,7 @@ pub fn clear_points() {
 }
 
 pub fn award_points(points: i32) -> Option<String> {
+    let points = crate::scripts::vitals::earned(points).unwrap_or(points);
     let mut g = lock();
     let a = g.as_mut()?;
     a.skills.award(points);

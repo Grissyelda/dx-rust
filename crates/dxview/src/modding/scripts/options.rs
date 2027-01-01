@@ -197,6 +197,9 @@ fn looked_at(p: &Program) -> &'static HashSet<Nm> {
             roots.extend(c.funcs.values().filter(|f| f.theirs).map(|f| (c.name, f.name)));
         }
         roots.extend(of("DeusExPlayer", &crate::overhaul::ARRIVALS));
+        roots.extend(of("DeusExPlayer", &super::vitals::ASKED));
+        roots.extend(of("ConsumableItem", &["RestrictedUse", "OnActivate"]));
+        roots.extend(of("AddictionSystem", &["TickAddictions"]));
         roots.push((Nm::new("DeusExPlayer"), Nm::new("RecoilEffectTick")));
         uvm::audit::reads(p, &roots, |c| p.is_a(c, Nm::new("Window")))
     })

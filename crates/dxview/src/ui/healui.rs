@@ -31,6 +31,12 @@ pub fn take_use() -> bool {
     v > 0
 }
 
+/// A part is picked for the medkit about to be used.
+pub fn picked() -> Option<usize> {
+    let v = CHOSEN.load(Ordering::Relaxed);
+    (v > 0).then(|| v - 1)
+}
+
 /// The part this medkit use treats (None = the original's HealPlayer spread).
 pub fn take_part() -> Option<usize> {
     let v = CHOSEN.swap(0, Ordering::Relaxed);

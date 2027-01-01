@@ -271,6 +271,35 @@ mod tests {
         for (class, gun) in [("Terrorist", "WeaponRifle"), ("Terrorist", "WeaponPistol"), ("ThugMale", "WeaponSawedOffShotgun"), ("MJ12Commando", "WeaponAssaultGun"), ("SecurityBot2", "WeaponRobotMachinegun")] {
             try_all(&p, class, gun, 600.0, 0.0);
         }
+        crate::scripts::vitals::try_pages(&p);
+        // The player's own body: where a hit goes, poison, what armour does, food and drink.
+        crate::scripts::vitals::try_body(&p, |hit, eat| {
+            let mut ph = crate::ai::PlayerHealth::default();
+            let mut show = |ph: &mut crate::ai::PlayerHealth, kind: &str, n: f32, z: f64| {
+                let was = ph.hp;
+                hit(ph, kind, n, glam::DVec3::new(5.0, 0.0, z));
+                println!("  player {kind} x {n} at {z}: {was} -> {} {:?} energy {} drunk {} poison {} x {} icons {}", ph.hp, ph.parts, ph.energy, ph.drug_timer, ph.poison_counter, ph.poison_damage, ph.damage_icons.len());
+            };
+            show(&mut ph, "Shot", 10.0, 10.0);
+            assert!(ph.parts[crate::ai::P_TORSO] < 100.0 && ph.parts[crate::ai::P_HEAD] == 100.0);
+            ph.armor = true;
+            let before = ph.parts[crate::ai::P_TORSO];
+            show(&mut ph, "Shot", 10.0, 10.0);
+            assert!(before - ph.parts[crate::ai::P_TORSO] < 20.0, "armour stops nothing");
+            show(&mut ph, "Poison", 8.0, 10.0);
+            assert!(ph.poison_counter > 0);
+            show(&mut ph, "EMP", 20.0, 0.0);
+            show(&mut ph, "TearGas", 4.0, 0.0);
+            for c in ["SoyFood", "Cigarettes", "Liquor40oz", "MedKit", "BioelectricCell", "VialCrack", "WeaponPistol"] {
+                println!("  {c}: {:?} {:?} drunk {}", eat(&mut ph, c), ph.parts, ph.drug_timer);
+            }
+            for _ in 0..12 {
+                eat(&mut ph, "SoyFood");
+            }
+            println!("  a thirteenth: {:?}", eat(&mut ph, "SoyFood"));
+            show(&mut ph, "Shot", 500.0, 45.0);
+            assert!(ph.hp <= 0.0);
+        });
         // Its options, and that a choice reaches its scripts.
         use crate::scripts::options;
         for screen in ["MenuScreenGMDXOptionsGameplay", "MenuScreenGMDXOptionsQoLSimple", "MenuScreenGMDXOptionsQoL", "MenuScreenPlaythroughModifiers", "MenuScreenHDTPToggles"] {

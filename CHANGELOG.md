@@ -28,6 +28,10 @@
   well they aim at somebody running or jumping, strafing, crouching, leaving their post, giving up and dropping a gun
   from a hurt arm. They pick their weapon by its rules, throw its grenades, keep firing where they lost you, grow wary
   of quiet footsteps, get sharper after an alarm, and search hiding places and doors, lighting dark ones with a flare. Its stealth skill makes the player harder to see. "Smarter AI" steps aside for them.
+- **An overhaul's rules for the player's body**: what a hit does to him and what armour, suits and augmentations stop, poison,
+  healing, food and drink (with a limit to how much he can hold), GMDX's addictions and wounds, which last until seen to
+  and are kept with your saves, and how many skill points count. Its Health screen shows how he is doing, with a
+  *Traumas* button for the wounds and the medkits they take. Moving, noise and stamina don't follow it yet.
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.

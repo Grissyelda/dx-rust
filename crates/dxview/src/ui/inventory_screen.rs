@@ -866,6 +866,7 @@ fn persona_act(
                         n.service_cooldown = b.refresh;
                         if medic {
                             // MedicalBot.HealPlayer -> DeusExPlayer.HealPlayer(healAmount).
+                            crate::scripts::vitals::cured(ph);
                             let healed = ph.heal(b.amount);
                             crate::sound::play_player("DeusExSounds.Generic.MedicalHiss", 1.0, 256.0);
                             let lab = crate::persona::s_default_pub(assets, "PersonaScreenHealth", "PointsHealedLabel", "%d points healed");

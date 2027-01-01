@@ -75,9 +75,9 @@ impl Default for PlayerHealth {
 }
 
 /// Player collision size (JCDentonMale) for hit locations.
-pub(super) const PLAYER_RADIUS: f64 = 20.0;
+pub const PLAYER_RADIUS: f64 = 20.0;
 
-pub(super) const PLAYER_HEIGHT: f64 = 47.5;
+pub const PLAYER_HEIGHT: f64 = 47.5;
 
 impl PlayerHealth {
     /// GenerateTotalHealth after the parts were changed directly (the health screen).
@@ -133,6 +133,18 @@ impl PlayerHealth {
         }
         let dmg = dmg * share;
         crate::netplay::note_hurt(damage_type);
+        // An overhaul's own rules for the player's body (scripts/vitals.rs).
+        if crate::scripts::vitals::on() {
+            crate::marks::left(self);
+            let (was, was_dead) = (self.parts, self.dead);
+            if crate::scripts::vitals::hurt(self, dmg, damage_type, offset) {
+                self.felt(was, dmg, damage_type, offset);
+                self.dead |= self.hp <= 0.0;
+                let lost = was.iter().zip(self.parts).any(|(a, b)| *a > b);
+                self.cry(was_dead, lost, damage_type);
+                return;
+            }
+        }
         self.damage_icons.push((damage_type.to_string(), offset));
         if damage_type == "NanoVirus" {
             return;
@@ -282,6 +294,28 @@ impl PlayerHealth {
                 }
             }
         }
+        self.felt(was, dmg, damage_type, offset);
+        let was_dead = self.dead;
+        // DeusExPlayer.TakeDamage: "don't let the player die in the training mission" - in mission 0 a blow that
+        // would kill keeps the torso and head at 10 or more (the toxic pool can't kill: #39).
+        if crate::menus::training() {
+            let p = &self.parts;
+            let crit = p[P_HEAD] <= 0.0 || p[P_TORSO] <= 0.0;
+            let ave = (p[P_LEG_L] + p[P_LEG_R] + p[P_ARM_L] + p[P_ARM_R]) / 4.0;
+            if crit || (ave + (p[P_HEAD] + p[P_TORSO]) / 2.0) / 2.0 <= 0.0 {
+                self.parts[P_TORSO] = self.parts[P_TORSO].max(10.0);
+                self.parts[P_HEAD] = self.parts[P_HEAD].max(10.0);
+            }
+        }
+        // Modern multiplayer: a non-lethal blow that would kill downs instead; a hit while down finishes.
+        crate::downed::intercept(&mut self.parts, damage_type);
+        self.total();
+        self.cry(was_dead, d > 0.0, damage_type);
+    }
+
+    /// What a hit looks and feels like, apart from what it does.
+    fn felt(&mut self, was: [f32; 6], dmg: f32, damage_type: &str, offset: DVec3) {
+        let arm = PLAYER_RADIUS * 0.35;
         // The wound, on the part that took most of it.
         let lost = |i: usize| was[i] - self.parts[i];
         if let Some(i) = (0..6).max_by(|&a, &b| lost(a).total_cmp(&lost(b))).filter(|&i| lost(i) > 0.0) {
@@ -303,21 +337,9 @@ impl PlayerHealth {
             "Drowned" => [0.0, 0.4, 0.8],
             _ => [0.6, 0.0, 0.0],
         };
-        let was_dead = self.dead;
-        // DeusExPlayer.TakeDamage: "don't let the player die in the training mission" - in mission 0 a blow that
-        // would kill keeps the torso and head at 10 or more (the toxic pool can't kill: #39).
-        if crate::menus::training() {
-            let p = &self.parts;
-            let crit = p[P_HEAD] <= 0.0 || p[P_TORSO] <= 0.0;
-            let ave = (p[P_LEG_L] + p[P_LEG_R] + p[P_ARM_L] + p[P_ARM_R]) / 4.0;
-            if crit || (ave + (p[P_HEAD] + p[P_TORSO]) / 2.0) / 2.0 <= 0.0 {
-                self.parts[P_TORSO] = self.parts[P_TORSO].max(10.0);
-                self.parts[P_HEAD] = self.parts[P_HEAD].max(10.0);
-            }
-        }
-        // Modern multiplayer: a non-lethal blow that would kill downs instead; a hit while down finishes.
-        crate::downed::intercept(&mut self.parts, damage_type);
-        self.total();
+    }
+
+    fn cry(&self, was_dead: bool, hurt: bool, damage_type: &str) {
         // Human.PlayDyingSound / PlayTakeHitSound (at most one cry every 0.5..1.5 s).
         if self.dead && !was_dead {
             crate::sound::play_owned(
@@ -330,7 +352,7 @@ impl PlayerHealth {
                 0.0,
                 crate::sound::random_pitch(),
             );
-        } else if !self.dead && d > 0.0 && self.in_water {
+        } else if !self.dead && hurt && self.in_water {
             // Human.PlayTakeHitSound in water: drowning gurgles (80%), anything else a small grunt.
             let snd = if damage_type == "Drowned" {
                 (crate::sound::frand() < 0.8).then_some("DeusExSounds.Player.MaleDrown")
@@ -350,7 +372,7 @@ impl PlayerHealth {
                     min_gap: 0.5 + crate::sound::frand(),
                 });
             }
-        } else if !self.dead && d > 0.0 && damage_type != "Drowned" {
+        } else if !self.dead && hurt && damage_type != "Drowned" {
             let snd = match damage_type {
                 "TearGas" | "HalonGas" => "DeusExSounds.Player.MaleEyePain".to_string(),
                 "PoisonGas" => "DeusExSounds.Player.MaleCough".to_string(),
@@ -378,7 +400,8 @@ impl PlayerHealth {
     /// Diegetic Healing: the treated part first (up to 100), what's left as HealPlayer spreads it.
     pub fn heal_part(&mut self, part: usize, n: f32) -> f32 {
         let i = part.min(5);
-        let take = (100.0 - self.parts[i]).max(0.0).min(n.max(0.0));
+        let most = crate::scripts::vitals::most(self).map_or(100.0, |m| m[i]);
+        let take = (most - self.parts[i]).max(0.0).min(n.max(0.0));
         self.parts[i] += take;
         self.total();
         take + self.heal(n - take)
@@ -386,6 +409,9 @@ impl PlayerHealth {
 
     /// HealPlayer: points go to the head first, then torso, right leg, left leg, right arm, left arm, each up to 100.
     pub fn heal(&mut self, n: f32) -> f32 {
+        if let Some(n) = crate::scripts::vitals::heal(self, n, false) {
+            return n;
+        }
         if n < 0.0 {
             // HealPlayer with a negative amount (zyme): taken off the parts in the same order.
             let mut left = -n;
@@ -546,13 +572,38 @@ pub fn player_health_ui(
     mut hud: ResMut<HudMessage>,
     mut flash: Single<&mut BackgroundColor, With<DamageFlash>>,
     mut has_save: Local<Option<(u64, String, bool)>>,
+    downs: Res<Takedowns>,
 ) {
     let _prof = crate::prof::scope("ai::player_health_ui");
     let dt = time.delta_secs();
     ph.flash = (ph.flash - dt).max(0.0);
     ph.drug_timer = (ph.drug_timer - dt).max(0.0);
+    if crate::scripts::vitals::on() {
+        let place = match level.0.level_info().and_then(|a| unreal_pkg::props::find(&a.props, "MissionLocation")) {
+            Some(unreal_pkg::props::Value::Str(s)) => s.as_str(),
+            _ => "",
+        };
+        crate::scripts::vitals::know(downs.log.iter().filter(|d| d.by_player && d.lethal).count() as i32, place);
+    }
     // UpdatePoison.
-    if ph.poison_counter > 0 && !ph.dead {
+    let theirs = !ph.dead && crate::scripts::vitals::on() && {
+        let (was, was_dead) = (ph.parts, ph.dead);
+        if GOD_MODE.load(std::sync::atomic::Ordering::Relaxed) {
+            ph.poison_counter = 0;
+        }
+        let done = crate::scripts::vitals::tick(&mut ph, dt);
+        if ph.poison_counter == 0 {
+            ph.poison_damage = 0.0;
+        }
+        let lost: f32 = was.iter().zip(ph.parts).map(|(a, b)| (a - b).max(0.0)).sum();
+        if lost > 0.0 {
+            ph.felt(was, lost, "PoisonEffect", DVec3::ZERO);
+            ph.dead |= ph.hp <= 0.0;
+            ph.cry(was_dead, true, "PoisonEffect");
+        }
+        done
+    };
+    if ph.poison_counter > 0 && !ph.dead && !theirs {
         ph.poison_timer += dt;
         if ph.poison_timer >= 2.0 {
             ph.poison_timer = 0.0;

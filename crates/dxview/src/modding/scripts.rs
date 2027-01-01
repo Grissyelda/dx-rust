@@ -15,6 +15,7 @@ pub mod arms;
 pub mod flesh;
 pub mod options;
 pub mod talents;
+pub mod vitals;
 pub mod wits;
 
 use crate::actors::Deco;
@@ -816,7 +817,7 @@ impl uvm::Host for World<'_> {
         if (arms::WEAPON.0..ACTORS).contains(&o.0) {
             return arms::ours(o, func.lower());
         }
-        o == PLAYER && matches!(func.lower(), "cansave" | "dosavegame")
+        o == PLAYER && (matches!(func.lower(), "cansave" | "dosavegame") || (matches!(func.lower(), "healplayer" | "takedamage" | "skillpointsadd" | "stoppoison") && vitals::on()))
     }
 
     fn class_of(&self, o: Obj) -> Option<Nm> {
@@ -873,6 +874,8 @@ impl uvm::Host for World<'_> {
                     "health" => Val::Int(self.ph.hp as i32),
                     "energy" => Val::Float(self.ph.energy),
                     "drugeffecttimer" => Val::Float(self.ph.drug_timer),
+                    "fullup" if vitals::on() => return vitals::look(var),
+                    "addictionmanager" if vitals::on() => Val::Obj(arms::DRUGS),
                     "credits" => Val::Int(self.inv.credits as i32),
                     "flagbase" => Val::Obj(FLAGS),
                     "rootwindow" => Val::Obj(ROOT),
@@ -995,6 +998,7 @@ impl uvm::Host for World<'_> {
                 "velocity" => crate::missions::player_req(PlayerReq::Push(d3(v) - self.player_vel)),
                 // The view and place are the player's own.
                 "viewrotation" if self.k.steering => self.steer(v.rot()),
+                "fullup" if vitals::on() => vitals::change(var, v),
                 "location" | "rotation" | "viewrotation" | "health" => {}
                 _ => return false,
             }
@@ -1141,6 +1145,9 @@ impl uvm::Host for World<'_> {
             }
         }
         let args = &*args;
+        if this == This::Obj(arms::DRUGS) && vitals::on() {
+            return Some(vitals::habit_call(self.ph, f.name, args).unwrap_or(Val::None));
+        }
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Val::None);
         // Functions of no object in particular.
         match name {
@@ -1436,6 +1443,9 @@ impl World<'_> {
             "getlevelinfo" => Some(self.of_class(Nm::new("DeusExLevelInfo")).first().map_or(Val::None, |o| Val::Obj(*o))),
             "healplayer" => {
                 // (amount, with the Medicine skill)
+                if let Some(n) = vitals::heal(self.ph, arg(0).float(), arg(1).truthy()) {
+                    return Some(Val::Int(n as i32));
+                }
                 let n = arg(0).float() * if arg(1).truthy() { crate::abilities::skill("SkillMedicine") } else { 1.0 };
                 Some(Val::Int(self.ph.heal(n) as i32))
             }

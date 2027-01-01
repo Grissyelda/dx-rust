@@ -91,6 +91,9 @@ pub enum PB {
     Activate,
     UseCell,
     HealAll,
+    /// An overhaul's Health screen: how he is doing, and his wounds one after another.
+    Status,
+    Traumas,
     Heal(usize),
     Part(usize),
     Skill(usize),
@@ -171,6 +174,8 @@ pub struct PersonaUi {
     perk_mode: u8,
     aug_sel: Option<usize>,
     health_sel: Option<usize>,
+    /// The wound shown, of those he has (an overhaul's).
+    trauma: Option<usize>,
     pressed: Option<PB>,
     status: String,
     status_t: f32,

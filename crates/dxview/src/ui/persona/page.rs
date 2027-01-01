@@ -69,7 +69,7 @@ pub fn page(
         SCREEN_SKILLS => skills_hits(ctx, ui, cx, cy, &mut hits),
         SCREEN_AUGS if med(ctx) => med_augs_hits(ctx, ui, cx, cy, &mut hits),
         SCREEN_AUGS => augs_hits(ctx, ui, cx, cy, &mut hits),
-        SCREEN_HEALTH => health_hits(ctx, cx, cy, &mut hits),
+        SCREEN_HEALTH => health_hits(ctx, ui.trauma, cx, cy, &mut hits),
         SCREEN_LOGS => {
             hits.push((PB::ClearLog, (cx + 10, cy + 384, 90, 16), true));
             hits.push((PB::Achievements, (cx + 104, cy + 384, 112, 16), true));
@@ -472,7 +472,24 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
             }
         }
         (SCREEN_AUGS, PB::UseCell) => return Some(Act::UseItem("BioelectricCell".into())),
-        (SCREEN_HEALTH, PB::Part(i)) => ui.health_sel = Some(i),
+        (SCREEN_HEALTH, PB::Part(i)) => {
+            ui.health_sel = Some(i);
+            ui.trauma = None;
+        }
+        (SCREEN_HEALTH, PB::Status) => {
+            ui.health_sel = None;
+            ui.trauma = None;
+            ui.scroll = 0;
+        }
+        (SCREEN_HEALTH, PB::Traumas) => {
+            let n = crate::scripts::vitals::wounds(ctx.ph).len();
+            ui.trauma = (n > 0).then(|| ui.trauma.map_or(0, |i| (i + 1) % n));
+            ui.scroll = 0;
+        }
+        (SCREEN_HEALTH, PB::HealAll) if ui.trauma.is_some() => {
+            cure(ctx, ui.trauma.unwrap_or(0));
+            ui.trauma = None;
+        }
         (SCREEN_HEALTH, PB::Heal(i)) => {
             let healed = heal_part(ctx, i, None, false);
             let lab = s_default(

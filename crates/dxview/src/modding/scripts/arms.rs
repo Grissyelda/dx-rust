@@ -384,6 +384,9 @@ impl World<'_> {
             // (All the rounds there are, those in the clip too.)
             return (var == "ammoamount").then(|| Val::Int((h.clip + h.pool) as i32));
         }
+        if o == DRUGS && vitals::on() {
+            return vitals::habits(Nm::new(var));
+        }
         if o != WEAPON {
             return None;
         }

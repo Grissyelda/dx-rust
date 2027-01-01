@@ -46,6 +46,17 @@ pub fn activate_pickup(
     let mut consumed = true;
     let mut msg = String::new();
     let mut weapons_spray = false;
+    // An overhaul's own way with what is eaten, drunk or put on a wound (scripts/vitals.rs).
+    if let Some((consumed, msg)) = match crate::healui::picked().filter(|_| kind == "MedKit") {
+        Some(_) => None,
+        None => crate::scripts::vitals::consume(ph, &class),
+    } {
+        if consumed && kind == "MedKit" {
+            crate::bodyfx::healed(crate::ai::P_TORSO);
+            crate::sound::play_player("DeusExSounds.Generic.MedicalHiss", 1.0, 256.0);
+        }
+        return UseResult { consumed, msg, spray: false };
+    }
     match crate::tnmitems::activate(&class, &cd, ph) {
         crate::tnmitems::Used::Consumed(msg) => return UseResult { consumed: true, msg, spray: false },
         crate::tnmitems::Used::Kept(msg) => return UseResult { consumed: false, msg, spray: false },
@@ -57,7 +68,8 @@ pub fn activate_pickup(
         // uc: MedKit.Activated:Begin
         "MedKit" => {
             // HealPlayer(healAmount, bUseMedicineSkill): x the Medicine skill's value.
-            let n = (d.unwrap_or(30.0) * crate::abilities::skill("SkillMedicine")).floor();
+            let n = d.unwrap_or(30.0);
+            let n = crate::scripts::vitals::skilled(ph, n).unwrap_or_else(|| (n * crate::abilities::skill("SkillMedicine")).floor());
             // Diegetic Healing (healui.rs): on the part picked on the body overlay; a plain use spreads the points
             // the original's way (HealPlayer).
             let picked = crate::healui::take_part();

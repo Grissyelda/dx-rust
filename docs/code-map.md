@@ -19,7 +19,7 @@ state or function a piece of code answers for.
 | `dxlauncher`, `dxlobby`, `dxbuilder` | The launcher, the lobby server, the release builder |
 | `dxandroid` | The Android shell round `dxview` |
 | `modkit`, `dxupdate` | Installing mods; looking for updates |
-| `uvm` | Runs the compiled scripts of mods in a closed box (the base game never uses it); `modding/scripts.rs` is its only way to the game; `modding/overhaul.rs` says which of an overhaul's changed classes run; `modding/scripts/arms.rs` runs its rules for the weapon in hand, `flesh.rs` for what a hit does, `talents.rs` reads its perks, `wits.rs` asks its functions how a pawn fights, hears, answers alarms and searches, `options.rs` holds its options screens and what was chosen in them |
+| `uvm` | Runs the compiled scripts of mods in a closed box (the base game never uses it); `modding/scripts.rs` is its only way to the game; `modding/overhaul.rs` says which of an overhaul's changed classes run; `modding/scripts/arms.rs` runs its rules for the weapon in hand, `flesh.rs` for what a hit does, `talents.rs` reads its perks, `wits.rs` asks its functions how a pawn fights, hears, answers alarms and searches, `vitals.rs` keeps the player's body by its rules, `options.rs` holds its options screens and what was chosen in them |
 | `dxtool` | Command-line look into packages and maps |
 
 `vendor/` holds three patched Bevy / winit crates; each has a `README.DXRUST.md` saying what differs.
