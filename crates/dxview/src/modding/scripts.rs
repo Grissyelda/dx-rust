@@ -461,6 +461,15 @@ const ACTORS: u32 = 16;
 /// Things scripts make.
 const MADE: u32 = 1 << 24;
 
+/// What the game reads from a placed thing's properties only when it comes to it, so that a script may still change it.
+const LIVE: [&str; 17] = [
+    "contents", "content2", "content3", "texttag", "textpackage", "imageclass", "baddtovault", "event", "tag", "keyidneeded", "itemname", "familiarname",
+    "unfamiliarname", "mindamagethreshold", "bexplosive", "explosiondamage", "explosionradius",
+];
+
+/// What scripts may change on cameras and turrets.
+const SECURITY: [&str; 8] = ["camerarange", "swingperiod", "swingangle", "maxrange", "pitchlimit", "firerate", "gunaccuracy", "gundamage"];
+
 /// Something a script made.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Made {
@@ -664,6 +673,21 @@ impl World<'_> {
             Value::Object(_) => Val::None,
             v => self.prog.value(blank(), v, kind),
         }
+    }
+
+    /// The zone an actor is in (its feet, its head), as the map's zone actors have them.
+    fn region(&self, o: Obj, part: &str) -> Option<Val> {
+        // (A pawn stands about 40 units up from its feet.)
+        let up = match part {
+            "footregion" => -40.0,
+            "headregion" => 32.0,
+            _ => 0.0,
+        };
+        let at = self.where_is(o)? + DVec3::new(0.0, 0.0, up);
+        let n = self.lvl.collision.zone_at(at).max(0);
+        let export = self.lvl.zone_rules.get(n as usize).map_or(0, |z| z.export);
+        let zone = self.lvl.actors.iter().position(|a| export > 0 && a.export == export).map_or(LEVEL, World::obj);
+        Some(Val::Struct(Arc::new(vec![(Nm::new("Zone"), Val::Obj(zone)), (Nm::new("ZoneNumber"), Val::Byte(n as u8))])))
     }
 
     fn where_is(&self, o: Obj) -> Option<DVec3> {
@@ -916,6 +940,9 @@ impl uvm::Host for World<'_> {
         if o.0 >= arms::WEAPON.0 && o.0 < ACTORS {
             return self.arm_get(o, low);
         }
+        if matches!(low, "region" | "footregion" | "headregion") && (o == PLAYER || o.0 >= ACTORS) {
+            return self.region(o, low);
+        }
         match o {
             PLAYER => {
                 if let Some(v) = (self.k.arm.is_some() || matches!(low, "perkmanager" | "augmentationsystem" | "skillsystem")).then(|| arms::helper(low)).flatten() {
@@ -1035,6 +1062,16 @@ impl uvm::Host for World<'_> {
         None
     }
 
+    fn goes_unheard(&self, o: Obj, var: Nm) -> bool {
+        // (`set` hands these on and lets the scripts keep them too.)
+        const HEARD: [&str; 17] = [
+            "groundspeed", "sightradius", "hearingthreshold", "baseaccuracy", "visibilitythreshold", "surpriseperiod", "enemytimeout", "emphitpoints",
+            "bindname", "multiskins", "skin", "hackstrength", "binitiallyactive", "proxradius", "minhealth",
+            // (Which picture it wears follows from it.)
+            "hitpoints", "skincolor",
+        ];
+        o.0 >= ACTORS && !HEARD.contains(&var.lower()) && !LIVE.contains(&var.lower()) && !SECURITY.contains(&var.lower())
+    }
     fn placed(&mut self, o: Obj, var: Nm) -> Option<Val> {
         let a = self.actor(o)?;
         let class = *self.k.classes.get(a)?;
@@ -1111,6 +1148,28 @@ impl uvm::Host for World<'_> {
             }
             return false;
         }
+        if LIVE.contains(&low) && !self.k.movers.contains_key(&a) {
+            let each = match v {
+                Val::Array(all) => all.iter().cloned().enumerate().collect(),
+                v => vec![(0, v.clone())],
+            };
+            for (i, v) in each {
+                let value = match &v {
+                    Val::None => Value::Path("None".into()),
+                    Val::Bool(b) => Value::Bool(*b),
+                    Val::Byte(b) => Value::Byte(*b),
+                    Val::Int(i) => Value::Int(*i),
+                    Val::Float(f) => Value::Float(*f),
+                    Val::Str(s) => Value::Str(s.to_string()),
+                    Val::Name(n) => Value::Name(n.as_str().to_string()),
+                    Val::Class(c) => Value::Path(self.prog.classes.get(c).map_or(c.as_str().to_string(), |k| format!("{}.{}", k.package, k.name))),
+                    Val::Asset(_, path) => Value::Path(path.as_str().to_string()),
+                    _ => continue,
+                };
+                crate::scriptworld::set_prop(a, Property { name: var.as_str().to_string(), index: i as u32, value });
+            }
+            return false;
+        }
         if self.decos.contains_key(&a) {
             if low == "bhidden" {
                 crate::scriptworld::push(ActorReq::Hide(one(a), v.truthy()));
@@ -1122,6 +1181,8 @@ impl uvm::Host for World<'_> {
                 }
                 // Shrunk to nothing is how scripts take a thing away without destroying it.
                 "drawscale" if v.float() < 0.01 => crate::scriptworld::push(ActorReq::Destroy(one(a))),
+                "hitpoints" => crate::destruct::set_hit_points(a, v.float()),
+                _ if SECURITY.contains(&low) => crate::security::number(a, SECURITY.into_iter().find(|w| *w == low).unwrap_or(""), v.float()),
                 "hackstrength" => crate::devices::set_strength_of(a, v.float() as f64),
                 _ => {}
             }
@@ -1132,6 +1193,12 @@ impl uvm::Host for World<'_> {
                 crate::grenades::set_reach(a, v.float() as f64);
             }
             return false;
+        }
+        if let Some(w) = SECURITY.into_iter().find(|w| *w == low) {
+            crate::security::number(a, w, v.float());
+        }
+        if let Some(w) = ["precipdensity", "noisevolume", "bweatheractive"].into_iter().find(|w| *w == low) {
+            crate::weather::told(a, w, v.float());
         }
         if let Some(&m) = self.k.movers.get(&a) {
             let rt = &mut self.movers.rt[m];
@@ -2027,6 +2094,13 @@ pub fn script_system(
             w.k.gone = back.gone.into_iter().collect();
             *live = placed;
             live.extend(w.k.made.iter().filter(|(_, m)| m.kind == MadeKind::Script).map(|(o, _)| *o));
+            // What they had changed on placed things, told again.
+            for (o, n, v) in vm.all_vars() {
+                let low = n.lower();
+                if o.0 >= ACTORS && (LIVE.contains(&low) || SECURITY.contains(&low) || matches!(low, "hitpoints" | "precipdensity" | "noisevolume" | "bweatheractive")) {
+                    uvm::Host::set(&mut w, o, n, &v);
+                }
+            }
         } else {
             if let Some(c) = script {
                 vm.add(MISSION_SCRIPT, c, []);

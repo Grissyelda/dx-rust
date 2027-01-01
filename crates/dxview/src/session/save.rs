@@ -130,6 +130,9 @@ fn next_autosave() -> PathBuf {
 
 /// Autosave as soon as it's safe (not on the menu maps, not dead, no conversation, the level restored).
 pub fn autosave(reason: &str) {
+    if crate::questrun::checking() {
+        return;
+    }
     // The Nameless Mod's Auto-saving option.
     if crate::tnmmode::active() && !crate::tnmmode::option("bUseAutosave") {
         return;

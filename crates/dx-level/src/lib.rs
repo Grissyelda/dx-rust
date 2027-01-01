@@ -187,7 +187,9 @@ pub struct LevelStats {
     /// Faces drawn as a fan round their centre for a neighbour's vertex on an edge (tjunc.rs).
     pub tjunction_faces: usize,
     pub textures: usize,
+    /// Faces whose texture isn't there, and which textures those are.
     pub missing_textures: usize,
+    pub missing_names: std::collections::BTreeSet<String>,
     pub skipped_invisible: usize,
     pub skipped_backdrop: usize,
     pub actors: usize,
@@ -205,6 +207,8 @@ pub struct ZoneEcho {
 /// One BSP zone's ZoneInfo rules.
 #[derive(Clone, Debug, Default)]
 pub struct ZoneRule {
+    /// The zone actor (ActorInfo::export; 0: the zone is the level's own).
+    pub export: i32,
     pub tag: String,
     /// bPainZone at the start.
     pub pain: bool,

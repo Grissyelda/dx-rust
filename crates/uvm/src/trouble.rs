@@ -16,6 +16,8 @@ pub enum Kind {
     Nothing,
     /// A variable of an object the game doesn't keep: its starting value was given. (Only when looking closely.)
     Assumed,
+    /// Something a script set on an object in the world that the game didn't take over. (Only when looking closely.)
+    Kept,
 }
 
 /// Seen where, by whom, how often.
@@ -72,6 +74,11 @@ pub fn note(kind: Kind, class: Nm, name: Nm, by: (Nm, Nm), more: impl FnOnce() -
             seen.insert((kind, class, name, by), Seen { kind, class, name, by, map, times: 1, more: more() });
         }
     }
+}
+
+/// How many different things went wrong so far (what was only noted for a closer look aside).
+pub fn faults() -> u64 {
+    list().iter().filter(|s| matches!(s.kind, Kind::Unmet | Kind::Stopped | Kind::Nothing)).count() as u64
 }
 
 /// Counts up whenever something new was noted.

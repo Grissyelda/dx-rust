@@ -207,6 +207,9 @@ fn prefetch_tick(world: &mut World) {
 
 /// Go to `map` (file name; ".dx" added if missing).
 pub fn request(map: &str, goal: Goal) {
+    if crate::questrun::holds(map) {
+        return;
+    }
     crate::platform::note_mem(&format!("map requested: {map}"));
     // Multiplayer: a joiner goes where the host goes, and only then; the host takes everyone along.
     if matches!(goal, Goal::Travel(_)) && !crate::netplay::may_travel() {
@@ -409,6 +412,7 @@ pub fn loader_system(world: &mut World) {
         }
         Err(e) => {
             eprintln!("loader: can't load {}: {e}", job.map);
+            crate::questrun::note(format!("{e}"));
             world.resource_mut::<Time<Virtual>>().unpause();
             let mut hud = world.resource_mut::<crate::movers::HudMessage>();
             hud.text = format!("Can't load {}", job.map);

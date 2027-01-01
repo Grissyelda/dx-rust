@@ -54,6 +54,9 @@ enum Row {
     Assets,
 }
 
+/// The row of a running mod's page that looks at every map of it.
+const CHECK_ROW: &str = "Check All Its Maps";
+
 /// The map a new game starts on, picked on a mod's page (cleared when a plain new game is started).
 static START_MAP: Mutex<Option<String>> = Mutex::new(None);
 
@@ -282,6 +285,7 @@ impl ModsView {
         let mut v = vec![vec![m.name(), on.to_string()]];
         if Self::running(m) || Self::playing(m) {
             v.push(vec!["What came up while playing it".into(), "logs/mod-report.txt".into()]);
+            v.push(vec![CHECK_ROW.into(), "a few seconds on each".into()]);
         }
         match self.report(m) {
             None => v.push(vec!["Looking it over...".into(), String::new()]),
@@ -301,9 +305,29 @@ impl ModsView {
         if r.verdict() == Verdict::Overhaul {
             return None;
         }
-        // The page's rows (detail_rows): its name, the starting maps, the report, the other maps.
-        let i = self.sel?.checked_sub(1)?;
+        // The page's rows (detail_rows): its name and what's ahead of them, the starting maps, the report, the other maps.
+        let i = self.sel?.checked_sub(if self.other().is_some_and(Self::running) { 3 } else { 1 })?;
         r.start_maps.get(i).or_else(|| r.later_maps.get(i.checked_sub(r.start_maps.len() + r.rows().len())?)).cloned()
+    }
+
+    /// The selected row checks the mod's maps.
+    fn check_row(&self) -> bool {
+        self.detail.is_some() && self.sel == Some(2) && self.other().is_some_and(|m| Self::running(m) || Self::playing(m))
+    }
+
+    /// The Nameless Mod's row, while it's the game being played.
+    fn nameless_playing(&self) -> bool {
+        self.entry().is_some_and(|e| e.id == "tnm") && unreal_pkg::tnm::active().is_some()
+    }
+
+    /// Goes through every map of the mod in use, a few seconds on each (questrun.rs); what it finds is in the report.
+    fn check_maps(&mut self, maps: Vec<String>) -> Option<(String, bool)> {
+        if maps.is_empty() {
+            return Some(("It brings no maps of its own.".into(), false));
+        }
+        crate::questrun::check(maps);
+        crate::menus::close_all();
+        None
     }
 
     /// A map was picked to play (asked once).
@@ -325,6 +349,9 @@ impl ModsView {
             let file = b.adding && b.target(self.sel).is_some_and(|p| p.is_file());
             (if file { "Install" } else { "Open" }, if b.adding { "Add This" } else { "Use This Folder" }, "Back")
         } else if self.detail.is_some() {
+            if self.check_row() {
+                return ("Check", "Check", "Back");
+            }
             if let Some(m) = self.other().filter(|m| self.is_overhaul(m)) {
                 let play = if Self::playing(m) { "Play Deus Ex" } else { "Play It" };
                 return (play, play, "Back");
@@ -344,7 +371,7 @@ impl ModsView {
         } else if self.assets_row() {
             ("Choose...", "Scan Again", "Forget")
         } else {
-            (self.main_label(), "Get It", "Remove")
+            (self.main_label(), if self.nameless_playing() { "Check Its Maps" } else { "Get It" }, "Remove")
         }
     }
 
@@ -353,6 +380,9 @@ impl ModsView {
         if let Some(b) = &self.browse {
             let Some(dir) = b.target(self.sel) else { return Some(("Pick a folder first.".into(), false)) };
             return if b.adding { self.add(dir) } else { self.use_assets(dir) };
+        }
+        if self.check_row() {
+            return self.play_map();
         }
         if let Some(m) = self.other().cloned() {
             return self.toggle_other(m);
@@ -363,6 +393,9 @@ impl ModsView {
         if self.assets_row() {
             let Some(dir) = self.assets.clone() else { return Some(("No Mod Assets folder is set: Choose... picks one.".into(), false)) };
             return self.use_assets(dir);
+        }
+        if self.nameless_playing() {
+            return self.check_maps(crate::questrun::mod_maps());
         }
         self.page().map(|t| (t, false))
     }
@@ -494,6 +527,10 @@ impl ModsView {
 
     /// Start a new game on the map picked on a mod's page.
     fn play_map(&mut self) -> Option<(String, bool)> {
+        if self.check_row() {
+            let r = self.report(self.other()?)?;
+            return self.check_maps(crate::questrun::worth_checking(r.maps_new.iter().chain(&r.maps_replaced)));
+        }
         if let Some(m) = self.other().filter(|m| self.is_overhaul(m)) {
             return Some(Self::switch_game(m));
         }
@@ -616,6 +653,9 @@ impl ModsView {
             return format!(
                 "One folder holding every mod, each in its own folder (the launcher's Mod Assets row), for any platform. {at} Choose... browses for it; Scan Again checks it; Forget clears it."
             );
+        }
+        if self.check_row() {
+            return "Loads every map it brings and stays a few seconds on each (Esc stops). What doesn't work is listed in logs/mod-check.txt. Nothing is saved.".into();
         }
         if let Some(m) = self.other() {
             if self.start_map().is_some() {

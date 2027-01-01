@@ -105,71 +105,116 @@ pub fn snow_step() -> Option<String> {
     Some(g[i].clone())
 }
 
-/// Each BSP zone's precipitation (None for zones that aren't PrecipitationZones).
+/// What a mod's scripts set on the precipitation actors of this map: (actor, variable) -> value.
+static TOLD: std::sync::Mutex<Vec<(usize, &'static str, f32)>> = std::sync::Mutex::new(Vec::new());
+/// Something in there changed: the zones are to be gone through again.
+static TOLD_NEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A script changed how hard it rains (or how loud, or whether) where this actor stands.
+pub fn told(actor: usize, var: &'static str, v: f32) {
+    let Ok(mut t) = TOLD.lock() else { return };
+    match t.iter_mut().find(|x| x.0 == actor && x.1 == var) {
+        Some(x) if (x.2 - v).abs() < 0.2 => return,
+        Some(x) => x.2 = v,
+        None => t.push((actor, var, v)),
+    }
+    TOLD_NEW.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn told_of(actor: usize, var: &str) -> Option<f32> {
+    TOLD.lock().ok()?.iter().find(|x| x.0 == actor && x.1 == var).map(|x| x.2)
+}
+
+/// Each BSP zone's precipitation (None for zones without). The zone is a PrecipitationZone itself, or (later versions
+/// of the mod) a PrecipitationInfo stands in it.
 // uc: PrecipitationZone.StartPrecipitator, PrecipitationZone.StartSound
 pub fn precip_zones(lvl: &dx_level::Level, classes: &mut unreal_pkg::classes::ClassDb) -> Vec<Option<Precip>> {
-    use unreal_pkg::props::{find, Value};
-    lvl.zone_rules
+    let mut v: Vec<Option<Precip>> = lvl
+        .zone_rules
         .iter()
         .map(|z| {
-            if z.class.is_empty() || !classes.ancestry(&z.class).iter().any(|c| c == "precipitationzone") {
-                return None;
-            }
-            let d = classes.defaults(&z.class);
-            let get = |k: &str| find(&z.props, k).or_else(|| find(&d, k)).cloned();
-            let f = |k: &str, def: f32| match get(k) {
-                Some(Value::Float(v)) => v,
-                Some(Value::Int(v)) => v as f32,
-                Some(Value::Byte(v)) => v as f32,
-                _ => def,
-            };
-            let b = |k: &str| matches!(get(k), Some(Value::Bool(true)));
-            let path = |k: &str| match get(k) {
-                Some(Value::Path(p)) if !p.eq_ignore_ascii_case("None") => Some(p),
-                _ => None,
-            };
-            let wind = match get("Wind") {
-                Some(Value::Vector(v)) => DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64),
-                _ => DVec3::ZERO,
-            };
-            let class = path("PrecipClass").unwrap_or_default();
-            let gen = path("PrecipitatorClass").unwrap_or_default();
-            let snow = crate::util::contains_ci(&gen, "snow") || crate::util::contains_ci(&class, "snowflake");
-            let short = class.rsplit('.').next().unwrap_or("").to_string();
-            let texture = match find(&classes.defaults(&short), "Texture") {
-                Some(Value::Path(p)) => p.clone(),
-                _ => if snow { "precipitation.Skins.snowflake".into() } else { "Precipitation.Skins.Raindrop".into() },
-            };
-            let freq = f("PrecipFreq", 0.01).max(0.001);
-            let noise = path("PrecipNoise");
-            let mult = f("NoiseMult", 0.0);
-            Some(Precip {
-                active: b("bWeatherActive"),
-                rate: f("PrecipDensity", 7.0) / freq,
-                freq,
-                rad: f("PrecipRad", 650.0).max(64.0) as f64,
-                wind,
-                blizzard: b("bBlizzard"),
-                snow,
-                noise_vol: if noise.is_some() && mult >= 1.0 { f("NoiseVolume", 0.0) / 255.0 * mult.min(2.0) } else { 0.0 },
-                noise,
-                splashy: b("bSplashyFeet"),
-                texture,
-                steps: {
-                    let mut v: Vec<(u32, String)> = d
-                        .iter()
-                        .filter(|p| p.name.eq_ignore_ascii_case("SnowSteps"))
-                        .filter_map(|p| match &p.value {
-                            Value::Path(s) if !s.eq_ignore_ascii_case("None") => Some((p.index, s.clone())),
-                            _ => None,
-                        })
-                        .collect();
-                    v.sort_by_key(|x| x.0);
-                    v.into_iter().map(|x| x.1).collect()
-                },
-            })
+            let is = !z.class.is_empty() && classes.ancestry(&z.class).iter().any(|c| c == "precipitationzone");
+            is.then(|| precip_of(&z.class, &z.props, None, classes))
         })
-        .collect()
+        .collect();
+    for (i, zone) in infos(lvl, "PrecipitationInfo") {
+        let a = &lvl.actors[i];
+        if let Some(z) = v.get_mut(zone).filter(|z| z.is_none()) {
+            *z = Some(precip_of(&a.class, &a.props, Some(i), classes));
+        }
+    }
+    v
+}
+
+/// The actors of a class that speak for the zone they stand in: (actor, zone).
+fn infos(lvl: &dx_level::Level, class: &str) -> Vec<(usize, usize)> {
+    let at = |a: &dx_level::actors::ActorInfo| {
+        let l = a.location();
+        lvl.collision.zone_at(DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64))
+    };
+    let all = lvl.actors.iter().enumerate().filter(|(_, a)| crate::classtree::is_a(&a.class, class));
+    all.map(|(i, a)| (i, at(a))).filter(|(_, z)| *z > 0).map(|(i, z)| (i, z as usize)).collect()
+}
+
+/// The precipitation this zone or info asks for. `told`: the actor, for what scripts have changed since.
+fn precip_of(class: &str, props: &[unreal_pkg::props::Property], told: Option<usize>, classes: &mut unreal_pkg::classes::ClassDb) -> Precip {
+    use unreal_pkg::props::{find, Value};
+    let d = classes.defaults(class);
+    let get = |k: &str| find(props, k).or_else(|| find(&d, k)).cloned();
+    let f = |k: &str, def: f32| match get(k) {
+        Some(Value::Float(v)) => v,
+        Some(Value::Int(v)) => v as f32,
+        Some(Value::Byte(v)) => v as f32,
+        _ => def,
+    };
+    let b = |k: &str| matches!(get(k), Some(Value::Bool(true)));
+    let path = |k: &str| match get(k) {
+        Some(Value::Path(p)) if !p.eq_ignore_ascii_case("None") => Some(p),
+        _ => None,
+    };
+    let wind = match get("Wind") {
+        Some(Value::Vector(v)) => DVec3::new(v[0] as f64, v[1] as f64, v[2] as f64),
+        _ => DVec3::ZERO,
+    };
+    let class = path("PrecipClass").unwrap_or_default();
+    let gen = path("PrecipitatorClass").unwrap_or_default();
+    let snow = crate::util::contains_ci(&gen, "snow") || crate::util::contains_ci(&class, "snowflake");
+    let short = class.rsplit('.').next().unwrap_or("").to_string();
+    let texture = match find(&classes.defaults(&short), "Texture") {
+        Some(Value::Path(p)) => p.clone(),
+        _ => if snow { "precipitation.Skins.snowflake".into() } else { "Precipitation.Skins.Raindrop".into() },
+    };
+    let freq = f("PrecipFreq", 0.01).max(0.001);
+    let noise = path("PrecipNoise");
+    let mult = f("NoiseMult", 0.0);
+    let density = told.and_then(|a| told_of(a, "precipdensity")).unwrap_or_else(|| f("PrecipDensity", 7.0));
+    let loud = told.and_then(|a| told_of(a, "noisevolume")).unwrap_or_else(|| f("NoiseVolume", 0.0));
+    let on = told.and_then(|a| told_of(a, "bweatheractive")).map_or_else(|| b("bWeatherActive"), |v| v != 0.0);
+    Precip {
+        active: on,
+        rate: density / freq,
+        freq,
+        rad: f("PrecipRad", 650.0).max(64.0) as f64,
+        wind,
+        blizzard: b("bBlizzard"),
+        snow,
+        noise_vol: if noise.is_some() && mult >= 1.0 { loud / 255.0 * mult.min(2.0) } else { 0.0 },
+        noise,
+        splashy: b("bSplashyFeet"),
+        texture,
+        steps: {
+            let mut v: Vec<(u32, String)> = d
+                .iter()
+                .filter(|p| p.name.eq_ignore_ascii_case("SnowSteps"))
+                .filter_map(|p| match &p.value {
+                    Value::Path(s) if !s.eq_ignore_ascii_case("None") => Some((p.index, s.clone())),
+                    _ => None,
+                })
+                .collect();
+            v.sort_by_key(|x| x.0);
+            v.into_iter().map(|x| x.1).collect()
+        },
+    }
 }
 
 /// A PrecipitationShelter's line of precipitation (seen through its doors and windows): from one PrecipitationNode
@@ -207,13 +252,17 @@ pub fn shelters(lvl: &dx_level::Level, classes: &mut unreal_pkg::classes::ClassD
             (name(&a.props, "Tag"), name(&a.props, "Event"), DVec3::new(l[0] as f64, l[1] as f64, l[2] as f64), matches!(find(&a.props, "bNullNode"), Some(Value::Bool(true))), rad)
         })
         .collect();
+    let standing = infos(lvl, "PrecipitationShelter");
     lvl.zone_rules
         .iter()
-        .map(|z| {
-            if z.class.is_empty() || !classes.ancestry(&z.class).iter().any(|c| c == "precipitationshelter") {
-                return None;
-            }
-            let first = name(&z.props, "FirstNodeTag");
+        .enumerate()
+        .map(|(zi, z)| {
+            let props = if !z.class.is_empty() && classes.ancestry(&z.class).iter().any(|c| c == "precipitationshelter") {
+                &z.props
+            } else {
+                &lvl.actors[standing.iter().find(|s| s.1 == zi)?.0].props
+            };
+            let first = name(props, "FirstNodeTag");
             let mut cur = nodes.iter().position(|n| !first.is_empty() && n.0.eq_ignore_ascii_case(&first))?;
             let mut segs = Vec::new();
             for _ in 0..64 {
@@ -488,8 +537,11 @@ pub fn weather_system(
         *st = WeatherState::default();
         st.seed = seed ^ 0x5EED_F00D_1234;
         st.profile = profile(&lvl.name);
-        // The Nameless Mod: the map's own PrecipitationZones decide (its Forum City rain, the ABI snow).
-        if crate::tnmmode::active() {
+        // The map's own precipitation decides where a mod placed some (The Nameless Mod's Forum City rain and ABI
+        // snow, GMDX's rain over New York).
+        let places = ["PrecipitationZone", "PrecipitationInfo", "PrecipitationShelter"];
+        if crate::tnmmode::active() || lvl.actors.iter().any(|a| places.iter().any(|p| crate::classtree::is_a(&a.class, p))) {
+            TOLD_NEW.store(false, std::sync::atomic::Ordering::Relaxed);
             let z = precip_zones(lvl, &mut assets.classes);
             st.profile = z.iter().any(|p| p.is_some()).then_some(Profile { max: 0.0, wind: DVec3::ZERO });
             let n = z.iter().flatten().count();
@@ -507,6 +559,11 @@ pub fn weather_system(
             }
             st.precip = Some(z);
         }
+    }
+    if st.precip.is_some() && TOLD_NEW.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        let z = precip_zones(lvl, &mut assets.classes);
+        st.shelters = shelters(lvl, &mut assets.classes, &z);
+        st.precip = Some(z);
     }
     let tnm = st.precip.is_some();
     // The drawn-roof map: built on the map's first frame (under the loading screen) whenever the map can rain, not
@@ -1032,6 +1089,9 @@ fn look_for_sky(st: &mut WeatherState, lvl: &dx_level::Level, eye: DVec3) {
 
 /// A new map is going in: nothing to keep (the state is a Local reset by loader::new_map).
 pub fn reset_level() {
+    if let Ok(mut t) = TOLD.lock() {
+        t.clear();
+    }
     if let Ok(mut d) = DENSITY.lock() {
         *d = 0.0;
     }

@@ -37,6 +37,9 @@ pub fn reset_level() {
     if let Ok(mut q) = REQS.lock() {
         q.clear();
     }
+    if let Ok(mut q) = PROPS.lock() {
+        q.clear();
+    }
 }
 
 /// What a save keeps: every hidden actor.
@@ -104,6 +107,32 @@ fn tag_of(p: &[unreal_pkg::props::Property]) -> String {
 /// Turning decorations: (entity, goal yaw, rate per second).
 #[derive(Default)]
 pub struct Turning(Vec<(Entity, i32, f64)>);
+
+/// Properties scripts gave placed things, to be written where the game reads a thing's properties from.
+static PROPS: std::sync::Mutex<Vec<(usize, unreal_pkg::props::Property)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_prop(actor: usize, p: unreal_pkg::props::Property) {
+    if let Ok(mut q) = PROPS.lock() {
+        q.push((actor, p));
+    }
+}
+
+/// Something waits for `props_system`.
+pub fn props_waiting() -> bool {
+    PROPS.lock().is_ok_and(|q| !q.is_empty())
+}
+
+/// First (run only when something waits: it takes the level for itself).
+pub fn props_system(mut level: ResMut<LevelRes>) {
+    for (a, p) in PROPS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        let Some(a) = level.0.actors.get_mut(a) else { continue };
+        a.props.retain(|x| !(x.index == p.index && x.name.eq_ignore_ascii_case(&p.name)));
+        // (Nothing there: no such property.)
+        if !matches!(&p.value, unreal_pkg::props::Value::Path(x) if x == "None") {
+            a.props.push(p);
+        }
+    }
+}
 
 #[allow(clippy::type_complexity)]
 pub fn scriptworld_system(

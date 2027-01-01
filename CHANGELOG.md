@@ -12,6 +12,15 @@
 - **A report of every mod you play**: `logs/mod-report.txt` in the data folder says what the mod's scripts asked for that
   DX RUST can't do yet, which were stopped, what they looked for and didn't find, and which of the mod's code never ran,
   with who asked and on which map. Send it along with a bug report about a mod. (`DXVIEW_MODREPORT=1` looks closer.)
+- **Check all of a mod's maps in one go**: a mod in use has *Check All Its Maps* on its page in *Settings > Mods* (The Nameless Mod:
+  *Check Its Maps* on its row). Every map it brings is loaded and played for a few seconds, one after the other, and
+  `logs/mod-check.txt` says of each whether it loads and how fast, who is in it, which textures and kinds of things can't be
+  found, and which exits lead to maps that aren't there. Esc stops it; nothing is saved.
+- **Where a mod and DX RUST go apart**: the check also lists what a mod's scripts change on the things in the world that DX
+  RUST goes on with in its own way. The first round of it put these right: GMDX's rain and snow fall where its maps
+  place them, as hard as it says (and any other mod's made with Precipitation); its difficulty sets how far cameras and
+  turrets see and how much they take; what scripts put in crates, write on datacubes or rename is what you find; and
+  scripts know which zone a thing stands in.
 - **Overhauls play as games of their own** (early): a mod that changes the game's own code, such as GMDX: Augmented
   Edition, starts from its *Play It* button in *Settings > Mods* or the launcher's *Game* row, from your own copy, with
   its own saves. Its maps, items, people, numbers, looks, difficulty menu, mission scripts and new triggers and objects
@@ -57,7 +66,7 @@
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.
-- **Most of GMDX's options now do what they say**: 109 of its 167 gameplay and quality-of-life options (28 before), and 22 of its
+- **Most of GMDX's options now do what they say**: 109 of its 167 gameplay and quality-of-life options (29 before), and 22 of its
   29 playthrough modifiers. Among them: the coloured borders, counts and titles on what you look at; the 12-slot belt
   (- and = pick its last two), ammo in colours, MAGS, loaded ammo and how you stand on the HUD; hit markers; goals and
   pinned notes on the screen; left click that takes out the tool a lock, device or crate needs; double clicks to put away and

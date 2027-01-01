@@ -84,6 +84,11 @@ pub fn request_close_all() -> bool {
     true
 }
 
+/// Close every menu window, wherever it is open.
+pub fn close_all() {
+    CLOSE_ALL.store(true, Ordering::Relaxed);
+}
+
 /// A menu is up (the HUD hides, the game gets no input).
 pub fn open() -> bool {
     OPEN.load(Ordering::Relaxed)

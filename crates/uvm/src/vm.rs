@@ -42,6 +42,11 @@ pub trait Host {
     fn placed(&mut self, _o: Obj, _var: Nm) -> Option<Val> {
         None
     }
+    /// The object is a thing in the game's world (not a stand-in some question is asked of), and the game goes on
+    /// without what a script sets here.
+    fn goes_unheard(&self, _o: Obj, _var: Nm) -> bool {
+        false
+    }
     /// The script changed a variable. False: the script engine keeps it.
     fn set(&mut self, o: Obj, var: Nm, v: &Val) -> bool;
     /// An engine function, or one of the original game's own. Arguments changed here go back to the caller (out
@@ -302,6 +307,11 @@ impl Vm {
         self.objs.get(&o).map(|i| i.vars.iter().map(|(k, v)| (*k, v.clone())).collect()).unwrap_or_default()
     }
 
+    /// The same for every object.
+    pub fn all_vars(&self) -> Vec<(Obj, Nm, Val)> {
+        self.objs.iter().flat_map(|(o, i)| i.vars.iter().map(move |(k, v)| (*o, *k, v.clone()))).collect()
+    }
+
     // ---- Saving ----
 
     pub fn save(&self) -> VmSave {
@@ -348,6 +358,22 @@ impl Vm {
 
     pub fn set(&mut self, host: &mut dyn Host, o: Obj, var: Nm, v: Val) {
         if !host.set(o, var, &v) {
+            if trouble::closely() && host.goes_unheard(o, var) {
+                if let Some(class) = self.class_of(host, o) {
+                    let was = self.objs.get(&o).and_then(|i| i.vars.get(&var)).cloned().or_else(|| host.placed(o, var)).unwrap_or_else(|| self.class_var(class, var));
+                    // (A mesh or texture is named with or without its package.)
+                    let short = |v: &Val| v.text().trim_end_matches('\'').rsplit(['.', '\'']).next().unwrap_or("").to_ascii_lowercase();
+                    let same = match (&was, &v) {
+                        (Val::Float(a), Val::Float(b)) => (a - b).abs() < 1e-4 * b.abs().max(1.0),
+                        (Val::Float(_) | Val::Int(_), Val::Float(_) | Val::Int(_)) => was.float() == v.float(),
+                        (Val::Vec(_), _) | (Val::Rot(_), _) | (Val::Array(_), _) => format!("{was:?}") == format!("{v:?}"),
+                        _ => short(&was) == short(&v) || (!was.truthy() && !v.truthy()),
+                    };
+                    if !same {
+                        trouble::note(Kind::Kept, class, var, self.asker(), || v.text());
+                    }
+                }
+            }
             self.inst(host, o).vars.insert(var, v);
         }
     }

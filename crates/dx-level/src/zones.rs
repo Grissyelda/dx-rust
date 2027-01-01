@@ -194,6 +194,7 @@ fn rules(pkg: &Package, model: &objects::Model, classes: &mut ClassDb) -> Vec<Zo
                 _ => [0.0; 3],
             };
             ZoneRule {
+                export: za,
                 tag: name("Tag"),
                 pain: b("bPainZone"),
                 dps: match props::find(&ps, "DamagePerSec") {

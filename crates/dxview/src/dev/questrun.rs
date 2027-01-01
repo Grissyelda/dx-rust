@@ -61,6 +61,26 @@ pub fn all_maps(root: &std::path::Path) -> Vec<String> {
     v
 }
 
+/// Maps worth a check: not the title map, nor the intro and the endings (cut scenes that leave by themselves).
+pub fn worth_checking<'a>(files: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut v: Vec<String> = files
+        .map(|f| f.rsplit_once('.').map_or(f.as_str(), |x| x.0).to_string())
+        .filter(|m| !m.eq_ignore_ascii_case("DX") && !crate::util::contains_ci(m, "Intro") && !crate::util::starts_with_ci(m, "99_"))
+        .collect();
+    v.sort_by_key(|a| a.to_ascii_lowercase());
+    v.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    v
+}
+
+/// The maps the mod being played brings (its folders are laid over the game's).
+pub fn mod_maps() -> Vec<String> {
+    let mut dirs = unreal_pkg::paths::overlays();
+    dirs.extend(unreal_pkg::anymod::active().into_iter().chain(unreal_pkg::anymod::overhaul()).filter_map(|m| unreal_pkg::anymod::root_of(&m.path)));
+    let root = unreal_pkg::paths::root().unwrap_or_default();
+    let all: Vec<String> = dirs.iter().filter(|d| **d != root).flat_map(|d| all_maps(d)).collect();
+    worth_checking(all.iter())
+}
+
 /// The mission a map belongs to, from its name ("05_NYC_UNATCOHQ" -> 5; DX / 00_ -> 0).
 pub fn mission_of(map: &str) -> i32 {
     map.split('_').next().and_then(|n| n.parse().ok()).unwrap_or(0)
@@ -143,6 +163,69 @@ struct Run {
     last_mission: i32,
     /// Raindrops counted when the map was asked for.
     drops: u64,
+    /// A check of a mod's maps from its page (`check`), not the unattended run: for the report, then back to the title.
+    check: bool,
+    /// Things the report knew when the map was asked for.
+    known: u64,
+}
+
+/// The maps of a mod to look at, one after the other, as asked for on its page.
+static CHECK: Mutex<Option<Vec<String>>> = Mutex::new(None);
+
+pub fn check(maps: Vec<String>) {
+    if let Ok(mut c) = CHECK.lock() {
+        *c = Some(maps);
+    }
+}
+
+/// How long a check stays on each map.
+const CHECK_SECS: f64 = 8.0;
+/// How long one may take to load before it counts as failed.
+const LOAD_SECS: f64 = 60.0;
+
+/// A check goes from map to map: what the maps themselves would go to only counts as a note.
+pub fn holds(map: &str) -> bool {
+    if !CHECKING.load(std::sync::atomic::Ordering::Relaxed) || OURS.swap(false, std::sync::atomic::Ordering::Relaxed) {
+        return false;
+    }
+    note(format!("goes on to {map}"));
+    true
+}
+
+/// What the last check came to, still to be said.
+static TOLD: Mutex<Option<String>> = Mutex::new(None);
+static CHECKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static OURS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A check is under way: nothing is saved or earned.
+pub fn checking() -> bool {
+    CHECKING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+fn go(map: &str, goal: crate::loader::Goal) {
+    OURS.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::loader::request(map, goal);
+}
+
+/// Map exits to maps that are in neither the mod nor the game.
+fn dead_ends(lvl: &dx_level::Level, root: &std::path::Path) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for a in &lvl.actors {
+        let dest = ["DestMap", "URL"].iter().find_map(|k| match unreal_pkg::props::find(&a.props, k) {
+            Some(unreal_pkg::props::Value::Str(s)) if !s.trim().is_empty() => Some(s.clone()),
+            _ => None,
+        });
+        let Some(d) = dest else { continue };
+        let m = d.split(['#', '?']).next().unwrap_or("").trim().trim_end_matches(".dx").to_string();
+        if m.is_empty() || !m.contains('_') {
+            continue;
+        }
+        let f = root.join("Maps").join(format!("{m}.dx"));
+        if !unreal_pkg::paths::exists(&f) && !out.contains(&m) {
+            out.push(m);
+        }
+    }
+    out
 }
 
 static RUN: Mutex<Option<Run>> = Mutex::new(None);
@@ -160,6 +243,7 @@ pub fn quest_system(
     npcs: Query<&crate::ai::Npc>,
     mut exit: MessageWriter<AppExit>,
     mut started: Local<bool>,
+    keys: Res<ButtonInput<KeyCode>>,
 ) {
     let _prof = crate::prof::scope("questrun::quest_system");
     let lvl = &level.0;
@@ -202,13 +286,13 @@ pub fn quest_system(
     // The unattended run.
     if !*started {
         *started = true;
+        // Developer aid: the check as Settings > Mods starts it ("all": every map of the mod being played).
+        if let Some(v) = env_val!("DXVIEW_CHECK") {
+            check(if v == "all" { mod_maps() } else { v.split(',').map(|s| s.to_string()).collect() });
+        }
         if let Some(v) = env_val!("DXVIEW_QUESTRUN") {
             let maps: Vec<String> = if v.eq_ignore_ascii_case("all") || v == "1" {
-                // Not the title map, the intro or the endings (cut scenes that leave by themselves).
-                all_maps(&root.0)
-                    .into_iter()
-                    .filter(|m| !m.eq_ignore_ascii_case("DX") && !crate::util::contains_ci(m, "Intro") && !crate::util::starts_with_ci(m, "99_"))
-                    .collect()
+                worth_checking(all_maps(&root.0).iter())
             } else {
                 v.split(',').map(|s| s.trim().trim_end_matches(".dx").to_string()).filter(|s| !s.is_empty()).collect()
             };
@@ -219,8 +303,36 @@ pub fn quest_system(
             *RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Run { maps, secs, with_flags: env_on!("DXVIEW_QUESTRUN_FLAGS"), log, last_mission: -1, ..Default::default() });
         }
     }
+    if let Some(maps) = CHECK.lock().ok().and_then(|mut c| c.take()).filter(|m| !m.is_empty()) {
+        crate::report::begin_check();
+        crate::ai::GOD_MODE.store(true, std::sync::atomic::Ordering::Relaxed);
+        CHECKING.store(true, std::sync::atomic::Ordering::Relaxed);
+        *RUN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Run { maps, secs: CHECK_SECS, last_mission: -1, check: true, ..Default::default() });
+    }
+    // What a check came to, once the title's menu is up.
+    if crate::menus::open() && !crate::loader::busy() && !crate::loader::settling() {
+        if let Some(t) = TOLD.lock().ok().and_then(|mut t| t.take()) {
+            crate::menus::open_ok("Maps Checked", &t);
+        }
+    }
     let mut g = RUN.lock().unwrap_or_else(|e| e.into_inner());
     let Some(run) = g.as_mut() else { return };
+    if run.check {
+        let stop = keys.just_pressed(KeyCode::Escape);
+        if stop || run.idx >= run.maps.len() {
+            let told = crate::report::end_check(!stop);
+            println!("CHECK {told}");
+            *g = None;
+            drop(g);
+            crate::ai::GOD_MODE.store(env_on!("DXVIEW_GOD"), std::sync::atomic::Ordering::Relaxed);
+            go("DX.dx", crate::loader::Goal::Title);
+            CHECKING.store(false, std::sync::atomic::Ordering::Relaxed);
+            if let Ok(mut t) = TOLD.lock() {
+                *t = Some(told);
+            }
+            return;
+        }
+    }
     if crate::loader::busy() || crate::loader::settling() {
         return;
     }
@@ -250,14 +362,22 @@ pub fn quest_system(
         run.settled = None;
         run.frames = 0;
         run.drops = crate::weather::drops();
-        if !here {
-            crate::loader::request(&want, crate::loader::Goal::Travel(None));
+        run.known = uvm::trouble::faults();
+        if run.check && run.idx == 0 {
+            go(&want, crate::loader::Goal::NewGame(crate::travel::NewGame::default()));
+        } else if !here {
+            go(&want, crate::loader::Goal::Travel(None));
         }
         return;
     }
     if !here {
         // Never arrived (a load error): note it and go on.
-        if run.asked.as_ref().is_some_and(|a| a.1.elapsed().as_secs_f64() > 60.0) {
+        // (A check sees the loader give up; it needn't wait.)
+        if run.asked.as_ref().is_some_and(|a| a.1.elapsed().as_secs_f64() > if run.check { 2.0 } else { LOAD_SECS }) {
+            if run.check {
+                let notes = NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default();
+                crate::report::checked(crate::report::Checked { map: want.clone(), notes, ..Default::default() });
+            }
             run.log.push_str(&format!("{want} | - | - | - | - | - | - | - | DID NOT LOAD\n"));
             run.idx += 1;
             run.asked = None;
@@ -266,6 +386,10 @@ pub fn quest_system(
     }
     let t0 = *run.settled.get_or_insert_with(Instant::now);
     run.frames += 1;
+    if run.check && run.frames == 1 {
+        hud.text = format!("Checking map {} of {}: {want} (Esc stops)", run.idx + 1, run.maps.len());
+        hud.time_left = 3.0;
+    }
     if t0.elapsed().as_secs_f64() < run.secs {
         return;
     }
@@ -288,6 +412,24 @@ pub fn quest_system(
     let new_flags: BTreeSet<String> = flags.0.iter().map(|(k, _, _)| k.to_string()).filter(|k| !run.flags_before.contains(k)).collect();
     let pawns = npcs.iter().filter(|n| n.state != crate::ai::NpcState::Dead).count();
     let notes = NOTES.lock().map(|mut n| std::mem::take(&mut *n)).unwrap_or_default();
+    if run.check {
+        let mut notes = notes.clone();
+        notes.dedup();
+        notes.extend(dead_ends(lvl, &root.0).into_iter().map(|m| format!("leads to {m}, which isn't there")));
+        let missing_classes: BTreeSet<&str> = lvl.actors.iter().map(|a| a.class.as_str()).filter(|c| !crate::classtree::is_a(c, "Actor")).collect();
+        let missing_classes = missing_classes.into_iter().map(String::from).collect();
+        crate::report::checked(crate::report::Checked {
+            map: want.clone(),
+            load_secs: Some(load),
+            pawns,
+            conversations: cons,
+            script: script.rsplit('.').next().unwrap_or("-").to_string(),
+            missing_textures: lvl.stats.missing_names.iter().filter(|n| !n.is_empty()).cloned().collect(),
+            missing_classes,
+            new: uvm::trouble::faults().saturating_sub(run.known),
+            notes,
+        });
+    }
     run.log.push_str(&format!(
         "{} | {} | {} | {} | {} | {:.1} | {} | {} | {}\n",
         want,

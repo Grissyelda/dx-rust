@@ -316,6 +316,7 @@ impl Faces {
             Some((i, m)) => (Some(i), m),
             None => {
                 stats.missing_textures += 1;
+                stats.missing_names.insert(pkg.object_path(surf.material));
                 if std::env::var_os("DXL_MISSINGLOG").is_some() {
                     eprintln!("MISSING texture {} (surface {}, flags {:#x})", pkg.object_path(surf.material), node.surf, surf.poly_flags);
                 }

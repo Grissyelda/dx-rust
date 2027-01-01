@@ -64,8 +64,8 @@ About 80 enhancements are in and playable. 2.0 ships when all of these are done:
      enemies fight, hear, search and answer alarms, its options screens and most of what is on them, gear that is
      recharged, a secondary item, and its rules for the player's health, food, wounds, movement and stamina and every perk are in (being tested); its other screens come next.
    - **Mod report** (in, being tested): while a mod is played, DX RUST notes each of its scripts that asks for something it
-     can't do yet, fails or runs too long, and the mod's code that never ran, in one plain file. Next: where the mod's own
-     rules and ours give different answers, and a check of all a mod's maps at once.
+     can't do yet, fails or runs too long, and the mod's code that never ran, in one plain file. A check goes
+     through all of a mod's maps at once and lists what its scripts change that DX RUST goes on without.
    - **Test mods**: The Nameless Mod and GMDX.
 
 ## 3.0: VR

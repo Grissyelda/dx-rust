@@ -39,6 +39,8 @@ fn mod_package_on(p: &str) -> bool {
     ids.contains(&id)
         // GMDX carries Precipitation in its System folder.
         || (id == "precipitation" && ids.contains(&"gmdx"))
+        // Any other mod in use that brings the package along.
+        || crate::anymod::active().iter().chain(crate::anymod::overhaul().iter()).filter_map(|m| crate::anymod::root_of(&m.path)).any(|d| d.join("System").join(format!("{p}.u")).is_file())
         // Test overlays (DXVIEW_MOD) holding the package.
         || (id == "lddp" && crate::paths::overlays().iter().any(|d| crate::paths::find_ci(&d.join("System"), "FemJC.u").is_some()))
 }

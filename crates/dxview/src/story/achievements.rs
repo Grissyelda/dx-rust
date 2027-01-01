@@ -264,7 +264,7 @@ fn now_secs() -> u64 {
 /// in, with the match's augmentations and skills handed out, unlocked a row of them).
 fn earning() -> bool {
     // Deus Ex's achievements are for Deus Ex: none in The Nameless Mod.
-    !crate::tnmmode::active() && !(crate::deathmatch::versus() || crate::deathmatch::playing() || DM_MAP.load(std::sync::atomic::Ordering::Relaxed))
+    !crate::tnmmode::active() && !crate::questrun::checking() && !(crate::deathmatch::versus() || crate::deathmatch::playing() || DM_MAP.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 static DM_MAP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

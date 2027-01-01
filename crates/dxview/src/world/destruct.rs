@@ -396,7 +396,7 @@ pub fn deco_damage_system(
         if hit.damage_type == "Stunned" && crate::optfixes::fixes() && !flag(p, "bExplosive") {
             continue;
         }
-        let max = fv(p, "HitPoints", 20.0).max(1.0);
+        let max = hit_points(blockers.list[b].actor).unwrap_or_else(|| fv(p, "HitPoints", 20.0)).max(1.0);
         let hp = health.entry(b).or_insert(max);
         let threshold = fv(p, "minDamageThreshold", 0.0);
         let explosive = flag(p, "bExplosive");
@@ -1058,8 +1058,25 @@ fn made_vulnerable(p: &[Property]) -> bool {
     VULNERABLE.lock().is_ok_and(|v| v.iter().any(|t| t.eq_ignore_ascii_case(tag)))
 }
 
+/// What a mod's scripts say a decoration can take: (actor, HitPoints).
+static TAKES: std::sync::Mutex<Vec<(usize, f32)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn set_hit_points(actor: usize, v: f32) {
+    if let Ok(mut t) = TAKES.lock() {
+        t.retain(|x| x.0 != actor);
+        t.push((actor, v));
+    }
+}
+
+fn hit_points(actor: usize) -> Option<f32> {
+    TAKES.lock().ok()?.iter().find(|t| t.0 == actor).map(|t| t.1)
+}
+
 /// A new map: nothing made breakable yet.
 pub fn reset_vulnerable() {
+    if let Ok(mut t) = TAKES.lock() {
+        t.clear();
+    }
     if let Ok(mut v) = VULNERABLE.lock() {
         v.clear();
     }

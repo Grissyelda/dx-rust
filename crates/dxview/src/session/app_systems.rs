@@ -315,6 +315,7 @@ pub(crate) fn add_mission_systems(app: &mut App) {
         .add_systems(Update, tnmpower::powerup_system.after(actors::deco_physics).after(interp::rotating_system).run_if(tnmmode::active))
         .add_systems(Update, radish::radish_system.after(tnmpower::powerup_system))
         .add_systems(Update, trestkon::kit_system.after(radish::radish_system).run_if(tnmmode::active))
+        .add_systems(First, scriptworld::props_system.run_if(scriptworld::props_waiting))
         .add_systems(First, tnmmode::speed_system)
         .add_systems(Update, tnmban::ban_system.after(ai::npc_system).run_if(tnmmode::active))
         .add_systems(Update, tnmworld::decal_spawner_system.before(impacts::impacts_system).run_if(tnmmode::active))

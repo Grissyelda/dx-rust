@@ -81,6 +81,40 @@ pub fn hacked(blocker: usize) {
     }
 }
 
+/// Numbers a mod's script set on a camera or turret: (actor, variable, value).
+static NUMBERS: std::sync::Mutex<Vec<(usize, &'static str, f32)>> = std::sync::Mutex::new(Vec::new());
+
+pub fn number(actor: usize, var: &'static str, v: f32) {
+    if let Ok(mut q) = NUMBERS.lock() {
+        q.retain(|x| x.0 != actor || x.1 != var);
+        q.push((actor, var, v));
+    }
+}
+
+fn apply_numbers(st: &mut Security) {
+    for (a, var, v) in NUMBERS.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() {
+        let v = v as f64;
+        if let Some(c) = st.cams.iter_mut().find(|c| c.actor == a) {
+            match var {
+                "camerarange" => c.range = v,
+                "swingperiod" => c.swing_period = v,
+                "swingangle" => c.swing_angle = v,
+                _ => {}
+            }
+        }
+        if let Some(t) = st.turrets.iter_mut().find(|t| t.actor == a) {
+            match var {
+                "maxrange" => t.max_range = v,
+                "pitchlimit" => t.pitch_limit = v,
+                "firerate" => t.fire_rate = v as f32,
+                "gunaccuracy" => t.accuracy = v,
+                "gundamage" => t.damage = v as f32,
+                _ => {}
+            }
+        }
+    }
+}
+
 pub fn event(tag: &str, on: bool) {
     if let Ok(mut q) = EVENTS.lock() {
         q.push((tag.to_string(), on));
@@ -750,6 +784,7 @@ pub fn security_system(
         // this frame would find no gun and count as destroyed.
         return;
     }
+    apply_numbers(st);
     // Challenge tuning: Easy cameras take 2 s to react and forget after 5; Normal 1 s / 10; Hard react at once and
     // sweep twice as fast.
     if let Some(d) = TUNING.lock().ok().and_then(|mut t| t.take()) {
@@ -1618,6 +1653,9 @@ mod tests {
 
 /// A new map is going in (loader.rs): this module's state of the map being left.
 pub fn reset_level() {
+    if let Ok(mut q) = NUMBERS.lock() {
+        q.clear();
+    }
     if let Ok(mut v) = HACKED.lock() {
         v.clear();
     }
