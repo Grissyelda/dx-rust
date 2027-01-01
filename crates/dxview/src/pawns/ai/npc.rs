@@ -1092,7 +1092,12 @@ impl Npc {
         }
         self.seek_level = self
             .seek_level
-            .max(if kind == SeekKind::Sight { 1 } else { 3 });
+            // (An overhaul's perk Tactical Distraction keeps them looking for longer.)
+            .max(match kind {
+                SeekKind::Sight => 1,
+                _ if crate::overhaul::active() && crate::perks::has("PerkTacticalDistraction") => 5,
+                _ => 3,
+            });
     }
 
     /// GotoState('Seeking'): stand up, draw the weapon, start at Begin.

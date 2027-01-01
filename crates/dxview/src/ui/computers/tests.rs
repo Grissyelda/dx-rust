@@ -151,6 +151,7 @@ fn preview_computers() {
                 btn_return: false,
                 btn_enabled: false,
                 seed: 1,
+                soft: None,
             }),
             accounts: None,
             hacked: false,

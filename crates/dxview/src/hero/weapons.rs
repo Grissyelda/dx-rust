@@ -344,6 +344,7 @@ pub fn weapon_system(
     // (On a live terminal, Fire is its mouse button: diegetic.rs.)
     let pulled = weapons_can_fire(&h.stats)
         && !crate::diegetic::live()
+        && !crate::guided::flying()
         && (mouse.just_pressed(MouseButton::Left)
             || injected_fire
             || (h.stats.automatic && mouse.pressed(MouseButton::Left)));

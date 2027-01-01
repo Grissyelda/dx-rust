@@ -40,6 +40,11 @@ pub fn assign(class: &str, name: &str) -> String {
     format!("{name} set as secondary item ({})", crate::keybinds::key_of(KEY))
 }
 
+/// Pull the trigger of what is in hand.
+pub fn pull() {
+    FIRE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// The trigger is pulled for the quick use.
 pub fn take_fire() -> bool {
     FIRE.swap(false, std::sync::atomic::Ordering::Relaxed)

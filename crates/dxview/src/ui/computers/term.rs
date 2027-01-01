@@ -54,6 +54,7 @@ pub(super) enum Wid {
     Light(usize),
     HackWin,
     HackBtn,
+    SoftBtn,
     AcctWin,
     AcctBtn,
 }
@@ -162,6 +163,8 @@ pub(super) struct Hack {
     pub(super) btn_return: bool,
     pub(super) btn_enabled: bool,
     pub(super) seed: u64,
+    /// An overhaul's software (software.rs).
+    pub(super) soft: Option<software::Soft>,
 }
 
 impl Hack {

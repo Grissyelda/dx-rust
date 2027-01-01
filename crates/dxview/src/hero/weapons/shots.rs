@@ -533,11 +533,17 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
         for _ in 0..h.stats.shots_per_fire() {
             let dir = crate::aimmode::projectile_dir(fw, rt, up, acc, cx.seed);
             // Locked on: the rocket gets the target and tracks it.
-            let track = if h.stats.can_track && h.lock_mode == 4 {
+            let guide = crate::guided::of_shot(h.stats.can_track, h.lasing, cx.zoom.0.is_some());
+            let track = if guide.is_none() && h.stats.can_track && h.lock_mode == 4 {
                 h.lock_target
             } else {
                 None
             };
+            let wire = (guide == Some(crate::guided::Guide::Wire)).then(|| {
+                crate::guided::launched(eye + fw * 12.0, dir);
+                let d = cx.rt_assets.classes.defaults(class.rsplit('.').next().unwrap_or(&class));
+                crate::weapons::fp(&d, "speed", 1000.0) as f64 * crate::guided::WIRE_SPEED
+            });
             cx.launches.0.push(crate::projectiles::Launch {
                 class: class.clone(),
                 pos: eye + fw * 12.0,
@@ -549,7 +555,8 @@ pub(super) fn launch_shot(h: &mut Held, cx: &mut WeaponCx, aim: &crate::hud::Aim
                 still: false,
                 track,
                 track_at: None,
-                speed: None,
+                guide,
+                speed: wire,
                 ownerless: false,
                 legendary: h.stats.legendary,
             });

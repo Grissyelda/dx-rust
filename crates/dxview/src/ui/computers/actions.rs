@@ -143,6 +143,10 @@ pub(super) fn activate(t: &mut Term, w: Wid, right: bool, wx: &mut Wx) {
             if done {
                 t.computer_hacked(wx);
             } else if let Some(h) = t.hack.as_mut() {
+                if !software::let_in(h, wx) {
+                    h.btn_enabled = false;
+                    return;
+                }
                 // The Nameless Mod (tnmComputerScreenHack): with password cracking on - or on the two Greasel
                 // Pit machines always - the hack only opens the cracker on the login screen.
                 // uc: tnmComputerScreenHack.ButtonActivated
@@ -161,6 +165,18 @@ pub(super) fn activate(t: &mut Term, w: Wid, right: bool, wx: &mut Wx) {
             }
             if let Some(h) = t.hack.as_mut() {
                 h.btn_enabled = false;
+            }
+        }
+        Wid::SoftBtn => {
+            sound("Menu_Press");
+            let hacked = t.hacked;
+            if let Some(h) = t.hack.as_mut() {
+                if software::used(h, hacked, wx.inv) {
+                    h.hacking = true;
+                    h.ticking = true;
+                    h.msg = txt(wx.hud, wx.assets, "ComputerScreenHack", "HackInitializingLabel", "Initializing ICE Breaker...");
+                    h.msg_shown = true;
+                }
             }
         }
         Wid::AcctBtn => {

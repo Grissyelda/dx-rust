@@ -284,7 +284,10 @@ pub fn fit_mod(mod_class: &str, w: &WeaponStats, m: &mut ModState) -> bool {
 }
 
 pub(super) fn fit_mod_inner(mod_class: &str, w: &WeaponStats, m: &mut ModState) -> bool {
-    let c = &w.can_mod;
+    let mut c = w.can_mod;
+    if let Some([scope, laser]) = crate::scripts::arms::can_have(&w.class) {
+        (c[5], c[7]) = (scope, laser);
+    }
     let step = |v: &mut f32, ok: bool, d: f32| {
         if ok && (v.abs() + 1e-4) < 0.5 {
             *v += d;

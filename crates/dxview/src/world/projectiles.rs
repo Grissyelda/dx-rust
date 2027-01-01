@@ -32,6 +32,8 @@ pub struct Launch {
     pub track: Option<usize>,
     /// Tracking toward a fixed spot instead (Mission06: the chopper's rockets at the blast doors).
     pub track_at: Option<DVec3>,
+    /// The player guides it (guided.rs).
+    pub guide: Option<crate::guided::Guide>,
     /// Launch speed instead of the class's (ProjectileGenerator: EjectSpeed).
     pub speed: Option<f64>,
     /// Spawned with no owner (ProjectileGenerator): it can hurt the player.
@@ -86,6 +88,7 @@ pub struct Projectile {
     /// bTracking with a Target: steer toward this blocker at RotationRate (rad/s) while within MaxRange.
     pub track: Option<usize>,
     pub track_at: Option<DVec3>,
+    pub guide: Option<crate::guided::Guide>,
     /// Sprite projectiles that aren't clouds (the flamethrower's Fireball): grows like a cloud, glow 1/(1+t)^3.
     pub sprite: Option<SpriteFx>,
     pub turn_rate: f64,
@@ -250,6 +253,7 @@ pub fn launch_system(
             still: true,
             track: None,
             track_at: None,
+            guide: None,
             speed: None,
             ownerless: false, legendary: 0 })
         .collect();
@@ -267,6 +271,7 @@ pub fn launch_system(
             still: false,
             track: None,
             track_at: None,
+            guide: None,
             speed,
             ownerless: true, legendary: 0 })
         .collect();
@@ -281,6 +286,7 @@ pub fn launch_system(
         still: true,
         track: None,
         track_at: None,
+        guide: None,
         speed: None,
         ownerless: true, legendary: 0 }));
     // Legendary: the fires and gas a weapon's attributes leave (legendary.rs).
@@ -297,6 +303,7 @@ pub fn launch_system(
             still: true,
             track: None,
             track_at: None,
+            guide: None,
             speed: None,
             ownerless: false,
             legendary: 0,
@@ -595,8 +602,9 @@ pub fn launch_system(
                 .track
                 .filter(|_| matches!(find(&d, "bTracking"), Some(Value::Bool(true)))),
             track_at: l.track_at.filter(|_| matches!(find(&d, "bTracking"), Some(Value::Bool(true)))),
+            guide: l.guide,
             turn_rate: match find(&d, "RotationRate") {
-                Some(Value::Rotator(r)) => r[1].max(r[0]) as f64 / 65536.0 * std::f64::consts::TAU,
+                Some(Value::Rotator(r)) => r[1].max(r[0]) as f64 / 65536.0 * std::f64::consts::TAU * if l.guide.is_some() { crate::guided::turn(crate::guided::skill()) } else { 1.0 },
                 _ => std::f64::consts::PI,
             },
             max_range: f("maxRange", 24000.0) as f64,
@@ -850,6 +858,17 @@ pub fn projectile_system(
         // uc: DeusExProjectile.Tick
         // DeusExProjectile.Tick, bTracking: turn toward the target (RotationRate) and fly the way we face; out of
         // MaxRange the lock is lost.
+        if let Some(g) = p.guide {
+            use crate::guided::Next;
+            match crate::guided::next(g, p.pos, p.vel.normalize_or_zero()) {
+                Next::Toward(at) => p.track_at = Some(at),
+                Next::Loose => (p.guide, p.track_at) = (None, None),
+                Next::Burst => {
+                    (p.guide, p.track_at) = (None, None);
+                    p.life = 0.0;
+                }
+            }
+        }
         let goal = match (p.track, p.track_at) {
             (Some(b), _) => blockers.list.get(b).filter(|c| c.radius > 0.0).map(|c| c.center),
             (None, Some(at)) => Some(at),
@@ -879,6 +898,7 @@ pub fn projectile_system(
                         Mat3::from_cols(Vec3::from(m[0]), Vec3::from(m[1]), Vec3::from(m[2]))
                     });
                 }
+                _ if p.guide.is_some() => {}
                 _ => {
                     p.track = None;
                     p.track_at = None;

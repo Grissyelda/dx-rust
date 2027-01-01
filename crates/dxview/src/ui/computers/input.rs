@@ -304,7 +304,7 @@ pub(super) fn term_mouse(t: &mut Term, wx: &mut Wx, binds: &Bindings, fr: &CompF
         if let Some(w) = t.pressed.take() {
             let on_release = matches!(
                 w,
-                Wid::Btn(_) | Wid::SpecialOpt(_) | Wid::HackBtn | Wid::AcctBtn | Wid::Header(_) | Wid::CamView(_) | Wid::Choice(_) | Wid::ChoiceInfo(_)
+                Wid::Btn(_) | Wid::SpecialOpt(_) | Wid::HackBtn | Wid::SoftBtn | Wid::AcctBtn | Wid::Header(_) | Wid::CamView(_) | Wid::Choice(_) | Wid::ChoiceInfo(_)
             );
             if on_release && hover_w == Some(w) {
                 activate(t, w, false, wx);

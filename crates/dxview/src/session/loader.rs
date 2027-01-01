@@ -570,6 +570,7 @@ fn reset_modules() {
     crate::living::reset_level();
     crate::cards::reset_level();
     crate::downed::reset_level();
+    crate::guided::reset_level();
     crate::mphud::reset_level();
     crate::info::reset_level();
     crate::zones::reset_level();
@@ -953,6 +954,11 @@ fn dev_goto(world: &mut World) {
             return;
         }
         // "secs;;gunshot": a pistol shot's noise from the player (AI fight tests: wakes the guards that hear it).
+        // "secs;;fire": the trigger of what is in hand.
+        Some("fire") => {
+            crate::second::pull();
+            return;
+        }
         Some("gunshot") => {
             let at = world.resource::<crate::Player>().body.location;
             let n = crate::stealth::Noise {

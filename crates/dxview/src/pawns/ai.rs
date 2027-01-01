@@ -480,6 +480,11 @@ pub fn npc_system(
             npc.readiness = 0.0;
             npc.target = None;
         }
+        if npc.lured() && npc.state != NpcState::Dead && npc.on_fire.is_none() {
+            npc.state = NpcState::Idle;
+            npc.readiness = 0.0;
+            npc.target = None;
+        }
         drop(_a4); let _a5 = crate::prof::scope("ai/5 act");
         // Act.
         // Attacking's state code starts over at Begin (RunToRange's TurnToward) each time the pawn attacks anew.

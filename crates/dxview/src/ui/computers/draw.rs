@@ -461,6 +461,15 @@ pub(super) fn draw_hack(u: &mut Ui<Wid>, h: &Hack) {
     let st = u.state(Wid::HackBtn, h.btn_enabled);
     crate::inventory_screen::draw_button(&mut u.c, u.hud, u.assets, &fh, 20, 86, bw, &label_s, st, false);
     u.hit(Wid::HackBtn, (20, 86, bw, 16), h.btn_enabled);
+    // An overhaul's software has the well beside it.
+    if let Some((e, free)) = h.soft.as_ref().and_then(|s| s.button) {
+        let l = software::label(u.hud, u.assets, e);
+        let w = (4 + 6 + fh.width(&label(&l)) + 8).max(20);
+        let st = u.state(Wid::SoftBtn, free);
+        crate::inventory_screen::draw_button(&mut u.c, u.hud, u.assets, &fh, 116, 86, w, &l, st, false);
+        u.hit(Wid::SoftBtn, (116, 86, w, 16), free);
+        return;
+    }
     // Ours: the empty well right of the button shows the time left before the hack is detected (the bar's
     // seconds), red and blinking for the last five and once it's caught.
     // (Accessibility's Hacking Time: the real seconds; no limit, no clock.)

@@ -2317,6 +2317,7 @@ pub fn mission_fx_system(
             still: false,
             track: None,
             track_at: at,
+            guide: None,
             speed: None,
             ownerless: true, legendary: 0 });
     }

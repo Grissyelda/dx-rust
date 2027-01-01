@@ -88,6 +88,7 @@ mod term;
 mod layout;
 mod draw;
 mod hack;
+mod software;
 mod actions;
 mod feeds;
 mod input;
@@ -636,7 +637,7 @@ fn open_frobbed(cx: &mut CompCx) {
                 };
                 let mut detection = 15.0f32;
                 let mut hack = None;
-                if skill > 0 && uses_hack {
+                if (skill > 0 || software::has_nuke(&cx.inv)) && uses_hack {
                     let hack_time = detection / (skill_value * 1.5);
                     detection *= skill_value;
                     let total = detection + hack_time;
@@ -653,18 +654,24 @@ fn open_frobbed(cx: &mut CompCx) {
                         done: false,
                         detected: false,
                         notified: false,
-                        msg: txt(&mut cx.hud, &mut cx.assets, "ComputerScreenHack", "HackReadyLabel", "Ice Breaker Ready..."),
+                        msg: {
+                            let m = txt(&mut cx.hud, &mut cx.assets, "ComputerScreenHack", "HackReadyLabel", "Ice Breaker Ready...");
+                            if skill == 0 { software::ready(&mut cx.hud, &mut cx.assets, &cx.inv, m) } else { m }
+                        },
                         msg_shown: true,
                         red: false,
                         digits: Default::default(),
                         btn_return: false,
-                        btn_enabled: true,
+                        btn_enabled: skill > 0,
                         seed: cx.st.seed,
+                        soft: software::start(lvl, actor, skill),
                     });
                 }
                 if kind != Kind::Atm {
                     IGNORED.store(true, Ordering::Relaxed);
                 }
+                // (Somebody untrained with a virus hacks as if trained.)
+                let skill = if hack.is_some() { skill.max(1) } else { skill };
                 let mut t = Term {
                     actor,
                     kind,

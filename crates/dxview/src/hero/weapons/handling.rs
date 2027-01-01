@@ -75,6 +75,7 @@ pub(super) fn halon_spray(cx: &mut WeaponCx, weapons: &mut Weapons) {
                 still: false,
                 track: None,
                 track_at: None,
+                guide: None,
                 speed: crate::perks::has("PerkFirefighter").then_some(330.0),
                 ownerless: false, legendary: 0 });
         }
@@ -380,6 +381,7 @@ pub(super) fn anim_notifies(h: &mut Held, cx: &mut WeaponCx) {
                     still: false,
                     track: None,
                     track_at: None,
+                    guide: None,
                     speed: Some(crate::tnmweapon::moonlight_speed()),
                     ownerless: false,
                     legendary: h.stats.legendary,
@@ -897,8 +899,10 @@ pub(super) fn reload_or_fire(
         // Nothing to reload with: the weapon just goes idle (ammo picked up later doesn't reload it by itself).
         h.emptied = false;
     }
+    // (Not while its rocket is flown by wire: that would take the scope down.)
     if h.state == WState::Idle
         && can_reload
+        && !crate::guided::flying()
         && (keys.just_pressed(KeyCode::KeyR) || crate::tnmaugs::take_reload() || (loaded == 0 && (h.emptied || (locked && pulled)) && crate::settings::auto_reload()))
     {
         h.emptied = false;

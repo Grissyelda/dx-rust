@@ -156,6 +156,10 @@ pub fn for_skill(skill: Option<&str>) -> Vec<&'static Perk> {
 
 /// The player owns this perk (bPerkObtained).
 pub fn has(class: &str) -> bool {
+    #[cfg(test)]
+    if GIVEN.with(|g| g.get() == Some(class)) {
+        return true;
+    }
     active() && OWNED.lock().is_ok_and(|o| o.contains(class))
 }
 
@@ -328,4 +332,15 @@ mod tests {
             assert!(!p.description.contains("{}") || p.value != 0.0, "{}", p.name);
         }
     }
+}
+
+#[cfg(test)]
+thread_local!(static GIVEN: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) });
+
+/// A test with a perk owned.
+#[cfg(test)]
+pub(crate) fn with_perk(class: &'static str, f: impl FnOnce()) {
+    GIVEN.with(|g| g.set(Some(class)));
+    f();
+    GIVEN.with(|g| g.set(None));
 }

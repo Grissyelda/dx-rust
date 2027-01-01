@@ -556,8 +556,8 @@ pub(crate) fn face_free_cam(cx: &FlyCx, w: &Walk, tf: &mut Mut<Transform>, cam: 
 pub(crate) fn drone_step(cx: &FlyCx, w: &mut Walk, player: &mut ResMut<Player>) {
     let keys = cx.keys;
     let drone = augdisplay::drone_flying();
-    if crate::downed::is_down() {
-        // Downed (multiplayer): he can't get anywhere.
+    if crate::downed::is_down() || crate::guided::flying() {
+        // Downed (multiplayer), or off with a rocket: he can't get anywhere.
         w.wish = DVec3::ZERO;
         player.body.velocity.x = 0.0;
         player.body.velocity.y = 0.0;
@@ -574,7 +574,7 @@ pub(crate) fn drone_step(cx: &FlyCx, w: &mut Walk, player: &mut ResMut<Player>) 
         player.body.velocity.x = 0.0;
         player.body.velocity.y = 0.0;
     }
-    w.drone = drone;
+    w.drone = drone || crate::guided::flying();
     // The Nameless Mod's AugBot (Trestkon.ProcessMove with bdominatingbot): the keys drive the robot along the
     // view (a hovering one also up / down), the player is frozen.
     if crate::tnmaugs::dominating() {

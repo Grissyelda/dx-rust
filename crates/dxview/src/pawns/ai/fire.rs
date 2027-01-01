@@ -109,6 +109,7 @@ pub(super) fn fire_weapon(npc: &mut Npc, an: &mut Animated, w: &crate::weapons::
                 still: false,
                 track: None,
                 track_at: None,
+                guide: None,
                 speed: None,
                 ownerless: false, legendary: 0 });
         }

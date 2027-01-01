@@ -10,6 +10,10 @@ pub(super) fn tick_hack(t: &mut Term, wx: &mut Wx, dt: f32, fill: &str) {
     let hacked = t.hacked;
     let cracking = t.crack.is_some();
     let Some(h) = t.hack.as_mut() else { return };
+    let b = software::extra(h, hacked, wx.inv);
+    if let Some(s) = h.soft.as_mut() {
+        s.button = b;
+    }
     if !h.hacking && !hacked {
         let diff = (wx.now - last) as f32;
         if diff < h.save_detection {
@@ -78,7 +82,7 @@ pub(super) fn tick_hack(t: &mut Term, wx: &mut Wx, dt: f32, fill: &str) {
             h.notified = true;
             notify = true;
         }
-    } else {
+    } else if !software::holds(h, dt) {
         h.detection -= dt * crate::access::hack_pace();
         if h.detection < 0.0 {
             // HackDetected.

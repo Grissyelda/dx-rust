@@ -10,6 +10,9 @@ pub struct Diet {
     pub(super) messy: bool,
     pub(super) pauses: bool,
     pub(super) full_health: f32,
+    /// Hurt lately: it won't be lured from a fight (Animal.aggressiveTimer), and the health it had last.
+    pub(super) upset: f32,
+    pub(super) had: f32,
 }
 
 impl Diet {
@@ -30,6 +33,8 @@ impl Diet {
             messy: bv("bMessyEater"),
             pauses: bv("bPauseWhenEating"),
             full_health: iv("Health", 100.0),
+            upset: 0.0,
+            had: 0.0,
         }))
     }
 }
@@ -68,6 +73,15 @@ pub struct Meal {
     pub(super) phase: MealPhase,
     pub(super) t: f32,
     pub(super) walking: f32,
+    /// It left the player for it (an overhaul's perk Tactical Distraction).
+    pub(super) lured: bool,
+}
+
+impl Npc {
+    /// A lured animal has eyes for its meal alone, until somebody hurts it.
+    pub(super) fn lured(&self) -> bool {
+        self.meal.as_ref().is_some_and(|m| m.lured) && self.diet.as_ref().is_some_and(|d| d.upset <= 0.0)
+    }
 }
 
 /// Bites taken out of bodies this frame: (the body's blocker, damage). Drained by the dead pawn's own tick.
@@ -88,6 +102,11 @@ pub(super) fn look_for_food(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder,
         npc.meal = None;
         return;
     }
+    let has = npc.hp_body.health;
+    if let Some(d) = npc.diet.as_mut() {
+        d.upset = if has < d.had { UPSET } else { (d.upset - dt).max(0.0) };
+        d.had = has;
+    }
     let valid = |s: &Snap| s.meat && s.on_ground && crate::actors::water_at(lvl, s.pos).is_none();
     if let Some(m) = npc.meal.as_mut() {
         match pawns.iter().find(|s| s.blocker == m.body).filter(|s| valid(s)) {
@@ -102,7 +121,10 @@ pub(super) fn look_for_food(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder,
         }
         return;
     }
-    let interested = npc.state == NpcState::Idle
+    let calm = npc.diet.as_ref().is_some_and(|d| d.upset <= 0.0);
+    let after_player = npc.state == NpcState::Seeking || (npc.state == NpcState::Attacking && npc.target == Some(Target::Player));
+    let lured = calm && after_player && crate::perks::has("PerkTacticalDistraction");
+    let interested = lured || npc.state == NpcState::Idle
         && !npc.sitting
         && matches!(npc.orders, Orders::Wandering | Orders::Standing | Orders::Patrolling)
         && (now - npc.last_rendered < 10.0 || me.center.distance(player) < 2500.0);
@@ -133,9 +155,18 @@ pub(super) fn look_for_food(npc: &mut Npc, lvl: &dx_level::Level, me: &Cylinder,
     if env_on!("DXVIEW_EATLOG") {
         println!("EAT {} goes for body {} ({:.0} away)", lvl.actors[npc.actor].name, s.blocker, d);
     }
-    npc.meal = Some(Meal { body: s.blocker, at: s.pos, reach, phase: MealPhase::GoTo, t: 0.0, walking: 0.0 });
+    if lured {
+        npc.target = None;
+        npc.state = NpcState::Idle;
+        npc.readiness = 0.0;
+        npc.seek = None;
+    }
+    npc.meal = Some(Meal { body: s.blocker, at: s.pos, reach, phase: MealPhase::GoTo, t: 0.0, walking: 0.0, lured });
     npc.route = None;
 }
+
+/// Seconds an animal stays angry after it is hurt.
+const UPSET: f32 = 10.0;
 
 /// A body's collision radius (DeusExCarcass), for how close an animal gets to eat it.
 pub(super) const DEFAULT_BODY_RADIUS: f64 = 20.0;

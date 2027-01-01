@@ -505,6 +505,7 @@ fn fire_spot(
         still: false,
         track: if sp.homing { tgt.and_then(|t| t.2) } else { None },
         track_at: None,
+        guide: None,
         speed: Some(speed),
         ownerless: true, legendary: 0 });
     if let Some(snd) = &sp.sound {

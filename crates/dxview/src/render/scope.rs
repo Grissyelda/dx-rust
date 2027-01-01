@@ -29,6 +29,7 @@ pub fn setting_on() -> bool {
 pub fn active(zoom: &crate::weapons::Zoom, weapons: &crate::weapons::Weapons) -> bool {
     setting_on()
         && zoom.0.is_some()
+        && !crate::guided::flying()
         && weapons.held.as_ref().is_some_and(|h| h.stats.has_scope && h.stats.class != "Binoculars")
 }
 

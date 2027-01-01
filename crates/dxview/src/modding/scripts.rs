@@ -106,6 +106,52 @@ pub(super) fn program_now() -> Option<Arc<Program>> {
     PROGRAM.get().cloned().flatten()
 }
 
+/// The mods bring a class of this name.
+pub fn has_class(name: &str) -> bool {
+    on() && program().is_some_and(|p| p.classes.contains_key(&Nm::new(name)))
+}
+
+/// The level of the computer skill a machine asks for: the map's word, else what its own script draws for it as it comes
+/// into the world - the same one all through a playthrough.
+pub fn security_level(lvl: &dx_level::Level, actor: usize) -> i32 {
+    let a = &lvl.actors[actor];
+    let set = a.props.iter().find(|p| matches!(p.name.to_ascii_lowercase().as_str(), "seclevel" | "atmseclevel"));
+    if let Some(Value::Int(n)) = set.map(|p| &p.value).filter(|v| !matches!(v, Value::Int(0))) {
+        return *n;
+    }
+    let who = crate::travel::with_session(|s| s.char_id.clone()).unwrap_or_default();
+    program().map_or(0, |p| drawn_level(p, &a.class, crate::util::fnv1a(&format!("{who}/{}/{}", lvl.name, a.name))))
+}
+
+pub(crate) fn drawn_level(prog: &Arc<Program>, class: &str, seed: u64) -> i32 {
+    /// A machine by itself: what its script sets is all there is.
+    struct Alone;
+    impl uvm::Host for Alone {
+        fn runs(&self, f: &Func) -> bool {
+            f.theirs || f.changed
+        }
+        fn class_of(&self, _: Obj) -> Option<Nm> {
+            None
+        }
+        fn get(&mut self, _: Obj, _: Nm) -> Option<Val> {
+            None
+        }
+        fn set(&mut self, _: Obj, _: Nm, _: &Val) -> bool {
+            false
+        }
+        fn call(&mut self, _: &mut Vm, _: This, _: &Func, _: &mut [Val]) -> Option<Val> {
+            Some(Val::None)
+        }
+    }
+    let c = Nm::new(class.rsplit('.').next().unwrap_or(class));
+    let Some(f) = prog.find(c, Nm::NONE, Nm::new("PostBeginPlay")).filter(|f| f.theirs || f.changed).cloned() else { return 0 };
+    let mut vm = Vm::new(prog.clone());
+    vm.rng = uvm::natives::Rng::new(seed);
+    vm.add(Obj(1), c, []);
+    vm.ask(&mut Alone, Obj(1), &f, &mut []);
+    ["secLevel", "ATMSecLevel"].into_iter().filter(|v| prog.prop(c, Nm::new(v)).is_some()).map(|v| vm.get(&mut Alone, Obj(1), Nm::new(v)).int()).max().unwrap_or(0)
+}
+
 /// The player's class in the mod's eyes: its ini's DefaultPlayer Class, else the one player class it brings.
 static PLAYER_CLASS: OnceLock<Nm> = OnceLock::new();
 
@@ -2272,4 +2318,21 @@ pub fn script_system(
         println!("SCRIPT event {e}");
     }
     events.0.extend(out);
+}
+
+/// What an overhaul's computers ask for, and what can be put on its GEP gun. (Run from overhaul.rs's tests.)
+#[cfg(test)]
+pub(crate) fn try_locks(p: &Arc<Program>) {
+    for c in ["ATM", "ComputerPersonal", "ComputerSecurity"] {
+        let all: Vec<i32> = (0..200).map(|i| drawn_level(p, c, crate::util::fnv1a(&format!("{c}{i}")))).collect();
+        let n = |l: i32| all.iter().filter(|x| **x == l).count();
+        println!("LOCK {c}: {} / {} / {}", n(1), n(2), n(3));
+        assert!(n(1) + n(2) + n(3) == 200 && n(1) > 0 && n(2) > 0);
+        assert_eq!(drawn_level(p, c, 77), drawn_level(p, c, 77));
+    }
+    assert_eq!(arms::can_have_with(p, "WeaponGEPGun"), Some([false; 2]));
+    crate::perks::with_perk("PerkHeavilyTweaked", || {
+        assert_eq!(arms::can_have_with(p, "WeaponGEPGun"), Some([true; 2]));
+        assert!(arms::fit_with(p, "WeaponModScope", "WeaponGEPGun", &Default::default(), [false; 3]).is_none_or(|m| m.is_some()));
+    });
 }

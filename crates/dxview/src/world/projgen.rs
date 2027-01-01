@@ -338,6 +338,7 @@ pub fn projgen_system(
                     still: false,
                     track: None,
                     track_at: None,
+                    guide: None,
                     speed: Some(speed),
                     ownerless: true, legendary: 0 });
             }
@@ -575,6 +576,7 @@ fn barrels_hit(
                         still: true,
                         track: None,
                         track_at: None,
+                        guide: None,
                         speed: None,
                         ownerless: true, legendary: 0 });
                 }

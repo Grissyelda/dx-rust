@@ -310,6 +310,7 @@ pub fn impacts_system(
             still: false,
             track: None,
             track_at: None,
+            guide: None,
             speed: None,
             ownerless: false, legendary: 0 });
     }

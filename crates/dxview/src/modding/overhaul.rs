@@ -271,6 +271,7 @@ mod tests {
         for (class, gun) in [("Terrorist", "WeaponRifle"), ("Terrorist", "WeaponPistol"), ("ThugMale", "WeaponSawedOffShotgun"), ("MJ12Commando", "WeaponAssaultGun"), ("SecurityBot2", "WeaponRobotMachinegun")] {
             try_all(&p, class, gun, 600.0, 0.0);
         }
+        crate::scripts::try_locks(&p);
         crate::scripts::vitals::try_gear(&p);
         crate::scripts::vitals::try_moves(&p);
         crate::scripts::vitals::try_pages(&p);

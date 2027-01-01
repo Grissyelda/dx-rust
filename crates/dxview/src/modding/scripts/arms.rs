@@ -638,29 +638,42 @@ impl World<'_> {
 struct Bench {
     class: Nm,
     ammo: Nm,
+    talent: Option<Nm>,
 }
 
 impl uvm::Host for Bench {
+    fn ours(&self, o: Obj, func: Nm) -> bool {
+        o == PERKS && func.lower() == "getperkwithclass"
+    }
     fn class_of(&self, o: Obj) -> Option<Nm> {
         Some(match o {
             PLAYER => Nm::new("JCDentonMale"),
             WEAPON => self.class,
             AMMO => self.ammo,
+            PERKS => return Some(self.talent.unwrap_or(Nm::new("PerkSystem"))),
             _ => return None,
         })
     }
     fn get(&mut self, o: Obj, var: Nm) -> Option<Val> {
         match (o, var.lower()) {
             (AMMO, "ammoamount") => Some(Val::Int(1)),
+            (PLAYER, "perkmanager") => Some(Val::Obj(PERKS)),
+            (PERKS, "bperkobtained") => Some(Val::Bool(self.talent.is_some_and(|t| crate::perks::has(t.as_str())))),
             _ => None,
         }
     }
     fn set(&mut self, _: Obj, _: Nm, _: &Val) -> bool {
         false
     }
-    fn call(&mut self, _: &mut Vm, _: This, f: &Func, _: &mut [Val]) -> Option<Val> {
+    fn call(&mut self, _: &mut Vm, _: This, f: &Func, args: &mut [Val]) -> Option<Val> {
         Some(match f.name.lower() {
             "findinventorytype" => Val::Obj(AMMO),
+            "getplayerpawn" => Val::Obj(PLAYER),
+            // (The perk asked for last stands for itself.)
+            "getperkwithclass" => {
+                self.talent = args.first().and_then(|a| a.class());
+                Val::Obj(PERKS)
+            }
             _ => return None,
         })
     }
@@ -668,7 +681,7 @@ impl uvm::Host for Bench {
 
 /// The weapon with these mods on, on the bench.
 fn bench(prog: &Arc<Program>, weapon: &str, m: &ModState, fitted: [bool; 3]) -> (Vm, Bench) {
-    let host = Bench { class: Nm::new(weapon), ammo: Nm::NONE };
+    let host = Bench { class: Nm::new(weapon), ammo: Nm::NONE, talent: None };
     let mut vm = Vm::new(prog.clone());
     let floats = [("ModBaseAccuracy", m.accuracy), ("ModReloadCount", m.clip), ("ModAccurateRange", m.range), ("ModReloadTime", m.reload), ("ModRecoilStrength", m.recoil), ("ModDamage", m.damage), ("ModShotTime", m.rate)];
     let bools = [("bHasScope", fitted[0]), ("bHasSilencer", fitted[1]), ("bHasLaser", fitted[2]), ("bFullAuto", m.full_auto)];
@@ -686,12 +699,32 @@ pub fn fit(mod_class: &str, weapon: &str, m: &ModState, fitted: [bool; 3]) -> Op
     fit_with(program()?, mod_class, weapon, m, fitted)
 }
 
+fn comes_up(prog: &Arc<Program>, vm: &mut Vm, host: &mut Bench) -> bool {
+    let f = prog.find(host.class, Nm::NONE, Nm::new("PostPostBeginPlay")).filter(|f| f.theirs && f.class == host.class).cloned();
+    if let Some(f) = &f {
+        vm.ask(host, WEAPON, f, &mut []);
+    }
+    f.is_some()
+}
+
+/// Whether a weapon that has its own say on it can have a scope, and a laser.
+pub fn can_have(weapon: &str) -> Option<[bool; 2]> {
+    on().then(|| can_have_with(program()?, weapon)).flatten()
+}
+
+pub(crate) fn can_have_with(prog: &Arc<Program>, weapon: &str) -> Option<[bool; 2]> {
+    let (mut vm, mut host) = bench(prog, weapon, &ModState::default(), [false; 3]);
+    comes_up(prog, &mut vm, &mut host).then(|| ["bCanHaveScope", "bCanHaveLaser"].map(|v| vm.get(&mut host, WEAPON, Nm::new(v)).truthy()))
+}
+
 pub(crate) fn fit_with(prog: &Arc<Program>, mod_class: &str, weapon: &str, m: &ModState, fitted: [bool; 3]) -> Option<Option<ModState>> {
     let c = Nm::new(mod_class);
     let own = |f: &str| prog.find(c, Nm::NONE, Nm::new(f)).filter(|f| f.theirs).cloned();
     let (may, does) = (own("CanUpgradeWeapon")?, own("ApplyMod")?);
     let (mut vm, mut host) = bench(prog, weapon, m, fitted);
     vm.add(AMMO, c, []);
+    // (What it can have may hang on a perk: the GEP gun says so as it comes into the world.)
+    comes_up(prog, &mut vm, &mut host);
     if !vm.ask(&mut host, AMMO, &may, &mut [Val::Obj(WEAPON)]).truthy() {
         return Some(None);
     }

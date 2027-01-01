@@ -47,6 +47,10 @@
 - **A secondary item under an overhaul**: set one aside with *Second* on the inventory screen, and the Melee Bash key (F)
   uses it at once: food and flares, or a knife or grenade that is drawn, used and put away again. Its perks Field
   Repair and Inventive work, and it decides how many of a thing make a stack.
+- **GMDX's last three perks work.** With *Heavily Tweaked* the GEP gun takes a laser sight and a scope: a rocket follows
+  the laser's dot, and one fired through the scope is flown from its own nose by looking (Fire sets it off). With
+  *Modder* its hacking programs (Use Virus, Stop Worm) are buttons on the ICE Breaker window; computers and cash machines
+  have its security levels. With *Tactical Distraction* an animal that finds a body or meat forgets about you.
 - **GMDX's seeded random things** (what enemies carry, rounds in found guns, crate contents, skins of drinks and food)
   are drawn from the playthrough's own seed; they all came out the same. Its changes to who hears which conversation, and
   to helicopters that come and go, work.

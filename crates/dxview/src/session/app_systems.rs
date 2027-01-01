@@ -287,7 +287,7 @@ pub(crate) fn add_input_systems(app: &mut App) {
         )
         .add_systems(
             Update,
-            abilities::aug_defense_system.before(projectiles::projectile_system),
+            (abilities::aug_defense_system, guided::guided_system.before(weapons::weapon_system)).before(projectiles::projectile_system),
         )
         .add_systems(
             PreUpdate,
@@ -402,9 +402,9 @@ pub(crate) fn add_render_systems(app: &mut App) {
         .add_systems(Update, achievements::achievements_system.after(ai::npc_system))
         .add_systems(Update, paddiagram::first_time_system)
         .add_systems(Update, hudfade::first_time_system)
-        .add_systems(First, (diegetic::restore_system, thirdperson::restore_system).chain())
+        .add_systems(First, (guided::restore_system, diegetic::restore_system, thirdperson::restore_system).chain())
         .add_systems(PostUpdate, thirdperson::late_layers_system.before(bevy::camera::CameraUpdateSystems))
-        .add_systems(PostUpdate, (thirdperson::place_system, diegetic::place_system).chain().before(bevy::transform::TransformSystems::Propagate).before(bevy::camera::CameraUpdateSystems))
+        .add_systems(PostUpdate, (thirdperson::place_system, diegetic::place_system, guided::place_system).chain().before(bevy::transform::TransformSystems::Propagate).before(bevy::camera::CameraUpdateSystems))
         // Reflections from the camera as it is drawn: after the third-person / terminal camera moves (in Update
         // the reflection was made from the eyes while the view was from the orbit: it dragged across the water).
         .add_systems(PostUpdate, mirror::mirror_system.after(diegetic::place_system).before(bevy::transform::TransformSystems::Propagate).before(bevy::camera::CameraUpdateSystems))

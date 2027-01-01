@@ -9,7 +9,7 @@ use crate::perks::{Perk, Show, LIST};
 const BY_SCRIPT: [&str; 8] = ["PerkLawfare", "PerkArmorPiercing", "PerkWetwork", "PerkEndurance", "PerkFilterUpgrade", "PerkSocketJockey", "PerkFieldRepair", "PerkInventive"];
 /// And those an overhaul has beyond ours whose work is done in our own systems: a laser or a camera (world/security),
 /// a takedown (scripts/vitals.rs), climbing, a computer, the size of a weapon.
-const BESIDE: [&str; 6] = ["PerkNimble", "PerkTurretDomination", "PerkMobileOrdnance", "PerkChameleon", "PerkSecurityLoophole", "PerkAdrenalineRush"];
+const BESIDE: [&str; 9] = ["PerkModder", "PerkTacticalDistraction", "PerkHeavilyTweaked", "PerkNimble", "PerkTurretDomination", "PerkMobileOrdnance", "PerkChameleon", "PerkSecurityLoophole", "PerkAdrenalineRush"];
 
 /// The overhaul's perks, if it has any.
 pub fn list() -> Option<&'static [Perk]> {

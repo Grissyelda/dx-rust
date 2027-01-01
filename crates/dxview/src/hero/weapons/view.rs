@@ -144,6 +144,7 @@ pub fn fov_system(
     first_wide_window(aspect, &mut steady);
     // Cut scenes', scopes' and the view model's own angles are 16:9's; the Field of View setting is the window's.
     let world_fov = crate::cinematic::fov()
+        .or_else(|| crate::guided::flying().then(base_fov))
         .map(|f| wide_fov(f, aspect))
         .unwrap_or_else(|| {
             // Through the diegetic scope only the lens is zoomed (scope.rs); the world view keeps a sights' narrowing.
