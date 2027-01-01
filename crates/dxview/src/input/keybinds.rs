@@ -628,6 +628,7 @@ pub fn remap_system(
     // A cut scene takes no game input but going on / skipping (Enter, Space = Jump, Escape, Fire): the pad's
     // flashlight, belt and weapon buttons were getting through in the intro.
     let cine = !ui && crate::cinematic::active();
+    crate::cinematic::HURRY.store(cine && phys.iter().any(|x| x.0 == Input::Mouse(MouseButton::Right) && x.2), std::sync::atomic::Ordering::Relaxed);
     if cine {
         scroll.delta = Vec2::ZERO;
     }

@@ -128,6 +128,8 @@ pub fn gear_system(mut inv: ResMut<PlayerInventory>, mut active: ResMut<ActiveCh
                     continue;
                 }
                 let once = crate::scripts::vitals::gear(&class).is_some_and(|g| g.once);
+                // (Hardcore, or its option: what can be thrown away is.)
+                let once = once || (rule!("bHarderChargedPickups") && matches!(find(&d, "bCanBeDisposable"), Some(Value::Bool(true))));
                 // Used up: another of a stack takes its place.
                 let it = &mut inv.0.items[i];
                 hud.text = active.0[a].expire.replacen("%s", &it.def.name, 1);

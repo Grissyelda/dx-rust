@@ -63,7 +63,11 @@ pub(super) fn stomp_step(npc: &mut Npc, lvl: &dx_level::Level, center: DVec3, pl
             let human = ["HumanCivilian", "HumanMilitary", "HumanThug"]
                 .iter()
                 .any(|c| crate::classtree::is_a(&lvl.actors[npc.actor].class, c));
-            let takes = !human || npc.hates("Player");
+            let is = |c: &str| crate::classtree::is_a(&lvl.actors[npc.actor].class, c);
+            // (An overhaul spares pets and cleaner bots unless told otherwise.)
+            let spared = crate::overhaul::active()
+                && ((!their!("bStompDomesticAnimals") && (is("Cat") || is("Dog"))) || (!their!("bStompVacbots") && is("CleanerBot")));
+            let takes = (!human || npc.hates("Player")) && !spared;
             if vz * lander < -7500.0 && damage > 0.0 && takes {
                 hits.push(crate::damage::PawnHit {
                     blocker: npc.blocker,

@@ -341,7 +341,7 @@ const CARCASS_HEIGHT: f64 = 7.0;
 /// A thrown body becomes a carcass again: shown, falling from where it left our hands.
 /// Setting StrongBodyThrow (Modern): a thrown body flies at a crate's speed and slides on when it lands.
 pub fn strong_body_throw() -> bool {
-    setting!("StrongBodyThrow") > 0.5
+    setting!("StrongBodyThrow") > 0.5 && !rule!("bRealisticCarc")
 }
 
 pub fn corpse_drop_system(

@@ -29,6 +29,38 @@ struct WheelState {
     taps: Vec<&'static str>,
 }
 
+impl WheelState {
+    /// Switch what is picked: an aug, or with Disable All every one that runs.
+    fn switch(&mut self, list: &[Entry]) {
+        let Some(i) = self.sel else { return };
+        match list.get(i) {
+            Some(a) => self.taps.extend(action_for(a.0)),
+            None => self.taps.extend(list.iter().filter(|a| a.3).filter_map(|a| action_for(a.0))),
+        }
+    }
+}
+
+/// (hotkey, name, small icon, on, energy rate per minute).
+type Entry = (i32, String, String, bool, f32);
+
+/// An overhaul's wheel switches on a click unless told to on closing.
+fn click_mode() -> bool {
+    crate::overhaul::active() && !their!("bQuickAugWheel")
+}
+
+fn free_cursor() -> bool {
+    their!("bAugWheelFreeCursor")
+}
+
+/// Disable All is on the ring, after the augs.
+fn all_off() -> bool {
+    their!("bAugWheelDisableAll")
+}
+
+fn entries(list: &[Entry]) -> usize {
+    list.len() + all_off() as usize
+}
+
 static STATE: Mutex<Option<WheelState>> = Mutex::new(None);
 
 fn with<R>(f: impl FnOnce(&mut WheelState) -> R) -> R {
@@ -67,9 +99,9 @@ pub fn action_for(hotkey: i32) -> Option<&'static str> {
 }
 
 /// Switchable installed augs: (hotkey, name, small icon, on, energy rate per minute).
-pub fn augs() -> Vec<(i32, String, String, bool, f32)> {
+pub fn augs() -> Vec<Entry> {
     let g = crate::abilities::lock();
-    let mut v: Vec<(i32, String, String, bool, f32)> = g
+    let mut v: Vec<Entry> = g
         .as_ref()
         .map(|a| {
             a.augs
@@ -119,7 +151,7 @@ pub fn augwheel_system(
     mut node: Query<(Entity, &mut Node, &mut Visibility), With<WheelNode>>,
     mut img: Local<Option<Handle<Image>>>,
     mut last: Local<u64>,
-    (keys, motion): (Res<ButtonInput<KeyCode>>, Res<bevy::input::mouse::AccumulatedMouseMotion>),
+    (keys, motion, buttons): (Res<ButtonInput<KeyCode>>, Res<bevy::input::mouse::AccumulatedMouseMotion>, Res<ButtonInput<MouseButton>>),
 ) {
     let f = crate::gamepad::frame();
     let dt = time.delta_secs().min(0.1);
@@ -133,17 +165,27 @@ pub fn augwheel_system(
     with(|s| {
         if held {
             s.held_t += dt;
+            // An overhaul's wheel: a click switches what is picked, and the wheel stays up.
+            if s.open && s.by_key && click_mode() && buttons.just_pressed(MouseButton::Left) {
+                s.switch(&list);
+            }
+            if s.open && s.by_key && buttons.just_pressed(MouseButton::Right) {
+                s.sel = None;
+                s.at = Vec2::ZERO;
+            }
             // In pages mode a tap turns the page, so the wheel waits a moment.
             if !s.open && (!pages || key || s.held_t > 0.25) && !list.is_empty() {
                 s.open = true;
-                s.sel = None;
                 s.by_key = key;
-                s.at = Vec2::ZERO;
+                if !(key && their!("bAugWheelRememberCursor")) {
+                    s.sel = None;
+                    s.at = Vec2::ZERO;
+                }
             }
         } else {
             if s.open {
-                if let Some(a) = s.sel.and_then(|i| list.get(i)).and_then(|a| action_for(a.0)) {
-                    s.taps.push(a);
+                if !(s.by_key && click_mode()) {
+                    s.switch(&list);
                 }
             } else if pages && !s.by_key && s.held_t > 0.0 && s.held_t <= 0.25 {
                 s.page = (s.page + 1) % npages;
@@ -161,14 +203,18 @@ pub fn augwheel_system(
         } else {
             f.rs
         };
-        if s.open && to.length() > 0.5 && !list.is_empty() {
+        // (The free cursor picks what it is over; otherwise it only gives the direction.)
+        let far = if s.by_key && free_cursor() { 0.4 } else { 0.5 };
+        if s.open && to.length() > far && !list.is_empty() {
             // Clockwise from the top.
             let ang = to.x.atan2(to.y).rem_euclid(std::f32::consts::TAU);
-            let n = list.len();
+            let n = entries(&list);
             s.sel = Some(((ang / std::f32::consts::TAU * n as f32 + 0.5) as usize) % n);
         }
     });
-    let (open, sel, page) = with(|s| (s.open, s.sel, s.page));
+    let (open, sel, page, by_key) = with(|s| (s.open, s.sel, s.page, s.by_key));
+    // Where the mouse's mark is drawn (in steps, so that it isn't drawn anew for nothing).
+    let mark = with(|s| (s.open && s.by_key).then(|| if free_cursor() || s.at.length() < 0.1 { s.at } else { s.at.normalize() * 0.55 })).map(|m| ((m.x * R) as i32, (m.y * R) as i32));
     let show_strip = pages && f.connected && !busy && !list.is_empty() && !open;
     let Some(win) = windows.iter().next() else { return };
     let s = crate::hud::ui_scale(win).max(1.0) as i32;
@@ -176,7 +222,7 @@ pub fn augwheel_system(
     // Redraw when what's shown changes.
     let key = {
         let mut h: u64 = 1469598103934665603;
-        for b in format!("{open}{sel:?}{page}{show_strip}{s}{list:?}{:?}", crate::gamepad::glyph_kind()).bytes() {
+        for b in format!("{open}{sel:?}{page}{show_strip}{s}{list:?}{mark:?}{:?}", crate::gamepad::glyph_kind()).bytes() {
             h ^= b as u64;
             h = h.wrapping_mul(1099511628211);
         }
@@ -202,11 +248,11 @@ pub fn augwheel_system(
     let small = hud.font(&mut assets, "FontMenuSmall_DS");
     let border = crate::menuui::h_col(1);
     let header = crate::menuui::h_col(7);
-    let slot = |c: &mut Canvas, hud: &mut ClassicHud, assets: &mut crate::weapons::RuntimeAssets, x: i32, y: i32, a: &(i32, String, String, bool, f32), hi: bool| {
+    let slot = |c: &mut Canvas, hud: &mut ClassicHud, assets: &mut crate::weapons::RuntimeAssets, x: i32, y: i32, a: &Entry, hi: bool| {
         if let Some(t) = &bg {
             c.texture(x, y, 36, 36, 0, 0, t, Style::Translucent, crate::menuui::h_col(0));
         }
-        if let Some(t) = hud.tex(assets, &a.2) {
+        if let Some(t) = (!a.2.is_empty()).then(|| hud.tex(assets, &a.2)).flatten() {
             c.texture(x + 2, y + 2, 32, 32, 0, 0, &t, Style::Translucent, if a.3 { [255, 255, 0] } else { [100, 100, 100] });
         }
         if hi {
@@ -219,7 +265,7 @@ pub fn augwheel_system(
             }
         }
     };
-    let n = list.len();
+    let n = entries(&list);
     if open {
         // A thin ring and the slots on it.
         let ctr = SIZE as f32 / 2.0;
@@ -232,10 +278,24 @@ pub fn augwheel_system(
             let (x, y) = ((ctr + t.sin() * R) as i32 - 18, (ctr - t.cos() * R) as i32 - 18);
             slot(&mut c, &mut hud, &mut assets, x, y, a, sel == Some(i));
         }
+        if all_off() {
+            let t = list.len() as f32 / n as f32 * std::f32::consts::TAU;
+            let (x, y) = ((ctr + t.sin() * R) as i32 - 18, (ctr - t.cos() * R) as i32 - 18);
+            let on = list.iter().any(|a| a.3);
+            slot(&mut c, &mut hud, &mut assets, x, y, &(0, String::new(), String::new(), on, 0.0), sel == Some(list.len()));
+            // (Ours: a power sign.)
+            let col = if on { [255, 255, 0] } else { [100, 100, 100] };
+            for i in 4..=32 {
+                let a = (i as f32 * 10.0).to_radians();
+                c.fill(x + 17 + (a.sin() * 9.0).round() as i32, y + 18 - (a.cos() * 9.0).round() as i32, 2, 2, Style::Normal, col);
+            }
+            c.fill(x + 17, y + 6, 2, 11, Style::Normal, col);
+        }
         // The middle: name, on / off and energy use of the picked aug, else a hint.
         if let (Some(h), Some(sm)) = (&head, &small) {
             let (name, l2) = match sel.and_then(|i| list.get(i)) {
                 Some(a) => (a.1.clone(), format!("{} - {:.0} / min", if a.3 { "Active" } else { "Inactive" }, a.4)),
+                None if sel.is_some() => ("Disable All".to_string(), format!("{} active", list.iter().filter(|a| a.3).count())),
                 None => ("Augmentations".to_string(), "Right stick to pick".to_string()),
             };
             let w = 130;
@@ -260,11 +320,21 @@ pub fn augwheel_system(
                         x += sm.width(t) + 4;
                     }
                 };
-                line(&mut c, SIZE / 2 + 4, &[(Some(PadBtn::R3), "Pick")]);
-                if let Some(b) = wheel_btn {
+                if by_key {
+                    let how = if click_mode() { "Click to toggle".to_string() } else { format!("Release {} to toggle", crate::keybinds::key_of("Augmentation wheel (hold)")) };
+                    for (i, t) in ["Mouse: pick", &how].into_iter().enumerate() {
+                        c.text(sm, SIZE / 2 - w / 2, SIZE / 2 + 8 + i as i32 * (sm.height + 2), w, sm.height, HAlign::Center, VAlign::Top, col, t);
+                    }
+                } else {
+                    line(&mut c, SIZE / 2 + 4, &[(Some(PadBtn::R3), "Pick")]);
+                }
+                if let Some(b) = wheel_btn.filter(|_| !by_key) {
                     line(&mut c, SIZE / 2 + 21, &[(None, "Release"), (Some(b), "to toggle")]);
                 }
             }
+        }
+        if let Some((x, y)) = mark {
+            c.fill(SIZE / 2 + x - 1, SIZE / 2 - y - 1, 3, 3, Style::Normal, header);
         }
     } else if show_strip {
         // Hotkey page: three slots with their D-pad direction, at the bottom of the canvas.

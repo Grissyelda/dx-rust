@@ -157,8 +157,14 @@ pub fn footstep_system(
         DVec3::new(b.location.x - prev.x, b.location.y - prev.y, 0.0).length()
     };
     *stride += step;
-    // About one footfall per 90 units travelled.
-    if *stride < 90.0 {
+    // About one footfall per 90 units travelled. (Crouched under an overhaul: none, or one each 0.4 s of it.)
+    let creeping = player.crouched && b.physics == imsim_core::movement::Physics::Walking && crate::scripts::vitals::on();
+    if creeping && !rule!("bCrouchingSounds") {
+        *stride = 0.0;
+        return;
+    }
+    let long = if creeping { (DVec3::new(b.velocity.x, b.velocity.y, 0.0).length() * 0.4).max(20.0) } else { 90.0 };
+    if *stride < long {
         return;
     }
     *stride = 0.0;

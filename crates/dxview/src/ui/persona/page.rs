@@ -420,6 +420,11 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
                 if let Some(sk) = a.skills.list.get(i).map(|s| s.def.class.clone()) {
                     if a.skills.upgrade(&sk) {
                         let name = a.skills.list[i].def.name.clone();
+                        // (DeusExPlayer.BuySkillSound: each level its own.)
+                        if their!("bMultiplayerSkillSounds") {
+                            let s = ["Menu_OK", "Menu_Focus", "Menu_Cancel", "Menu_BuySkills"][a.skills.list[i].level.min(3)];
+                            crate::sound::play_player(&format!("DeusExSounds.UserInterface.{s}"), 0.75, 0.0);
+                        }
                         drop(g);
                         let lab = s_default(
                             ctx,

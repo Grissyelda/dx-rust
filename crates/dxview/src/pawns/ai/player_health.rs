@@ -744,6 +744,8 @@ pub fn spawn_health_ui(commands: &mut Commands) {
             ..default()
         },
         BackgroundColor(Color::srgba(0.6, 0.0, 0.0, 0.0)),
+        // (Fog colours the view, not the HUD's windows over it: the line that says how to go on stays readable.)
+        GlobalZIndex(-4),
         DamageFlash,
     ));
 }

@@ -14,6 +14,11 @@ const COL_CHOICE: Rgb = [0, 0, 255];
 const COL_FOCUS: Rgb = [255, 255, 0];
 const COL_SKILL: Rgb = [255, 0, 0];
 
+/// The conversation window's colour, or under an overhaul that asks for it the HUD theme's.
+fn col(theme: usize, plain: Rgb) -> Rgb {
+    if their!("bDialogHUDColors") { crate::menuui::h_col(theme) } else { plain }
+}
+
 pub const INFOLINK_SIZE: (i32, i32) = (431, 114);
 
 /// What the windows show this frame (copied out of the conversation state).
@@ -496,9 +501,9 @@ pub fn draw_lower(
             );
         }
         let col = if p.player_line {
-            COL_SPEECH_PLAYER
+            col(5, COL_SPEECH_PLAYER)
         } else {
-            COL_SPEECH
+            col(4, COL_SPEECH)
         };
         let mut lines = wrap(&sf, &p.text, (w - 4 - nw).max(40));
         if !p.choices.is_empty() {
@@ -539,14 +544,14 @@ pub fn draw_lower(
         rows.push((top + y, top + y + bh));
         let focus = i == p.focus;
         if focus && !p.locked {
-            c.fill(2, y, w - 4, bh, Style::Normal, COL_CHOICE);
+            c.fill(2, y, w - 4, bh, Style::Normal, col(3, COL_CHOICE));
         }
         let col = if focus && !p.locked {
-            COL_FOCUS
+            col(5, COL_FOCUS)
         } else if *skill {
             COL_SKILL
         } else {
-            COL_CHOICE
+            col(3, COL_CHOICE)
         };
         let col = if p.locked { col.map(|v| (v as u16 * 45 / 100) as u8) } else { col };
         // Dialogue Hotkeys: "1." for the keys, or the pad's button (X / Y / LB / RB) when it was last used.

@@ -194,6 +194,22 @@ struct WeaponCx<'a> {
     grenades: Mut<'a, crate::grenades::GrenadeThrows>,
 }
 
+/// The player isn't skilled enough for this weapon (an overhaul's option). `say`: tell him so.
+fn untrained(w: &WeaponStats, say: bool) -> bool {
+    let Some(skill) = w.governing_skill.as_deref() else { return false };
+    let g = crate::abilities::lock();
+    let Some(a) = g.as_ref() else { return false };
+    if a.skills.level(skill) as i32 >= w.min_skill {
+        return false;
+    }
+    if say {
+        let name = a.skills.list.iter().find(|s| s.def.class == skill).map_or("skill", |s| s.def.name.as_str());
+        let level = ["Untrained", "Trained", "Advanced", "Master"][(w.min_skill as usize).min(3)];
+        crate::classic_hud::client_message(&format!("This weapon needs {name}: {level}"));
+    }
+    true
+}
+
 /// Fire, reload and animate the held weapon; apply hits to pawns.
 #[allow(clippy::too_many_arguments)]
 pub fn weapon_system(
@@ -345,9 +361,11 @@ pub fn weapon_system(
     let pulled = weapons_can_fire(&h.stats)
         && !crate::diegetic::live()
         && !crate::guided::flying()
+        && !crate::augwheel::open()
         && (mouse.just_pressed(MouseButton::Left)
             || injected_fire
             || (h.stats.automatic && mouse.pressed(MouseButton::Left)));
+    let pulled = pulled && !(h.stats.min_skill > 0 && their!("bWeaponRequirementsMatter") && untrained(&h.stats, mouse.just_pressed(MouseButton::Left)));
     if !pulled {
         h.flame_shots = 0;
     }

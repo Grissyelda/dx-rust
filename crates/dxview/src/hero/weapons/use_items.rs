@@ -80,6 +80,15 @@ pub fn activate_pickup(
                 }
                 None => heal(ph, n),
             }
+            // DeusExPlayer.HealScreenEffect under an overhaul: green, blue or none.
+            if let Some(c) = match setting!("their:iHealingScreen") as i32 {
+                1 => Some([0.28, 0.93, 0.0]),
+                2 => Some([0.0, 0.0, 0.8]),
+                _ => None,
+            } {
+                ph.flash = 0.25;
+                ph.flash_color = c;
+            }
             crate::bodyfx::healed(part);
             // HealPlayer with the Medicine skill: MedicalHiss.
             crate::sound::play_player("DeusExSounds.Generic.MedicalHiss", 1.0, 256.0);

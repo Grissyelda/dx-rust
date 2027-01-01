@@ -64,7 +64,12 @@ struct Transit {
     pts: Vec<crate::interp::Point>,
     it: crate::interp::Interp,
     next_map: String,
+    /// Hurried along (HURRY).
+    hurry: bool,
 }
+
+/// The player asked for a cut scene's ride to hurry (keybinds.rs: its right click, this frame).
+pub static HURRY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Clone, Debug)]
 struct Exit {
@@ -599,6 +604,59 @@ fn continue_prompt(pad: bool) -> String {
     }
 }
 
+/// The sign hanging at a way out of the map (an overhaul's option to show them): the editor's own picture of it.
+#[derive(Component)]
+pub struct ExitSign;
+
+#[allow(clippy::too_many_arguments)]
+pub fn exit_signs_system(
+    mut commands: Commands,
+    mut assets: ResMut<crate::weapons::RuntimeAssets>,
+    mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    cam: Query<&Transform, (With<FlyCam>, Without<ExitSign>)>,
+    mut signs: Query<(Entity, &mut Transform), With<ExitSign>>,
+    mut shown: Local<Vec<[i32; 3]>>,
+    mut map: Local<u64>,
+) {
+    if crate::loader::new_map(&mut map) {
+        shown.clear();
+    }
+    let on = crate::overhaul::active() && their!("bShowExits");
+    if !on && shown.is_empty() {
+        return;
+    }
+    let want: Vec<DVec3> = if on {
+        EXITS.lock().map_or(Vec::new(), |e| e.iter().filter(|x| x.touch && !x.dest.is_empty()).map(|x| x.loc).collect())
+    } else {
+        Vec::new()
+    };
+    let key: Vec<[i32; 3]> = want.iter().map(|l| [l.x as i32, l.y as i32, l.z as i32]).collect();
+    if *shown != key {
+        *shown = key;
+        for (e, _) in &signs {
+            commands.entity(e).try_despawn();
+        }
+        let Some(img) = crate::weapons::masked_image_for(&mut assets, &mut images, "Engine.S_Teleport") else { return };
+        let mat = materials.add(StandardMaterial { base_color_texture: Some(img), unlit: true, alpha_mode: AlphaMode::Mask(0.5), cull_mode: None, double_sided: true, ..default() });
+        for l in want {
+            commands.spawn((
+                Mesh3d(assets.sprites.quad(&mut meshes)),
+                MeshMaterial3d(mat.clone()),
+                Transform::from_translation(Vec3::from(crate::ue_to_bevy(l.as_vec3().to_array()))).with_scale(Vec3::splat(32.0 * dx_level::METERS_PER_UNIT)),
+                bevy::light::NotShadowCaster,
+                ExitSign,
+            ));
+        }
+        return;
+    }
+    let Ok(c) = cam.single() else { return };
+    for (_, mut t) in &mut signs {
+        t.rotation = c.rotation;
+    }
+}
+
 /// MissionIntro.PostIntro: the new game the intro was started for, or back to the title.
 pub(crate) fn post_intro() {
     match crate::loader::take_after_intro() {
@@ -806,7 +864,11 @@ pub fn cinematic_system(
     {
         let mut tg = TRANSIT.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(t) = tg.as_mut() {
-            let ended = t.it.tick(&t.pts, time.delta_secs_f64().min(CINE_MAX_DT));
+            // (An overhaul's option: a right click hurries the ride along.)
+            if their!("bEnableCutsceneSpeedup") && HURRY.load(std::sync::atomic::Ordering::Relaxed) {
+                t.hurry = true;
+            }
+            let ended = t.it.tick(&t.pts, time.delta_secs_f64().min(CINE_MAX_DT) * if t.hurry { 8.0 } else { 1.0 });
             let rot = t.it.rot;
             let d = forward(rot);
             let dir = Vec3::new(d.x as f32, d.z as f32, d.y as f32);
@@ -1079,7 +1141,7 @@ fn load_map(level: &dx_level::Level, x: &Exit, player: &mut Player) {
         if let Some(first) = crate::interp::at_position(&pts, 1) {
             let it = crate::interp::Interp::start(&pts, first);
             if let Ok(mut t) = TRANSIT.lock() {
-                *t = Some(Transit { pts, it, next_map: x.dest.clone() });
+                *t = Some(Transit { pts, it, next_map: x.dest.clone(), hurry: false });
             }
             TRANSIT_ON.store(true, Ordering::Relaxed);
             return;

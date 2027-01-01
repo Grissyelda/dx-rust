@@ -418,6 +418,10 @@ pub fn inventory_screen_system(
     if cx.inv.0.allow_rotate != rot {
         cx.inv.0.allow_rotate = rot;
     }
+    let own_belt = crate::overhaul::active() && !their!("bBeltAutofill");
+    if cx.inv.0.no_autofill != own_belt {
+        cx.inv.0.no_autofill = own_belt;
+    }
     let big = belt_n() > 10;
     if cx.inv.0.big_belt != big {
         cx.inv.0.big_belt = big;

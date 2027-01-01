@@ -1305,11 +1305,17 @@ pub fn consys_system(
         .unwrap_or(0);
     if add != 0 {
         inv.0.credits = (inv.0.credits as i32 + add).max(0) as u32;
+        if add > 0 && their!("bConversationShowCredits") {
+            crate::classic_hud::received("Credits");
+        }
     }
     for (class, count, to_player) in std::mem::take(&mut st.gives) {
         if !to_player {
             for _ in 0..count {
                 inv.0.use_one(&class);
+            }
+            if their!("bConversationShowGivenItems") {
+                crate::classic_hud::received(&class);
             }
             continue;
         }

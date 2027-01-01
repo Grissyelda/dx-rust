@@ -327,6 +327,7 @@ pub fn crosshair_system(
         Without<CrossImage>,
     >,
     zoom: Res<crate::weapons::Zoom>,
+    ph: Res<crate::ai::PlayerHealth>,
 ) {
     let _prof = crate::prof::scope("hud::crosshair_system");
     let Some(win) = windows.iter().next() else {
@@ -445,7 +446,7 @@ pub fn crosshair_system(
     for (mut img, mut node, size, mut vis) in &mut cross {
         // (Reading a datacube hides the crosshair: InformationDevices.Frob, SetCrosshair(False).)
         let reading = crate::info::reading() || crate::radish::active();
-        vis.set_if_neq(if zoomed || menu || reading || !crate::settings::crosshairs() { Visibility::Hidden } else { Visibility::Inherited });
+        vis.set_if_neq(if zoomed || menu || reading || ph.dead || !crate::settings::crosshairs() { Visibility::Hidden } else { Visibility::Inherited });
         let col = color.with_alpha(color.alpha() * crate::hudfade::alpha());
         if img.color != col {
             img.color = col;

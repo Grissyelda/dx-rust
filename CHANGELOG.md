@@ -33,6 +33,13 @@
   are used. The player, how enemies fight and the screens still follow DX RUST's rules, with the overhaul's numbers;
   those come next. Only what an overhaul changes from the original is run. GMDX's Hardcore keeps its word: no saving
   but at its save points and on coming to a map.
+- **More of an overhaul's options work**: the augmentation wheel's (Disable All, a free cursor, remembering the cursor, toggling
+  on a click or on closing), whether pickups go on the belt by themselves, skill needed to use a weapon, sounds while
+  crouched, the flash of a medkit, credits and given items shown in conversations, conversation colours from the HUD,
+  ammo on the right, first-person death, signs at the exits, hurried travel scenes, a sound for each skill level, stomping
+  pets and cleaner bots, more sparks, gear that is thrown away when spent, and no cheats.
+- The line that says how to go on after dying stays readable when the picture has gone black. Belt slots past the tenth
+  can be filled and swapped by hand.
 - **An overhaul's weapons follow its own rules** in your hands: aim and what steadies it, recoil, damage and how it drops
   with distance, the spread of shotguns, blows, the time between shots, reloads (one shell at a time, where it has them, and
   the trigger ends them early), its own ammo, and its own weapon mods. Enemies' weapons don't yet.

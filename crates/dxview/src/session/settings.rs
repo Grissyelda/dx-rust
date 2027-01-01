@@ -573,7 +573,7 @@ pub fn gamma() -> f32 {
 }
 /// Debug Mode (Enhancements): the spawn menu, debug unlock, god mode and the corner readout.
 pub fn debug_mode() -> bool {
-    setting!("DebugMode") >= 0.5
+    setting!("DebugMode") >= 0.5 && !their!("bDisableConsoleAccess")
 }
 /// HUD size step: -1 small, 0 medium, +1 large.
 pub fn hud_scale_step() -> i32 {

@@ -953,8 +953,9 @@ impl HudFrame {
         match w {
             Win::Hit => (0, 0, ww, wh, !snap.dead && !menu),
             Win::Compass => (0, hit_h + 4, ww, wh, !snap.dead && !menu),
-            Win::Ammo => (0, sh - wh, ww, wh, ammo_visible),
-            Win::Belt => (sw - ww, sh - wh, ww, wh, !snap.dead && !menu),
+            // (Under an overhaul they may change sides.)
+            Win::Ammo => (if their!("bAmmoDisplayOnRight") { sw - ww } else { 0 }, sh - wh, ww, wh, ammo_visible),
+            Win::Belt => (if their!("bAmmoDisplayOnRight") { 0 } else { sw - ww }, sh - wh, ww, wh, !snap.dead && !menu),
             Win::Log => (
                 Win::Hit.size().0 + 20,
                 10,

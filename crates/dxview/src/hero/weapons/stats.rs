@@ -32,6 +32,8 @@ pub struct WeaponStats {
     pub skill: f32,
     /// GoverningSkill class (SkillWeaponPistol...).
     pub governing_skill: Option<String>,
+    /// The skill level an overhaul wants for it (its option; 0: none).
+    pub min_skill: i32,
     /// How loud firing is to AIs (DeusExWeapon.NoiseLevel; GetAIVolume radius = 800 x this).
     pub noise_level: f32,
     pub silenced: bool,
@@ -596,6 +598,10 @@ pub fn weapon_stats(class: &str, p: &[Property]) -> Option<WeaponStats> {
         third_scale: fp(p, "ThirdPersonScale", 1.0),
         mass: fp(p, "Mass", 10.0),
         skill: 0.0,
+        min_skill: match find(p, "minSkillRequirement") {
+            Some(Value::Int(n)) => *n,
+            _ => 0,
+        },
         governing_skill: match find(p, "GoverningSkill") {
             Some(Value::Path(s)) => Some(short_class(s)),
             _ => None,

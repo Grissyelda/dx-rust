@@ -163,7 +163,11 @@ pub fn death_system(
             m.insert_attribute(Mesh::ATTRIBUTE_POSITION, pos);
         }
     }
-    let (cam_pos, cam_rot, fog): (DVec3, Quat, f32) = if t < b.anim_len + 0.3 {
+    let first_person = their!("bRemoveVanillaDeath");
+    if first_person {
+        commands.entity(b.root).insert(Visibility::Hidden);
+    }
+    let (cam_pos, cam_rot, fog): (DVec3, Quat, f32) = if t < b.anim_len + 0.3 && !first_person {
         // Third person, 190 units behind, looking at JC (stop short of walls).
         let back = DVec3::new(-b.yaw.cos(), -b.yaw.sin(), 0.0);
         let want = b.at + back * 190.0 + DVec3::new(0.0, 0.0, 30.0);
@@ -172,6 +176,15 @@ pub fn death_system(
         let look = (b.at - p).normalize_or_zero();
         let lb = Vec3::new(look.x as f32, look.z as f32, look.y as f32);
         (p, Transform::IDENTITY.looking_to(lb, Vec3::Y).rotation, 0.0)
+    } else if first_person {
+        // (An overhaul's first-person death: the eye goes down with him and lies there.)
+        let tt = (t / b.anim_len.clamp(0.5, 1.5)).min(1.0) as f64;
+        let down = tt * tt;
+        let eye = b.at + DVec3::new(0.0, 0.0, player.params.height * (0.8 - 1.55 * down));
+        let fwd = DVec3::new(b.yaw.cos(), b.yaw.sin(), 0.0);
+        let lb = Vec3::new(fwd.x as f32, 0.15 * down as f32, fwd.y as f32);
+        let rot = Transform::IDENTITY.looking_to(lb, Vec3::Y).rotation * Quat::from_rotation_z(1.25 * down as f32);
+        (eye, rot, (-(t - b.anim_len - 2.0) / 8.0).clamp(-1.0, 0.0))
     } else {
         // bHidden: spiral up over the body looking straight down.
         let tt = t - b.anim_len - 0.3;

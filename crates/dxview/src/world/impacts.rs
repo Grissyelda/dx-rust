@@ -401,10 +401,15 @@ pub fn impacts_system(
         // The hole (and the spark with it).
         let mut hole: Option<(&'static str, f32)> = None;
         if !h2h && pen {
-            hole = Some(("DeusExItems.Skins.FlatFXTex9", 0.1));
+            let woo = their!("bJohnWooSparks");
+            hole = Some(("DeusExItems.Skins.FlatFXTex9", if woo { 0.16 } else { 0.1 }));
             if !turret {
-                let roll = rnd();
-                spark_at(&mut commands, &mut assets, &mut images, &mut meshes, &mut materials, spot, h.normal, roll);
+                // (An overhaul's John Woo Mode: a spray of them.)
+                for i in 0..if woo { 7 } else { 1 } {
+                    let roll = rnd();
+                    let off = if i == 0 { DVec3::ZERO } else { DVec3::new(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5) * 14.0 + h.normal * 4.0 };
+                    spark_at(&mut commands, &mut assets, &mut images, &mut meshes, &mut materials, spot + off, h.normal, roll);
+                }
             }
         }
         if turret {

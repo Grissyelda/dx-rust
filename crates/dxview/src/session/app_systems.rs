@@ -452,6 +452,7 @@ pub(crate) fn add_conversation_systems(app: &mut App) {
                 .before(consys::con_view_system)
                 .before(classic_hud::classic_hud_system),
         )
+        .add_systems(Update, cinematic::exit_signs_system.after(cinematic::cinematic_system).run_if(overhaul::active))
         .add_systems(
             Update,
             (

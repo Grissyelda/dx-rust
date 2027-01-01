@@ -111,6 +111,13 @@ pub struct Inventory {
     /// The Nameless Mod's Enlarged Belt (an option the game sets each frame): 12 slots instead of 10.
     #[serde(skip)]
     pub big_belt: bool,
+    /// What's picked up isn't put on the belt by itself, but where its kind was before (an overhaul's option the game
+    /// sets each frame).
+    #[serde(skip)]
+    pub no_autofill: bool,
+    /// Where on the belt each kind was last put.
+    #[serde(default)]
+    pub belt_places: Vec<(String, usize)>,
 }
 
 /// A belt saved with any number of slots up to 12. Arrays are written as tuples (RON "( .. )"), so it is read as a
@@ -429,7 +436,7 @@ impl Inventory {
 
     /// PersonaInventoryObjectBelt.AddObject: put an item in a belt slot (taking it out of any other first).
     pub fn belt_assign(&mut self, idx: usize, slot: usize) {
-        if slot >= 10 || idx >= self.items.len() {
+        if slot >= self.belt_slots() || idx >= self.items.len() {
             return;
         }
         for b in self.belt.iter_mut() {
@@ -438,12 +445,24 @@ impl Inventory {
             }
         }
         self.belt[slot] = Some(idx);
+        self.note_place(idx, slot);
+    }
+
+    fn note_place(&mut self, idx: usize, slot: usize) {
+        let class = &self.items[idx].def.class;
+        self.belt_places.retain(|(c, s)| c != class && *s != slot);
+        self.belt_places.push((class.clone(), slot));
     }
 
     /// SwapObjects between two belt slots.
     pub fn belt_swap(&mut self, a: usize, b: usize) {
-        if a < 10 && b < 10 {
+        if a < self.belt_slots() && b < self.belt_slots() {
             self.belt.swap(a, b);
+            for s in [a, b] {
+                if let Some(i) = self.belt[s] {
+                    self.note_place(i, s);
+                }
+            }
         }
     }
 
@@ -468,8 +487,11 @@ impl Inventory {
         self.items.push(Item { def: def.clone(), count, pos: Some(pos), uid, data: Vec::new(), rotated });
         let idx = self.items.len() - 1;
         // First free belt slot 1..9 (0 is the nano key ring's; up to 11 with the enlarged belt).
-        if let Some(slot) = (1..self.belt_slots()).find(|&s| self.belt[s].is_none()) {
+        let before = self.belt_places.iter().find(|(c, _)| *c == def.class).map(|p| p.1).filter(|&s| s < self.belt_slots() && self.belt[s].is_none());
+        let free = (1..self.belt_slots()).find(|&s| self.belt[s].is_none());
+        if let Some(slot) = if self.no_autofill { before } else { free } {
             self.belt[slot] = Some(idx);
+            self.note_place(idx, slot);
         }
         Some(idx)
     }

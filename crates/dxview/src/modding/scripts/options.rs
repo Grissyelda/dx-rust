@@ -109,7 +109,10 @@ const READ: &[&str] = &[
     "bHackLockouts", "bComputerActionsDrainHackTime", "bCameraStatic", "bRemoveCameraHum", "bCameraSensors", "bCameraDetectUnconscious", "bQuietAugs",
     "bUnconsciousFallDamage", "bShowGoalsOnScreen", "bShowPinnedNotesOnScreen", "bCreditsInDialog", "bDigitDisplay", "bReplaceSymbols",
     "bNumberPadStyle", "iDropStacks", "iSmartKeyring", "bDragAndDropOffInventory", "bWoundSystem", "bHarderSkillRebalance", "bEnableBlinking", "iCutsceneFOVAdjust",
-    "bPistolStartTrained", "bAutoUncrouch", "bSubtitlesCutscene", "bInventoryAmmoShowsMax", "bDropWeaponsOnDeath", "bMedbotAutoswitch",
+    "bPistolStartTrained", "bAutoUncrouch", "bCrouchingSounds", "bAugWheelFreeCursor", "bQuickAugWheel", "bAugWheelRememberCursor", "bAugWheelDisableAll",
+    "bBeltAutofill", "bJohnWooSparks", "bAmmoDisplayOnRight", "bRemoveVanillaDeath", "bDialogHUDColors", "bEnableCutsceneSpeedup", "iHealingScreen",
+    "bMultiplayerSkillSounds", "bStompDomesticAnimals", "bStompVacbots", "bRealisticCarc", "bDisableConsoleAccess", "bWeaponRequirementsMatter",
+    "bHarderChargedPickups", "bConversationShowCredits", "bConversationShowGivenItems", "bShowExits", "bSubtitlesCutscene", "bInventoryAmmoShowsMax", "bDropWeaponsOnDeath", "bMedbotAutoswitch",
 ];
 
 /// The overhaul's options, as settings the game can look at.
