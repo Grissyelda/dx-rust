@@ -271,6 +271,34 @@ mod tests {
         for (class, gun) in [("Terrorist", "WeaponRifle"), ("Terrorist", "WeaponPistol"), ("ThugMale", "WeaponSawedOffShotgun"), ("MJ12Commando", "WeaponAssaultGun"), ("SecurityBot2", "WeaponRobotMachinegun")] {
             try_all(&p, class, gun, 600.0, 0.0);
         }
+        // Its options, and that a choice reaches its scripts.
+        use crate::scripts::options;
+        for screen in ["MenuScreenGMDXOptionsGameplay", "MenuScreenGMDXOptionsQoLSimple", "MenuScreenGMDXOptionsQoL", "MenuScreenPlaythroughModifiers", "MenuScreenHDTPToggles"] {
+            let Some(l) = options::read(&p, screen) else { continue };
+            println!("{screen}: {} options, {} work", l.len(), l.iter().filter(|o| o.works).count());
+            for o in &l {
+                let n = p.starting(o.class, o.var);
+                println!("  {}{} {}.{} = {n:?} of {:?}, usually {}", if o.works { "" } else { "- " }, o.label, o.class, o.var, o.values.iter().map(|v| &v.0).collect::<Vec<_>>(), o.default);
+            }
+        }
+        // (Quick reflexes: some attack at once on catching sight of you.)
+        let calm = crate::scripts::wits::rash(&p, "MJ12Commando");
+        options::put(&p, Nm::new("DeusExPlayer"), Nm::new("bQuickReflexes"), 1.0);
+        let quick = crate::scripts::wits::rash(&p, "MJ12Commando");
+        options::put(&p, Nm::new("DeusExPlayer"), Nm::new("bQuickReflexes"), 0.0);
+        println!("MJ12Commando attacks on sight {calm} of 200 times, with quick reflexes {quick}");
+        assert!(calm == 0 && quick > 20, "the option changes nothing");
+        // A modifier goes with the playthrough: into its flags on a new game, and from them to the player's scripts.
+        {
+            use imsim_core::flags::{FlagBase, FlagValue};
+            let (player, var) = (Nm::new("DeusExPlayer"), Nm::new("bA51Camera"));
+            let mut fl = FlagBase::default();
+            fl.set("dxr_mod_ba51camera", FlagValue::Int(1), 0);
+            options::arrive(&p, &mut fl, false);
+            assert!(p.starting(player, var).truthy(), "the modifier isn't seen");
+            options::arrive(&p, &mut FlagBase::default(), false);
+            assert!(!p.starting(player, var).truthy(), "another playthrough's modifier stayed");
+        }
         // (A helmet stops a small round to the top of the head.)
         let helmet = [(6, "DeusExCharacters.Skins.UNATCOTroopTex3")];
         assert!(crate::scripts::flesh::try_one(&p, "UNATCOTroop", "Shot", 10.0, 46.0, 300.0, &helmet));

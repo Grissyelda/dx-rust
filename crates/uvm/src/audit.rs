@@ -5,7 +5,7 @@ use crate::code::{Code, Ex, St};
 use crate::link::{Class, Func, Kind, Program};
 use crate::name::Nm;
 use crate::value::Val;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 /// A function outside the mod: the class that has it, its name, whether the engine itself does it.
@@ -29,6 +29,43 @@ struct Walk<'a> {
     state: Nm,
     func: Option<&'a Func>,
     needs: Vec<Need>,
+    /// The variables it looks at and the functions it calls, by name.
+    reads: HashSet<Nm>,
+    calls: HashSet<(Nm, Nm)>,
+}
+
+/// The variables looked at by these functions of these classes (and those of the classes under them) and by all
+/// they call, as far as it can be told without running them.
+/// `never`: a class whose functions the game never runs.
+pub fn reads(prog: &Program, roots: &[(Nm, Nm)], never: impl Fn(Nm) -> bool) -> HashSet<Nm> {
+    let mut by_name: HashMap<Nm, Vec<(&Class, Nm, &Arc<Func>)>> = HashMap::new();
+    for c in prog.classes.values() {
+        for f in c.funcs.values() {
+            by_name.entry(f.name).or_default().push((c, Nm::NONE, f));
+        }
+        for (n, s) in &c.states {
+            for f in s.funcs.values() {
+                by_name.entry(f.name).or_default().push((c, *n, f));
+            }
+        }
+    }
+    let mut out = HashSet::new();
+    let mut done: HashSet<(Nm, Nm, Nm)> = HashSet::new();
+    let mut todo: Vec<(Nm, Nm)> = roots.to_vec();
+    while let Some((under, name)) = todo.pop() {
+        for (c, state, f) in by_name.get(&name).into_iter().flatten() {
+            if !f.theirs || never(c.name) || !prog.is_a(c.name, under) || !done.insert((c.name, *state, name)) {
+                continue;
+            }
+            let mut w = Walk { prog, class: c.name, state: *state, func: Some(f.as_ref()), needs: Vec::new(), reads: HashSet::new(), calls: HashSet::new() };
+            for (_, s) in &f.code.st {
+                w.statement(s);
+            }
+            out.extend(w.reads);
+            todo.extend(w.calls);
+        }
+    }
+    out
 }
 
 /// Every body of the classes that run.
@@ -38,7 +75,7 @@ pub fn bodies(prog: &Program) -> Vec<Body> {
         if code.st.is_empty() {
             return;
         }
-        let mut w = Walk { prog, class: c.name, state, func: func.map(|f| f.as_ref()), needs: Vec::new() };
+        let mut w = Walk { prog, class: c.name, state, func: func.map(|f| f.as_ref()), needs: Vec::new(), reads: HashSet::new(), calls: HashSet::new() };
         for (_, s) in &code.st {
             w.statement(s);
         }
@@ -96,6 +133,7 @@ impl Walk<'_> {
             }
         }
         let f = f?;
+        self.calls.insert((f.class, f.name));
         let own = f.theirs;
         if !own || f.is_native() {
             self.needs.push(Need { class: f.class, name: f.name, native: f.is_native() });
@@ -119,7 +157,10 @@ impl Walk<'_> {
                 let f = self.func?;
                 f.params.iter().chain(&f.locals).chain(&f.ret).find(|p| p.name == *n).and_then(|p| of(&p.kind))
             }
-            Ex::Inst(n) | Ex::Default(n) => self.prog.prop(on, *n).and_then(|p| of(&p.kind)),
+            Ex::Inst(n) | Ex::Default(n) => {
+                self.reads.insert(*n);
+                self.prog.prop(on, *n).and_then(|p| of(&p.kind))
+            }
             Ex::Const(Val::Class(c)) => Some(*c),
             Ex::Const(_) | Ex::Omitted => None,
             Ex::SelfObj => Some(self.class),

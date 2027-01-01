@@ -106,6 +106,8 @@ pub struct Program {
     pub structs: HashMap<Nm, Vec<Prop>>,
     /// Functions the engine numbers.
     pub natives: HashMap<u16, Arc<Func>>,
+    /// What the player set a mod's options to, over its classes' starting values.
+    pub chosen: std::sync::RwLock<HashMap<(Nm, Nm), Val>>,
     /// Objects that couldn't be read: (path, why).
     pub bad: Vec<(String, String)>,
     /// Compiled functions and state bodies read.
@@ -519,6 +521,14 @@ impl Program {
 
     /// What a class's variable starts as.
     pub fn starting(&self, class: Nm, n: Nm) -> Val {
+        if let Some(v) = self.chosen.read().ok().filter(|c| !c.is_empty()).and_then(|c| self.chain(class).find_map(|k| c.get(&(k.name, n)).cloned())) {
+            return v;
+        }
+        self.unchosen(class, n)
+    }
+
+    /// A starting value as the mod made it.
+    pub fn unchosen(&self, class: Nm, n: Nm) -> Val {
         if let Some(v) = self.chain(class).find_map(|c| c.defaults.get(&n)) {
             return v.clone();
         }

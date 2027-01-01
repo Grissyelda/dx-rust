@@ -23,6 +23,9 @@ const GUNS: u32 = 100;
 const AMMOS: u32 = 200;
 const SPOTS: u32 = 300;
 
+/// The functions asked here (options.rs looks at what they look at).
+pub(super) const ASKED: [&str; 17] = ["CheckEnemyPresence", "FireIfClearShot", "HandleAlarm", "HandleFootstepsAwareness", "HandleSighting", "HasEnemyTimedOut", "NoiseHandler", "ShouldCrouch", "ShouldDropWeapon", "ShouldStrafe", "SwitchToBestWeapon", "checkFlareThrow", "checkNadeThrow", "checkNearbyDoors", "checkNearbyHidePoints", "flareThrow", "nadeThrow"];
+
 static MINDS: Mutex<Option<HashMap<usize, Vm>>> = Mutex::new(None);
 /// How much harder the player is to see just now, by the overhaul: (what it hangs on, the factor, what is added).
 static UNSEEN: Mutex<Option<((bool, bool, usize), f32, f32)>> = Mutex::new(None);
@@ -749,6 +752,13 @@ impl uvm::Host for Bench<'_> {
 
 const WATER: Obj = Obj(25);
 const AIR: Obj = Obj(26);
+
+/// Tests: how many times of 200 one attacks the moment it catches sight of the player.
+#[cfg(test)]
+pub(crate) fn rash(prog: &Arc<Program>, class: &str) -> usize {
+    let f = Fighter { weapon: Some("WeaponAssaultGun"), rounds: Some(30), player: true, enemy: DVec3::X * 600.0, ..Fighter::nobody(class, 0) };
+    (0..200).filter(|_| asked(prog, &mut Vm::new(prog.clone()), &f, OPEN, sighted) == Some(true)).count()
+}
 
 /// A fresh pawn of a class with a weapon, `far` units from the player, asked everything.
 #[cfg(test)]

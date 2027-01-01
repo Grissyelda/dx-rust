@@ -13,6 +13,7 @@
 
 pub mod arms;
 pub mod flesh;
+pub mod options;
 pub mod talents;
 pub mod wits;
 
@@ -89,7 +90,13 @@ fn load(root: &std::path::Path, code: &[std::path::PathBuf]) -> Option<Arc<Progr
 
 fn program() -> Option<&'static Arc<Program>> {
     PROGRAM
-        .get_or_init(|| LOADING.lock().ok().and_then(|mut l| l.take()).and_then(|h| h.join().ok()).flatten())
+        .get_or_init(|| {
+            let p = LOADING.lock().ok().and_then(|mut l| l.take()).and_then(|h| h.join().ok()).flatten();
+            if let Some(p) = &p {
+                options::recall(p);
+            }
+            p
+        })
         .as_ref()
 }
 
@@ -1901,6 +1908,8 @@ pub fn script_system(
     crate::overhaul::set_hardcore(w.fl.get_bool(crate::overhaul::HARDCORE));
     if !*started {
         *started = true;
+        let begun = crate::overhaul::take_begun();
+        options::arrive(prog, w.fl, begun.is_some());
         let placed: Vec<Obj> = (0..lvl.actors.len()).filter(|i| runs(prog, w.k.classes[*i])).map(World::obj).collect();
         let script = mission_class(lvl);
         *mission = script.is_some();
@@ -1929,7 +1938,7 @@ pub fn script_system(
             *live = placed;
         }
         w.dress_up(vm, &decos);
-        if let Some(h) = crate::overhaul::take_begun() {
+        if let Some(h) = begun {
             w.fl.set(crate::overhaul::HARDCORE, FlagValue::Bool(h), 0);
         }
         crate::overhaul::set_hardcore(w.fl.get_bool(crate::overhaul::HARDCORE));

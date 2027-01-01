@@ -356,6 +356,7 @@ pub(super) fn open_window(hud: &mut ClassicHud, assets: &mut RuntimeAssets, clas
             Body::Msg(Msg { text: String::new(), yes_no: true, purpose: MsgPurpose::Info })
         }
         "TNMMenuCheats" | "tnmMenuTNMOptions" | "TNMMenuScreenItemRefusal" => Body::TnmList(tnm_list(assets, class)),
+        _ if crate::scripts::options::is_list(class) => Body::TnmList(their_list(class)),
         _ => {
             let d = assets.classes.defaults(src);
             let paths: Vec<String> = indexed(&d, "choices")

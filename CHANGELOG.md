@@ -28,6 +28,9 @@
   well they aim at somebody running or jumping, strafing, crouching, leaving their post, giving up and dropping a gun
   from a hurt arm. They pick their weapon by its rules, throw its grenades, keep firing where they lost you, grow wary
   of quiet footsteps, get sharper after an alarm, and search hiding places and doors, lighting dark ones with a flare. Its stealth skill makes the player harder to see. "Smarter AI" steps aside for them.
+- **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
+  and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
+  playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.
 - **An overhaul's leaves, moss, stains and cracks** on the ground are drawn with their own pictures (they were black and
   red squares).
 - **An overhaul's perks** are on the Skills screen with its own names, texts, prices and needs. Those that do nothing in

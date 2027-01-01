@@ -443,6 +443,8 @@ pub(super) enum ListKind {
     Options,
     Refusal,
     Cheats,
+    /// An overhaul's options (scripts/options.rs).
+    Theirs,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -458,6 +460,50 @@ pub(super) struct TnmListRow {
     pub(super) custom: bool,
     pub(super) pop: bool,
     pub(super) desc: String,
+    /// An overhaul's option, and which of its values is chosen here (not kept until OK).
+    pub(super) opt: Option<(crate::scripts::options::Opt, usize)>,
+}
+
+/// An overhaul's options screen.
+pub(super) fn their_list(class: &str) -> TnmList {
+    let mut rows = Vec::new();
+    for o in crate::scripts::options::list(class).unwrap_or_default() {
+        let now = o.now();
+        let mut r = TnmListRow { opt: Some((o, now)), ..default() };
+        show_option(&mut r);
+        rows.push(r);
+    }
+    let sel = (!rows.is_empty()).then_some(0);
+    TnmList { kind: ListKind::Theirs, rows, sel, scroll: 0, sort: (0, false) }
+}
+
+fn show_option(r: &mut TnmListRow) {
+    let Some((o, i)) = &r.opt else { return };
+    let (name, more) = o.values.get(*i).map_or(("", ""), |v| (&v.0, &v.1));
+    r.cols = vec![o.label.clone(), name.to_string()];
+    r.var = format!("{}.{}", o.class, o.var);
+    let usual = o.values.get(o.default).map_or("", |v| &v.0);
+    r.desc = format!("{}{}{}\n(Default: {usual}){}", o.help, if more.is_empty() { "" } else { " " }, more, if o.works { "" } else { " Does nothing in DX RUST yet." });
+}
+
+/// OK: what was chosen is kept.
+pub(super) fn keep_options(l: &TnmList) {
+    for (o, i) in l.rows.iter().filter_map(|r| r.opt.as_ref()) {
+        if o.now() != *i {
+            o.choose(*i);
+        }
+    }
+    crate::settings::save();
+}
+
+/// Restore Defaults.
+pub(super) fn usual_options(l: &mut TnmList) {
+    for r in &mut l.rows {
+        if let Some((o, i)) = &mut r.opt {
+            *i = o.default;
+        }
+        show_option(r);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -487,6 +533,7 @@ pub(super) fn tnm_list(assets: &mut RuntimeAssets, class: &str) -> TnmList {
     crate::tnmmode::load_refusals(&mut assets.classes);
     let mut rows = Vec::new();
     match kind {
+        ListKind::Theirs => {}
         ListKind::Options => {
             for (var, label, desc, _) in crate::tnmmode::options() {
                 let on = crate::tnmmode::option(&var);
@@ -520,7 +567,7 @@ pub(super) fn tnm_list(assets: &mut RuntimeAssets, class: &str) -> TnmList {
                     _ => String::new(),
                 };
                 let value = crate::tnmcheats::value(i, &state_var, invert, custom).map_or(na.clone(), ue_bool);
-                rows.push(TnmListRow { cols: vec![name.clone(), value], desc: format!("{name}\n\n{desc}"), var: name, idx: i, state_var, invert, custom, pop });
+                rows.push(TnmListRow { cols: vec![name.clone(), value], desc: format!("{name}\n\n{desc}"), var: name, idx: i, state_var, invert, custom, pop, opt: None });
             }
         }
     }
@@ -548,6 +595,12 @@ pub(super) fn tnm_list_switch(l: &mut TnmList, assets: &mut RuntimeAssets, acts:
     let kind = l.kind;
     let Some(r) = l.rows.get_mut(i) else { return };
     match kind {
+        ListKind::Theirs => {
+            if let Some((o, i)) = &mut r.opt {
+                *i = (*i + 1) % o.values.len().max(1);
+            }
+            show_option(r);
+        }
         ListKind::Options => {
             let on = r.cols[1] == "True";
             crate::settings::set(&r.var, if on { 0.0 } else { 1.0 });
@@ -596,6 +649,17 @@ pub(super) fn tnm_list_action(l: &mut TnmList, key: &str, assets: &mut RuntimeAs
     }
 }
 
+/// Two numbers kept as one (a place, a size).
+fn pair(d: &[Property], n: &str, or: (i32, i32)) -> (i32, i32) {
+    match find(d, n) {
+        Some(Value::Struct(_, b)) if b.len() >= 8 => {
+            let at = |i: usize| i32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
+            (at(0), at(4))
+        }
+        _ => or,
+    }
+}
+
 pub(super) fn draw_tnm_list(u: &mut Ui<W>, l: &mut TnmList, class: &str, fonts: &Fonts, cx: i32, cy: i32) {
     let d = u.assets.classes.defaults(class);
     let fh = fonts.headers.clone();
@@ -605,10 +669,16 @@ pub(super) fn draw_tnm_list(u: &mut Ui<W>, l: &mut TnmList, class: &str, fonts: 
             vec![106, 320, 58],
             (7, 40, 477, 316),
         ),
+        ListKind::Theirs => {
+            let w = pint(&d, "colWidths", 164);
+            let (x, y) = pair(&d, "ScrollWindowPos", (11, 23));
+            let (lw, lh) = pair(&d, "ScrollWindowSize", (369, 268));
+            (vec![(x - 1, w, pstr(&d, "strHeaderSettingLabel")), (x + w, lw - w - 2, pstr(&d, "strHeaderValueLabel"))], vec![w, lw - w], (x, y, lw, lh))
+        }
         _ => (vec![(7, 419, pstr(&d, "HeaderSettingLabel")), (428, 58, pstr(&d, "HeaderValueLabel"))], vec![426, 58], (7, 38, 477, 192)),
     };
     for (k, (x, w, t)) in heads.iter().enumerate() {
-        header_button(u, W::Header(k as u8), cx + x, cy + 17, *w, t);
+        header_button(u, W::Header(k as u8), cx + x, cy + if l.kind == ListKind::Theirs { 3 } else { 17 }, *w, t);
     }
     let (lx, ly, lw, lh) = (cx + list_rect.0, cy + list_rect.1, list_rect.2, list_rect.3);
     let rh = fh.height.max(ROW_H);
@@ -624,6 +694,8 @@ pub(super) fn draw_tnm_list(u: &mut Ui<W>, l: &mut TnmList, class: &str, fonts: 
             u.c.fill(lx, ry, inner, rh, Style::Normal, m_col(10));
         }
         let col = if selected { m_col(9) } else { m_col(8) };
+        let idle = r.opt.as_ref().is_some_and(|o| !o.0.works);
+        let col = if idle { col.map(|c| (c as u32 * 55 / 100) as u8) } else { col };
         let mut x = lx;
         for (k, w) in widths.iter().enumerate() {
             let t = r.cols.get(k).cloned().unwrap_or_default();
@@ -639,7 +711,12 @@ pub(super) fn draw_tnm_list(u: &mut Ui<W>, l: &mut TnmList, class: &str, fonts: 
         }
     }
     u.c.set_clip(None);
-    if l.kind != ListKind::Refusal {
+    if l.kind == ListKind::Theirs {
+        let (x, y) = pair(&d, "DescriptionPos", (8, 310));
+        let (w, _) = pair(&d, "DescriptionSize", (362, 200));
+        let desc = l.sel.and_then(|i| l.rows.get(i)).map(|r| r.desc.clone()).unwrap_or_default();
+        u.wrapped(&fonts.small.clone(), cx + x + 4, cy + y + 2, w - 8, 56, HAlign::Left, VAlign::Top, m_col(8), &desc);
+    } else if l.kind != ListKind::Refusal {
         // The description (LargeTextWindow, colDesc, margins 5).
         let desc = l.sel.and_then(|i| l.rows.get(i)).map(|r| r.desc.clone()).unwrap_or_default();
         let col = match find(&d, "colDesc") {

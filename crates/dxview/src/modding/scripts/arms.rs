@@ -339,6 +339,9 @@ pub(super) fn class_of(arm: Option<&Arm>, o: Obj) -> Option<Nm> {
     })
 }
 
+/// The weapon's functions asked here (options.rs looks at what they look at).
+pub(super) const ASKED: [&str; 4] = ["TraceFire", "UpdateRecoilShaker", "GetShotTime", "LoadAmmo"];
+
 /// Functions of the weapon that are pictures, sounds and noise, or the game's own way of doing the same.
 pub(super) fn ours(o: Obj, func: &str) -> bool {
     match o {

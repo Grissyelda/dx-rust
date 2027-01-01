@@ -118,6 +118,11 @@ pub(super) fn choice_side_effect(c: &Choice) -> Option<Act> {
 
 /// Save every choice of a screen (MenuUIScreenWindow.SaveSettings).
 pub(super) fn save_choices(win: &Win) {
+    if let Body::TnmList(l) = &win.body {
+        if l.kind == ListKind::Theirs {
+            keep_options(l);
+        }
+    }
     if let Body::Choices { choices } = &win.body {
         for c in choices {
             if !matches!(c.kind, ChoiceKind::Action { .. }) {
@@ -513,6 +518,11 @@ pub(super) fn activate(st: &mut Menus, top: usize, w: W, right: bool, hud: &mut 
                     crate::tnmmode::set_pending_difficulty(Some(df));
                     acts.push(Act::Push(format!("MenuScreenNewGame:{}", df.combat)));
                 }
+                5 if key == "MODIFIERS" && crate::scripts::options::is_list("MenuScreenPlaythroughModifiers") => acts.push(Act::Push("MenuScreenPlaythroughModifiers".into())),
+                5 if key == "HELP" && matches!(win.body, Body::NewGame(_)) => {
+                    let d = assets.classes.defaults("MenuScreenNewGame");
+                    acts.push(Act::Msg(pstr(&d, "CheckboxTipHeader"), pstr(&d, "CheckboxTipText"), false, MsgPurpose::MpResult));
+                }
                 5 => {
                     // MenuScreenNewGame START.
                     if let Body::NewGame(ng) = &win.body {
@@ -752,6 +762,7 @@ pub(super) fn activate(st: &mut Menus, top: usize, w: W, right: bool, hud: &mut 
 /// ResetToDefaults: every choice back to its default (the new-game screen: name, points, portrait, skills).
 pub(super) fn reset_defaults(win: &mut Win) {
     match &mut win.body {
+        Body::TnmList(l) if l.kind == ListKind::Theirs => usual_options(l),
         Body::Choices { choices } => {
             for c in choices.iter_mut() {
                 if !matches!(c.kind, ChoiceKind::Action { .. }) {

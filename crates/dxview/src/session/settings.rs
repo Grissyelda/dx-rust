@@ -356,6 +356,12 @@ pub fn has(key: &str) -> bool {
     VALUES.read().ok().is_some_and(|v| v.as_ref().is_some_and(|m| m.contains_key(key)))
 }
 
+/// Every setting whose key starts so.
+pub fn with_prefix(start: &str) -> Vec<(String, f32)> {
+    ensure();
+    VALUES.read().ok().and_then(|v| v.as_ref().map(|m| m.iter().filter(|(k, _)| k.starts_with(start)).map(|(k, v)| (k.clone(), *v)).collect())).unwrap_or_default()
+}
+
 pub fn default_of(key: &str) -> f32 {
     platform_default(key).or_else(|| DEFAULTS.iter().find(|d| d.0 == key).map(|d| d.1)).unwrap_or(0.0)
 }
