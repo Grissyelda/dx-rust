@@ -164,6 +164,12 @@ pub fn withheld(class: &str) -> bool {
     !has(class) && crate::scripts::talents::list().is_some_and(|l| l.iter().any(|p| p.class == class))
 }
 
+/// perk Mobile Ordnance: a weapon that burns, three cells wide and two high, loses a row.
+pub fn stripped(class: &str, size: (u32, u32)) -> (u32, u32) {
+    let burns = matches!(class, "WeaponFlamethrower" | "WeaponPlasmaRifle");
+    if burns && size == (3, 2) && has("PerkMobileOrdnance") { (3, 1) } else { size }
+}
+
 /// The perk's PerkValue when owned.
 pub fn value_if(class: &str) -> Option<f32> {
     if !has(class) {

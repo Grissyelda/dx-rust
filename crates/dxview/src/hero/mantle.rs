@@ -87,7 +87,14 @@ pub fn start_if<W: CollisionWorld>(w: &W, loc: DVec3, p: &MoveParams, fwd: DVec3
     if let Ok(mut c) = CLIMB.lock() {
         *c = Some(Climb { from: loc, top, to, t: 0.0, dur });
     }
-    crate::sound::play_player("DeusExSounds.Player.MaleLand", 0.5, 400.0);
+    // perk Nimble: without a sound.
+    if !crate::perks::has("PerkNimble") {
+        crate::sound::play_player("DeusExSounds.Player.MaleLand", 0.5, 400.0);
+        if crate::perks::withheld("PerkNimble") {
+            use crate::{ai::Target, stealth::{Noise, NoiseKind}};
+            crate::smartai::push_noise(Noise { pos: top, volume: 0.5, radius: 400.0, maker: Some(Target::Player), instigator: Some(Target::Player), kind: NoiseKind::Loud });
+        }
+    }
     true
 }
 

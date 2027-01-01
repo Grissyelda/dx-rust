@@ -343,6 +343,11 @@ pub(super) fn apply_acts(
             Act::Resolution(w, h) => {
                 set_window_size(window, w, h);
             }
+            // (Everyone in a room plays by the same rules: the game's own.)
+            Act::Connect if crate::overhaul::active() => {
+                let w = msg_box(hud, assets, "Multiplayer", "Multiplayer isn't available while you play an overhaul. Go back to Deus Ex in Settings > Mods to play with others.", false, MsgPurpose::Info);
+                st.push(w);
+            }
             Act::Connect => mp_connect(st, hud, assets),
             Act::Join(code) => mp_join(st, hud, assets, code),
             Act::MpLoadChar(id) => {

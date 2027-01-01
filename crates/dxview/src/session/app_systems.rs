@@ -135,7 +135,7 @@ pub(crate) fn add_player_systems(app: &mut App) {
                 hud_text,
                 door_test.after(fly),
                 pickups::frob_system.after(fly),
-                pickups::belt_ui,
+                (pickups::belt_ui, ammo::limit_system.after(pickups::frob_system).after(weapons::weapon_system)),
                 weapons::select_system,
                 weapons::visattach_refit_system.after(weapons::weapon_system),
                 weapons::weapon_system.after(fly),

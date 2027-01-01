@@ -341,7 +341,7 @@ pub(super) fn draw_security(u: &mut Ui<Wid>, sc: &mut Sec, wx: &Dv, actor: usize
         // Ours: a turret locked out because the computer was hacked below Advanced (the original only greys the
         // button) says why.
         let value = if i == 3 && present && sc.turret_disabled {
-            "Needs Advanced".to_string()
+            if crate::perks::withheld("PerkTurretDomination") { "Needs the perk" } else { "Needs Advanced" }.to_string()
         } else if present {
             enum_text(u.hud, u.assets, i, sc.values[i])
         } else {

@@ -148,6 +148,7 @@ pub fn item_def(class: &str, p: &[Property]) -> ItemDef {
     // The Nameless Mod's Legendary Shrunken: one column narrower.
     let default_w = inv_size.0;
     crate::legendary::shrink(class, &mut inv_size, &mut large_icon, &mut large_w, path(p, "Icon").as_deref(), default_w);
+    inv_size = crate::perks::stripped(class, inv_size);
     ItemDef {
         class: class.to_string(),
         name: s(p, "ItemName"),
@@ -912,6 +913,12 @@ fn take_pickup(
     class: &str,
     props: &[Property],
 ) -> bool {
+    // Full of that kind of ammo: it stays where it is.
+    if let Some(m) = crate::ammo::refused(&inv.0, assets, class) {
+        hud.text = m;
+        hud.time_left = 3.0;
+        return false;
+    }
     // Framing (framing.rs): a weapon stays registered to its owner.
     crate::framing::picked_up(class, props);
     // AugmentationCannister: what it holds (AddAugs) is kept with it for the medical bot.

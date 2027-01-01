@@ -242,7 +242,8 @@ pub fn footstep_system(
     // Climbing a ladder plays the step sound but makes no AI noise: Deus Ex's footsteps (and their LoudNoise) come
     // from the walk / run animations, which don't play on a ladder - so a climb up to waiting guards doesn't
     // bring them to the hatch.
-    if b.physics == imsim_core::movement::Physics::Climbing {
+    // (An overhaul that sells silent climbing as a perk has guards hear it without.)
+    if b.physics == imsim_core::movement::Physics::Climbing && !crate::perks::withheld("PerkNimble") {
         return;
     }
     // Modern deathmatch: the Infiltrator's Quiet Feet halve the noise of his steps.

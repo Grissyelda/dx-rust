@@ -79,11 +79,7 @@ pub(super) fn draw_ammo(
     let max_ammo = h
         .ammo_class
         .clone()
-        .and_then(|a| match find(hud.defaults(assets, &a), "MaxAmmo") {
-            Some(Value::Int(n)) => Some(*n),
-            _ => None,
-        })
-        .unwrap_or(i32::MAX);
+        .map_or(i32::MAX, |a| crate::ammo::most(assets, &a).min(i32::MAX as u32) as i32);
     let full = setting!("AmmoMaxCyan") > 0.5 && has_ammo_type && amount >= max_ammo;
     let col = if full {
         [0, 255, 255]

@@ -23,7 +23,7 @@ const ZONE: Obj = Obj(30);
 const MADE_HERE: u32 = 100;
 
 /// The functions asked here (options.rs looks at what they look at).
-pub(super) const ASKED: [&str; 14] = ["ProcessMove", "DoJump", "Landed", "PlayFootStep", "checkMantle", "PlayerTick", "TakeDamage", "UpdatePoison", "HealPlayer", "SkillPointsAdd", "GetHeadHealthAdjustment", "GetTorsoHealthAdjustment", "CalculateSkillHealAmount", "GetMaxEnergy"];
+pub(super) const ASKED: [&str; 15] = ["GetAdjustedMaxAmmoByClass", "ProcessMove", "DoJump", "Landed", "PlayFootStep", "checkMantle", "PlayerTick", "TakeDamage", "UpdatePoison", "HealPlayer", "SkillPointsAdd", "GetHeadHealthAdjustment", "GetTorsoHealthAdjustment", "CalculateSkillHealAmount", "GetMaxEnergy"];
 
 struct Life {
     vm: Vm,
@@ -191,6 +191,16 @@ pub fn most(ph: &mut PlayerHealth) -> Option<[f32; 6]> {
             }
         }
         Some(all)
+    })
+}
+
+/// The most ammo of a kind he can carry.
+pub fn most_ammo(class: &str) -> Option<u32> {
+    with(&mut PlayerHealth::default(), |l, ph, p| {
+        let f = own(p, "GetAdjustedMaxAmmoByClass").filter(|f| f.theirs)?;
+        let c = Nm::new(class);
+        p.classes.get(&c)?;
+        Some(l.ask(ph, &f, &mut [Val::Class(c)], true).int().max(0) as u32).filter(|n| *n > 0)
     })
 }
 
@@ -906,6 +916,11 @@ pub(crate) fn try_moves(p: &Arc<Program>) {
     let low = l.pace(&mut ph, p, &st(&open, run, true, false), true, 0.02).unwrap();
     println!("MOVES run {} walking {}, walk {} {}, crouched {} {}", pc.speed, pc.walking, walk.speed, walk.walking, low.speed, low.walking);
     assert!(!pc.walking && walk.walking && low.walking && pc.speed > 200.0);
+    let class = Nm::new("GetAdjustedMaxAmmoByClass");
+    let f = own(p, class.as_str()).unwrap();
+    let most = ["Ammo10mm", "Ammo3006", "AmmoLAM", "AmmoRocket", "AmmoLAW"].map(|a| (a, l.ask(&mut ph, &f, &mut [Val::Class(Nm::new(a))], true).int()));
+    println!("  carries at most {most:?}");
+    assert!(most.iter().all(|m| m.1 > 0) && most[4].1 == 1);
     let wind = || WIND.lock().unwrap().unwrap_or(-1.0);
     let mut t = 0.0;
     while t < 120.0 && !l.pace(&mut ph, p, &st(&open, run, false, false), false, 0.05).unwrap().walking {

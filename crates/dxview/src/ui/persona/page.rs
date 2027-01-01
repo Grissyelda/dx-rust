@@ -403,7 +403,11 @@ pub(super) fn screen_action(screen: usize, ui: &mut PersonaUi, ctx: &mut Ctx, b:
             let skill = selected_skill(ui);
             let list = crate::perks::for_skill(if ui.perk_mode == 2 { None } else { skill.as_deref() });
             if let Some(p) = list.get(i) {
-                crate::perks::purchase(p.class);
+                if crate::perks::purchase(p.class) {
+                    for it in &mut ctx.inv.0.items {
+                        it.def.inv_size = crate::perks::stripped(&it.def.class, it.def.inv_size);
+                    }
+                }
             }
         }
         (SCREEN_SKILLS, PB::Upgrade) => {

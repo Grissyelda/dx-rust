@@ -35,8 +35,10 @@
 - **He moves by an overhaul's rules** too: how fast he walks, runs and creeps, his stamina (its bar is on the HUD, it drains
   with running, jumping, climbing and swimming, and out of breath he can only walk), jumps and hard landings, how far
   his footsteps carry, and which ledges he can pull himself up to. DX RUST's own Sprint and Mantling step aside.
-- **Six more of GMDX's perks work**: Endurance, Filter Upgrade, Socket Jockey, Adrenaline Rush, Chameleon and Security
-  Loophole. Under it, thermoptic camo passes lasers only with Chameleon, as it has it.
+- **Ammo has its limits back**: you can carry only as much of each kind as the original allows (150 rounds of 10mm), and are told when
+  you have enough. Saves from before keep what they hold. An overhaul's own limits apply under it.
+- **Ten more of GMDX's perks work**: Endurance, Filter Upgrade, Socket Jockey, Adrenaline Rush, Chameleon, Security
+  Loophole, Lawfare, Nimble, Turret Domination and Mobile Ordnance. Under it, thermoptic camo passes lasers only with Chameleon, as it has it.
 - **An overhaul's own options screens** open and keep what you choose (double-click a line to change it): GMDX's gameplay
   and quality-of-life options, its model switches, and the *Modifiers* button on New Game, whose choices stay with that
   playthrough and its saves. Options that nothing in DX RUST looks at yet are greyed and say so.

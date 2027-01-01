@@ -2,6 +2,7 @@
 
 pub(crate) mod abilities;
 pub(crate) mod aimmode;
+pub(crate) mod ammo;
 pub(crate) mod augcan;
 pub(crate) mod carry;
 pub(crate) mod charged;
